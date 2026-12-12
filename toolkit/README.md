@@ -371,6 +371,105 @@ compaction provides no evidence of a fresh allowance.
    of dispatch, receipt and judgment. None of these Python operations
    presents audio.
 
+## Checkpoint an investigation
+
+Use `Run` to coordinate the ledger and the private investigation records.
+It works without a presentation path. One writer can open a handle at a
+time. Save the handle before doing work. Closing the context releases the
+lock and retains the checkpoint.
+
+```python
+from audio_investigation import open_audio, render
+from audio_investigation.recovery import Run
+
+with Run.create("What do you hear?", retry_limit=1) as run:
+    handle = run.handle
+    print(handle)
+    with open_audio("capture.wav") as source:
+        result = render(source.select(), run.directory / "copy.wav")
+    item = run.add(result)
+    handoff = run.handoff()
+```
+
+Each `add` saves the selection, interpretation, operations, mapping and
+WAV identity under a new item ID. Register the whole batch before its first
+reservation. For split windows, pass `item_id=w.item_id`,
+`parent_id=w.parent_id` and the same opaque `batch_id` for the group.
+Use a new item and `condition="prompted"` for a diagnostic follow-up.
+Use `protected=` on creation for private JSON such as a seed and key.
+
+### Record attempts
+
+Establish the [current ledger](#reserve-and-settle-in-the-current-conversation)
+first. Reopen with `with Run.open(handle) as run:` for individual actions.
+The checkpoint coordinates these steps across processes.
+
+1. Call `attempt = run.reserve(item, max_transport_bytes=4 * MIB)`. Stop
+   on `None` or error. Use `finish=True` only for an existing batch already
+   underway. Each retry gets a new ID and a new budget check. The default
+   permits one retry per item across all conversations.
+2. Verify the complete transfer against `run.verify(item)`. On proven
+   pre-call rejection, call `run.end(item, attempt, "pre_call_rejected")`.
+   Otherwise call `run.dispatch(item, attempt)` immediately before invoking
+   the native path. A dispatch marker is single-use. Stop on any failure
+   to save it. Python does not invoke that path.
+3. Only on observation of the complete, uniquely identified audio block,
+   call `run.receipt(item, attempt)`. Save the listener's answer promptly
+   with `run.respond(item, attempt, answer)` using text or a JSON object.
+   Both must match for a judgment. Use `run.receipt()` to log an unlabeled
+   block without assigning it. For a failed or unresolved submission,
+   use `run.end(item, attempt, outcome)` with `failed`, `missing`, `ambiguous`
+   or `uncertain`. All possible calls retain the full cost.
+
+### Resume and review
+
+After an interruption, once no calls are in flight, open the destination
+ledger and use the saved handle. Never initialize a fresh ledger on the
+strength of a handle or a changed thread ID.
+
+```python
+from audio_investigation.ledger import Ledger
+from audio_investigation.recovery import Run
+
+ledger = Ledger.current()
+with Run.resume(handle) as run:
+    handoff = run.handoff()
+    balance = ledger.balance()
+```
+
+Resume reconciles abandoned attempts against their original ledgers and
+revalidates pending evidence. Supply `raw_by_item={item: raw}` if checking a
+new raw description. Reconcile any mismatch before reuse. An unavailable
+previous ledger blocks continuation unless you have independently verified
+destination isolation. Only then pass `verified_isolated=True` on resume
+and subsequent opens. This preserves old obligations and still requires a
+known destination balance. A retry new to that ledger uses its ordinary
+allowance.
+
+Share only `handoff` with a fresh listener, alongside a neutral prompt. It
+contains the handle and opaque IDs of pending items with attempts left.
+Keep `run.review()`, `run.attempts()`, paths and diagnostics private.
+`run.pending()` includes unanswered items even after retries run out.
+Resolve conflicting responses in separate review without replacing the
+first accepted answer.
+
+Record actual numerical inspection with `run.examined(item, start, stop)`
+in absolute source frames. `run.coverage()` returns half-open unions per
+source, channel contributions and listening condition. Outstanding frames
+lack a judgment, unheard frames lack delivery and unexamined frames have
+neither delivery nor numerical inspection. Overlap counts once and padding
+contributes nothing. Complete coverage cannot establish that every cue was
+detected.
+
+Standalone work lives in the owner-only directory
+`/tmp/audio-investigation-runs-<uid>/<handle>/`. Temporary storage can
+disappear. Retain the directory while work or accounting is unresolved.
+After final review, close the run and remove only its checkpoint and
+run-owned copies unless retention was requested. Preserve originals,
+caller exports and the shared conversation ledger. For an authorized
+project experiment, pass the same private external `root=` on creation
+and reopening and follow the project's retention rules.
+
 ## Handle failures
 
 Catch `audio_investigation.AudioError` around the `with` block. Use its
@@ -387,6 +486,7 @@ Catch `audio_investigation.AudioError` around the `with` block. Use its
 | `invalid_render` | Check the mix, speed, rate, band, gain, padding and WAV size. Use a new destination for every copy. |
 | `invalid_budget` | Check the integer frame counts, overlap, byte limits and work purpose. |
 | `accounting_hold` | Withhold presentation. Check the conversation binding, private storage and attempt history. Offline preparation remains available. |
+| `checkpoint_hold` | Stop dispatch. Check the run handle, writer lock, evidence and storage. Reopen and reconcile unconfirmed writes before retrying. |
 
 ## Run the tests
 

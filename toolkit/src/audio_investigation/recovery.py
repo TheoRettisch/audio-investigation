@@ -1,0 +1,364 @@
+"""Investigation checkpoints. Only the receiving listener can attest to delivery."""
+
+from contextlib import contextmanager
+import json
+from pathlib import Path
+import sqlite3
+from uuid import uuid4
+
+from ._checkpoint import checkpoint, encode, hold, opaque
+from ._coverage import coverage
+from ._formats import AudioError, RawPCM
+from ._input import open_audio
+from ._mapping import time_map
+from .budget import Size
+from .ledger import Ledger, _check_history, _reconcile, _thread_hash
+
+
+def _verify(result, raw=None):
+    try:
+        summary = result["input"]
+        info = summary["source"]
+        bounds = summary["selection"]
+        if raw is None and info["raw"] is not None:
+            raw = RawPCM(**info["raw"])
+        with open_audio(info["path"], raw=raw) as source:
+            selection = source.select(bounds["start_frame"], bounds["stop_frame"], bounds["channels"])
+            if selection.summary() != summary:
+                hold("Source or interpretation changed. Reconcile this item")
+            mapping = time_map(selection, result["operations"])
+        size = Size.from_render(result)
+        stages = {op["op"]: op for op in result["operations"]}
+        trailing = stages["pad"]["trailing_output_frames"]
+        if (mapping != result["mapping"] or mapping["output_rate_hz"] != result["output"]["rate_hz"]
+                or mapping["content_stop_output_frame"] + trailing != size.frames
+                or len(stages["mix"]["outputs"]) != size.channels):
+            hold("Render mapping disagrees with the source or copy")
+    except (KeyError, TypeError, ValueError, ZeroDivisionError) as exc:
+        raise AudioError("checkpoint_hold", "Invalid listening manifest") from exc
+    return result
+
+
+class Run:
+    """Open one investigation at a time per handle. Closing retains it for continuation."""
+
+    @classmethod
+    @contextmanager
+    def create(cls, question, *, retry_limit=1, protected=None, root=None):
+        if not isinstance(question, str) or not question.strip():
+            hold("Supply a listening question")
+        if type(retry_limit) is not int or retry_limit < 0:
+            hold("Declare a finite nonnegative integer retry limit")
+        initial = question, retry_limit, protected
+        with checkpoint(uuid4().hex, root, initial=initial) as args:
+            yield cls(*args)
+
+    @classmethod
+    @contextmanager
+    def open(cls, handle, *, root=None, verified_isolated=False):
+        """Open for review or a single action. Use recover after an interruption."""
+        with checkpoint(handle, root) as args:
+            run = cls(*args)
+            if verified_isolated is True:
+                run._isolated_thread = _thread_hash()
+            yield run
+
+    @classmethod
+    @contextmanager
+    def resume(cls, handle, *, root=None, verified_isolated=False, raw_by_item=None):
+        """Continue after interruption, never while a submission is still in flight."""
+        with cls.open(handle, root=root, verified_isolated=verified_isolated) as run:
+            run._destination()
+            pending = run.recover()
+            descriptions = {} if raw_by_item is None else raw_by_item
+            for item in set(pending).union(descriptions):
+                run.verify(item, raw=descriptions.get(item))
+            yield run
+
+    def __init__(self, db, directory, manifest):
+        self._db = db
+        self.directory = directory
+        self.handle = manifest["run_id"]
+        self.question = manifest["question"]
+        self._retry_limit = manifest["retry_limit"]
+        self._failed = False
+        self._isolated_thread = None
+        self._unavailable = set()
+
+    @contextmanager
+    def _write(self):
+        if self._failed:
+            hold("Checkpoint failed. Reopen and reconcile before continuing")
+        try:
+            with self._db:
+                yield self._db
+        except (sqlite3.Error, OverflowError) as exc:
+            self._failed = True
+            raise AudioError(
+                "checkpoint_hold", "Checkpoint write unconfirmed. Stop and reconcile the attempt"
+            ) from exc
+
+    def add(self, result, *, condition="initial", item_id=None, parent_id=None, batch_id=None):
+        """Bind one render permanently. Pass split window IDs to retain the plan."""
+        item = uuid4().hex if item_id is None else opaque(item_id)
+        batch = item if batch_id is None else opaque(batch_id)
+        if parent_id is not None:
+            opaque(parent_id)
+        if not isinstance(condition, str) or not condition.strip():
+            hold("Supply a listening condition")
+        copy = json.loads(encode(result))
+        try:
+            for info in (copy["input"]["source"], copy["output"]):
+                info["path"] = str(Path(info["path"]).absolute())
+        except (KeyError, TypeError) as exc:
+            raise AudioError("checkpoint_hold", "Supply the complete render result") from exc
+        _verify(copy)
+        with self._write() as db:
+            db.execute("INSERT INTO items VALUES (?, ?, ?, ?, ?)",
+                       (item, batch, parent_id, condition, encode(copy)))
+        return item
+
+    def _item(self, item_id):
+        row = self._db.execute("SELECT * FROM items WHERE item_id=?", (opaque(item_id),)).fetchone()
+        if row is None:
+            hold("Unknown listening item")
+        return row
+
+    def verify(self, item_id, *, raw=None):
+        """Reopen the original and the WAV before reuse, checking any supplied raw clock."""
+        return _verify(json.loads(self._item(item_id)["render"]), raw)
+
+    def attempts(self):
+        return [dict(row) for row in self._db.execute("SELECT * FROM attempts ORDER BY rowid")]
+
+    def _attempt(self, item_id, attempt_id):
+        row = self._db.execute("SELECT * FROM attempts WHERE item_id=? AND attempt_id=?",
+                               (opaque(item_id), opaque(attempt_id))).fetchone()
+        if row is None:
+            hold("Attempt does not match the requested item")
+        return row
+
+    def _destination(self):
+        ledger = Ledger.current()
+        current = _thread_hash()
+        histories = {}
+        for row in self.attempts():
+            histories.setdefault((row["thread_hash"], row["ledger_id"]), []).append(row)
+        self._unavailable.clear()
+        for (thread, previous), attempts in histories.items():
+            if thread == current and ledger.ledger_id != previous:
+                hold("Current ledger conflicts with the saved conversation")
+            try:
+                _check_history(self.handle, thread, previous, attempts)
+            except AudioError as exc:
+                if (current != self._isolated_thread or current == thread
+                        or not isinstance(exc.__cause__, FileNotFoundError)):
+                    raise
+                # Preserve the old obligation. Isolation permits new charges
+                # here but cannot settle or erase a missing ledger's history.
+                self._unavailable.add(previous)
+        return ledger
+
+    def _prior(self, item_id):
+        return self._db.execute("""
+            SELECT * FROM attempts WHERE item_id=? AND state!='deferred'
+        """, (item_id,)).fetchall()
+
+    def _unresolved(self, previous):
+        return any(
+            row["state"] != "closed"
+            or (not row["settled"] and row["ledger_id"] not in self._unavailable)
+            for row in previous
+        )
+
+    def reserve(self, item_id, *, max_transport_bytes, finish=False):
+        """Commit intent first. Return a new reserved attempt ID or None if deferred."""
+        item = self._item(item_id)
+        ledger = self._destination()
+        previous = self._prior(item_id)
+        if item_id not in self.pending():
+            hold("This item already has a judgment")
+        if self._unresolved(previous):
+            hold("Reconcile previous attempts before retrying")
+        if len(previous) > self._retry_limit:
+            hold("Listening retry limit exhausted")
+        # A retry in a different conversation is new work for that ledger.
+        purpose = "finish" if finish else "ordinary"
+        if any(row["ledger_id"] == ledger.ledger_id for row in previous):
+            purpose = "retry"
+        result = self.verify(item_id)
+        attempt = uuid4().hex
+        with self._write() as db:
+            db.execute("""INSERT INTO attempts(attempt_id,item_id,ledger_id,thread_hash,state)
+                          VALUES (?,?,?,?,'planned')""",
+                       (attempt, item_id, ledger.ledger_id, _thread_hash()))
+        members = [r[0] for r in self._db.execute(
+            "SELECT item_id FROM items WHERE batch_id=?", (item["batch_id"],)
+        )]
+        plan = ledger.reserve(
+            self.handle, item["batch_id"], {item_id: (attempt, result)},
+            remaining=members, max_transport_bytes=max_transport_bytes,
+            purpose=purpose,
+        )
+        state = "reserved" if plan.eligible else "deferred"
+        with self._write() as db:
+            db.execute("UPDATE attempts SET state=? WHERE attempt_id=?", (state, attempt))
+        return attempt if plan.eligible else None
+
+    def dispatch(self, item_id, attempt_id):
+        """Commit the one-way marker before the native call. Returns no audio evidence."""
+        row = self._attempt(item_id, attempt_id)
+        ledger = self._destination()
+        if row["ledger_id"] != ledger.ledger_id:
+            hold("Dispatch requires the reserving conversation")
+        record = ledger.attempt(attempt_id)
+        if item_id not in self.pending():
+            hold("This item already has a judgment")
+        if (row["state"] != "reserved" or not record or record["status"] != "reserved"
+                or record["item_id"] != item_id or record["run_id"] != self.handle):
+            hold("Dispatch requires a matching unused reservation")
+        result = self.verify(item_id)
+        with self._write() as db:
+            db.execute("UPDATE attempts SET state='dispatched' WHERE attempt_id=?", (attempt_id,))
+        return result
+
+    def pending(self):
+        """Include unanswered items even when delivered, deferred or out of retries."""
+        return tuple(row[0] for row in self._db.execute("""
+            SELECT item_id FROM items LEFT JOIN judgments USING(item_id)
+            WHERE judgments.attempt_id IS NULL ORDER BY items.rowid
+        """))
+
+    def _presented(self, item_id, attempt_id):
+        row = self._attempt(item_id, attempt_id)
+        if row["state"] not in ("dispatched", "closed") or row["outcome"] in (
+            "pre_call_rejected", "interrupted_before_dispatch", "reservation_unknown"
+        ):
+            hold("Cannot associate listening evidence with an unsubmitted attempt")
+        return row
+
+    @staticmethod
+    def _match(db, item_id, attempt_id):
+        # Both event orders are valid. Multiple incompatible candidate answers
+        # before the receipt cannot identify a unique judgment.
+        db.execute("""
+            INSERT INTO judgments
+            SELECT item_id, attempt_id, answer FROM responses
+            WHERE item_id=? AND attempt_id=? AND EXISTS (
+                SELECT 1 FROM receipts WHERE item_id=? AND attempt_id=? AND evidence='received'
+            )
+            GROUP BY item_id, attempt_id HAVING COUNT(*)=1
+            ON CONFLICT(item_id) DO NOTHING
+        """, (item_id, attempt_id, item_id, attempt_id))
+
+    def receipt(self, item_id=None, attempt_id=None):
+        """Record an actual complete audio block. Missing labels cannot identify a trial."""
+        if item_id is None or attempt_id is None:
+            with self._write() as db:
+                db.execute("INSERT INTO receipts VALUES (?, ?, 'ambiguous')", (item_id, attempt_id))
+            return
+        row = self._presented(item_id, attempt_id)
+        with self._write() as db:
+            db.execute("INSERT INTO receipts VALUES (?, ?, 'received') ON CONFLICT DO NOTHING",
+                       (item_id, attempt_id))
+            self._match(db, item_id, attempt_id)
+            if row["state"] == "dispatched":
+                db.execute("UPDATE attempts SET state='closed', outcome='received' WHERE attempt_id=?",
+                           (attempt_id,))
+        if not row["settled"]:
+            self._settle(self._attempt(item_id, attempt_id))
+
+    def respond(self, item_id, attempt_id, answer):
+        """Preserve each distinct answer, including conflicts, without replacing judgments."""
+        self._presented(item_id, attempt_id)
+        if not ((isinstance(answer, str) and answer.strip()) or (isinstance(answer, dict) and answer)):
+            hold("Supply a listening response")
+        with self._write() as db:
+            db.execute("INSERT INTO responses VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                       (item_id, attempt_id, encode(answer)))
+            self._match(db, item_id, attempt_id)
+
+    def review(self):
+        """Private evidence for review outside the listening context."""
+        receipts = [dict(row) for row in self._db.execute("SELECT * FROM receipts ORDER BY rowid")]
+        responses = []
+        judgments = {}
+        for row in self._db.execute("""
+            SELECT r.*, j.answer AS accepted, j.attempt_id AS winner,
+                   COUNT(*) OVER (PARTITION BY r.attempt_id) AS candidates
+            FROM responses r LEFT JOIN judgments j USING(item_id) ORDER BY r.rowid
+        """):
+            item, attempt, answer = row["item_id"], row["attempt_id"], json.loads(row["answer"])
+            conflict = row["candidates"] > 1 or (
+                row["accepted"] is not None and row["accepted"] != row["answer"]
+            )
+            responses.append(dict(item_id=item, attempt_id=attempt, answer=answer, conflict=conflict))
+            if row["winner"] == attempt and row["accepted"] == row["answer"]:
+                judgments[item] = dict(attempt_id=attempt, answer=answer)
+        return dict(receipts=receipts, responses=responses, judgments=judgments)
+
+    def end(self, item_id, attempt_id, outcome):
+        """Close a failed or uncertain attempt, or affirm rejection before dispatch."""
+        row = self._attempt(item_id, attempt_id)
+        if row["state"] == "closed" and row["outcome"] == outcome:
+            if not row["settled"]:
+                self._settle(row)
+            return
+        if outcome == "pre_call_rejected":
+            if row["state"] != "reserved":
+                hold("Cannot release a possible call")
+        elif row["state"] != "dispatched" or outcome not in (
+            "failed", "uncertain", "missing", "ambiguous"
+        ):
+            hold("Outcome disagrees with dispatch history")
+        with self._write() as db:
+            db.execute("UPDATE attempts SET state='closed', outcome=? WHERE attempt_id=?",
+                       (outcome, attempt_id))
+        self._settle(self._attempt(item_id, attempt_id))
+
+    def _settle(self, row):
+        # The ledger can commit before the checkpoint. Repeating settlement
+        # after a stop in this gap is safe and never creates another debit.
+        missing = row["ledger_id"] in self._unavailable
+        reserved = missing or _reconcile(self.handle, row)
+        outcome = row["outcome"]
+        if reserved and not outcome:
+            outcome = {
+                "planned": "reservation_unknown" if missing else "interrupted_before_dispatch",
+                "reserved": "interrupted_before_dispatch",
+                "dispatched": "uncertain",
+            }[row["state"]]
+        with self._write() as db:
+            db.execute("UPDATE attempts SET state=?, outcome=?, settled=? WHERE attempt_id=?",
+                       ("closed" if reserved else "deferred", outcome, not missing, row["attempt_id"]))
+
+    def recover(self):
+        """Abandon interrupted calls. Never reuse their IDs or invent delivery."""
+        for row in self.attempts():
+            if not row["settled"] and row["state"] != "deferred":
+                self._settle(row)
+        return self.pending()
+
+    def handoff(self):
+        """Listener-safe references only. Keep the question and all review data private."""
+        items = []
+        for item in self.pending():
+            prior = self._prior(item)
+            if len(prior) <= self._retry_limit and not self._unresolved(prior):
+                self.verify(item)
+                items.append(item)
+        return {"handle": self.handle, "items": items}
+
+    def examined(self, item_id, start, stop):
+        """Record actual numerical inspection of this view on the original frame grid."""
+        selection = self.verify(item_id)["input"]["selection"]
+        if (type(start) is not int or type(stop) is not int
+                or not selection["start_frame"] <= start < stop <= selection["stop_frame"]):
+            hold("Supply a nonempty source interval within this item")
+        with self._write() as db:
+            db.execute("INSERT INTO numerical VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                       (item_id, start, stop))
+
+    def coverage(self):
+        """Private interval unions and gaps by source, channel view and presentation."""
+        return coverage(self._db)

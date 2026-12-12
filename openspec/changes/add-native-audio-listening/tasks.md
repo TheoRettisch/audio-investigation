@@ -25,11 +25,11 @@ checks where a new transformation, caller or state transition can fail.
 
 ## 3. Investigation checkpoints and continuation
 
-- [ ] 3.1 Implement the [run manifest and private checkpoint](specs/listening-recovery/spec.md) with stable item IDs, immutable render bindings, unique attempts and ledger references. Reopen after an interrupted write and verify earlier records survive. Hold mismatched source, raw interpretation or copy without altering prior judgments.
-- [ ] 3.2 Implement receipt and response matching, append-only judgment storage and reconstruction of pending work. Exercise out-of-order successes for items 1 and 3 of 3, unlabeled receipts, a receipt alone, a stale attempt and a late conflicting response. Check only unambiguous matches count.
-- [ ] 3.3 Add single-item retries with a persisted finite limit and a new reservation per attempt. Interrupt around reservation, dispatch and judgment commit. Recover twice and verify no double debit, replay of completed work or restart of exhausted retries.
-- [ ] 3.4 Compute interval unions per source, channel view and presentation condition. Verify overlapping clips with an unanswered tail, a fully delivered mix and a missing solo. Keep numerical coverage, padding and unexamined regions distinct.
-- [ ] 3.5 Add resume by handle, restricted pending-work export and cleanup guidance. Verify continuation in the same, already used and verified fresh conversations with separate ledgers. Check that previous charges stay put, answers survive privately and unknown usage without isolation stops presentation. Verify closing one run leaves the shared balance intact.
+- [x] 3.1 Implement the [run manifest and private checkpoint](specs/listening-recovery/spec.md) with stable item IDs, immutable render bindings, unique attempts and ledger references. Reopen after an interrupted write and verify earlier records survive. Hold mismatched source, raw interpretation or copy without altering prior judgments.
+- [x] 3.2 Implement receipt and response matching, append-only judgment storage and reconstruction of pending work. Exercise out-of-order successes for items 1 and 3 of 3, unlabeled receipts, a receipt alone, a stale attempt and a late conflicting response. Check only unambiguous matches count.
+- [x] 3.3 Add single-item retries with a persisted finite limit and a new reservation per attempt. Interrupt around reservation, dispatch and judgment commit. Recover twice and verify no double debit, replay of completed work or restart of exhausted retries.
+- [x] 3.4 Compute interval unions per source, channel view and presentation condition. Verify overlapping clips with an unanswered tail, a fully delivered mix and a missing solo. Keep numerical coverage, padding and unexamined regions distinct.
+- [x] 3.5 Add resume by handle, restricted pending-work export and cleanup guidance. Verify continuation in the same, already used and verified fresh conversations with separate ledgers. Check that previous charges stay put, answers survive privately and unknown usage without isolation stops presentation. Verify closing one run leaves the shared balance intact.
 
 ## 4. Personal skill and Codex presentation
 

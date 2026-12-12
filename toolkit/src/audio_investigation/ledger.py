@@ -57,9 +57,12 @@ def _thread_hash():
 
 
 @contextmanager
-def _transaction(expected_id, *, create=False):
+def _transaction(expected_id, *, create=False, thread=None):
     """Never recreate a missing ledger while checking or reserving capacity."""
-    thread = _thread_hash()
+    if thread is None:
+        thread = _thread_hash()
+    elif not re.fullmatch("[0-9a-f]{64}", thread):
+        _hold("Invalid saved conversation reference")
     path = _ROOT / f"{thread}.sqlite3"
     try:
         if create:
@@ -214,17 +217,60 @@ class Ledger:
     def settle(self, attempt_id, *, outcome):
         """Record call evidence once. Only proven pre-call rejection releases cost."""
         _opaque(attempt_id)
-        if outcome not in ("pre_call_rejected", "failed", "uncertain", "missing", "ambiguous", "received"):
-            _hold("Supply call evidence or settle an interrupted attempt as uncertain")
         with _transaction(self.ledger_id) as (db, _):
-            row = db.execute(
-                "SELECT outcome FROM attempts WHERE attempt_id=?", (attempt_id,)
-            ).fetchone()
-            if row is None:
-                _hold("Cannot settle an unknown attempt")
-            previous = row[0]
-            if previous is None:
-                db.execute("UPDATE attempts SET outcome=? WHERE attempt_id=?", (outcome, attempt_id))
-            elif (previous == "pre_call_rejected") != (outcome == "pre_call_rejected"):
-                _hold("Conflicting settlement evidence. Reconcile this attempt before continuing")
+            _settle(db, attempt_id, outcome)
             return _balance(db)
+
+
+def _settle(db, attempt_id, outcome):
+    if outcome not in ("pre_call_rejected", "failed", "uncertain", "missing", "ambiguous", "received"):
+        _hold("Supply call evidence or settle an interrupted attempt as uncertain")
+    row = db.execute("SELECT outcome FROM attempts WHERE attempt_id=?", (attempt_id,)).fetchone()
+    if row is None:
+        _hold("Cannot settle an unknown attempt")
+    previous = row[0]
+    if previous is None:
+        db.execute("UPDATE attempts SET outcome=? WHERE attempt_id=?", (outcome, attempt_id))
+    elif (previous == "pre_call_rejected") != (outcome == "pre_call_rejected"):
+        _hold("Conflicting settlement evidence. Reconcile this attempt before continuing")
+
+
+def _reconcile(run_id, attempt):
+    """Only settle an existing matching obligation on its original ledger."""
+    with _transaction(attempt["ledger_id"], thread=attempt["thread_hash"]) as (db, _):
+        key = attempt["attempt_id"]
+        binding = db.execute("SELECT run_id, item_id FROM attempts WHERE attempt_id=?", (key,)).fetchone()
+        if binding is None and (
+            attempt["state"] == "planned" or attempt["outcome"] == "reservation_unknown"
+        ):
+            return False  # Intent committed, reservation never committed.
+        if binding != (run_id, attempt["item_id"]):
+            _hold("Reservation disagrees with the investigation checkpoint")
+        outcome = attempt["outcome"]
+        if outcome in (None, "reservation_unknown", "interrupted_before_dispatch"):
+            outcome = "uncertain"
+        _settle(db, key, outcome)
+        return True
+
+
+def _check_history(run_id, thread, ledger_id, attempts):
+    """Check a saved conversation binding without borrowing its allowance."""
+    with _transaction(ledger_id, thread=thread) as (db, _):
+        records = {key: (item, status) for key, item, status in db.execute(
+            "SELECT attempt_id, item_id, status FROM attempts WHERE run_id=?", (run_id,)
+        )}
+        for row in attempts:
+            record = records.pop(row["attempt_id"], None)
+            if row["state"] == "deferred":
+                if record:
+                    _hold("Deferred item has a reservation")
+                continue
+            if record is None:
+                if row["state"] == "planned" or row["outcome"] == "reservation_unknown":
+                    continue
+                _hold("Saved reservation is missing")
+            expected = "released" if row["outcome"] == "pre_call_rejected" else "charged"
+            if record[0] != row["item_id"] or (row["settled"] and record[1] != expected):
+                _hold("Conversation history conflicts with the checkpoint")
+        if records:
+            _hold("Conversation has attempts absent from this checkpoint")

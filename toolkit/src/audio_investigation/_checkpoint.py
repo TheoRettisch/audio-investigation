@@ -1,0 +1,119 @@
+"""Private, single-writer storage for an investigation, independent of its ledgers."""
+
+from contextlib import contextmanager, ExitStack, closing
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import stat
+
+from ._formats import AudioError
+
+
+_ROOT = Path(f"/tmp/audio-investigation-runs-{os.getuid()}")
+_SCHEMA = """
+CREATE TABLE manifest (
+    version INTEGER NOT NULL, run_id TEXT PRIMARY KEY, question TEXT NOT NULL,
+    retry_limit INTEGER NOT NULL CHECK(retry_limit >= 0)
+) STRICT;
+CREATE TABLE protected (material TEXT NOT NULL) STRICT;
+CREATE TABLE items (
+    item_id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, parent_id TEXT,
+    condition TEXT NOT NULL, render TEXT NOT NULL
+) STRICT;
+CREATE TABLE numerical (
+    item_id TEXT REFERENCES items, start INTEGER, stop INTEGER,
+    PRIMARY KEY(item_id, start, stop)
+) STRICT;
+CREATE TABLE attempts (
+    attempt_id TEXT PRIMARY KEY, item_id TEXT NOT NULL REFERENCES items,
+    ledger_id TEXT NOT NULL, thread_hash TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('planned','reserved','dispatched','closed','deferred')),
+    outcome TEXT, settled INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(item_id, attempt_id)
+) STRICT;
+CREATE UNIQUE INDEX one_active ON attempts(item_id)
+    WHERE state IN ('planned','reserved','dispatched');
+CREATE TABLE receipts (
+    item_id TEXT, attempt_id TEXT, evidence TEXT NOT NULL,
+    CHECK((item_id IS NOT NULL AND attempt_id IS NOT NULL) = (evidence='received')),
+    UNIQUE(item_id, attempt_id),
+    FOREIGN KEY(item_id, attempt_id) REFERENCES attempts(item_id, attempt_id)
+) STRICT;
+CREATE TABLE responses (
+    item_id TEXT NOT NULL, attempt_id TEXT NOT NULL, answer TEXT NOT NULL,
+    UNIQUE(item_id, attempt_id, answer),
+    FOREIGN KEY(item_id, attempt_id) REFERENCES attempts(item_id, attempt_id)
+) STRICT;
+CREATE TABLE judgments (
+    item_id TEXT PRIMARY KEY, attempt_id TEXT NOT NULL, answer TEXT NOT NULL,
+    FOREIGN KEY(item_id, attempt_id) REFERENCES receipts(item_id, attempt_id),
+    FOREIGN KEY(item_id, attempt_id, answer) REFERENCES responses(item_id, attempt_id, answer)
+) STRICT;
+"""
+
+
+def hold(message):
+    raise AudioError("checkpoint_hold", message)
+
+
+def opaque(value):
+    if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{32}", value):
+        hold("Use an opaque UUID hex identifier for listening work")
+    return value
+
+
+def encode(value):
+    try:
+        return json.dumps(value, allow_nan=False, sort_keys=True)
+    except (TypeError, ValueError) as exc:
+        raise AudioError("checkpoint_hold", "Expected finite JSON checkpoint data") from exc
+
+
+def _private(path, kind):
+    info = path.lstat()
+    if not kind(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        hold("Use owner-only investigation storage")
+
+
+@contextmanager
+def checkpoint(handle, root, *, initial=None):
+    """Lock across independent checkpoint commits and ledger transactions."""
+    base = _ROOT if root is None else Path(root).absolute()
+    directory = base / opaque(handle)
+    path = directory / "run.sqlite3"
+    with ExitStack() as stack:
+        try:
+            if initial is not None:
+                base.mkdir(mode=0o700, exist_ok=True)
+            _private(base, stat.S_ISDIR)
+            if initial is not None:
+                directory.mkdir(mode=0o700)
+                os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+            _private(directory, stat.S_ISDIR)
+            lock = os.open(directory, os.O_DIRECTORY | os.O_NOFOLLOW)
+            stack.callback(os.close, lock)
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _private(path, stat.S_ISREG)
+            db = stack.enter_context(closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True)))
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys = ON")
+            db.execute("PRAGMA synchronous = FULL")
+            if initial is not None:
+                question, limit, protected = initial
+                with db:
+                    db.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA)
+                    db.execute("INSERT INTO manifest VALUES (1, ?, ?, ?)", (handle, question, limit))
+                    if protected is not None:
+                        db.execute("INSERT INTO protected VALUES (?)", (encode(protected),))
+            rows = db.execute("SELECT * FROM manifest").fetchall()
+            if (len(rows) != 1 or rows[0]["version"] != 1 or rows[0]["run_id"] != handle
+                    or db.execute("PRAGMA foreign_key_check").fetchone()):
+                hold("Inconsistent or unsupported investigation checkpoint")
+        except (OSError, sqlite3.Error, OverflowError) as exc:
+            raise AudioError(
+                "checkpoint_hold", "Cannot open private checkpoint. Check storage and active writer"
+            ) from exc
+        yield db, directory, rows[0]
