@@ -21,9 +21,11 @@ mkdir -p ~/.codex/skills
 ln -sT "$PWD/skill" ~/.codex/skills/audio-investigation
 ```
 
-Open a new Codex session in any directory. Select `$audio-investigation`
-and ask “What do you hear in /absolute/path/clip.wav?” Native listening
-requires a model-facing audio result. The [toolkit](toolkit/README.md)
+The skill requires explicit invocation. Open a new Codex session in any
+directory, select `$audio-investigation` and ask “What do you hear in
+/absolute/path/clip.wav?”
+
+Native listening requires a model-facing audio result. The [toolkit](toolkit/README.md)
 also works independently. See the [live evaluation](docs/listening-evaluation.md)
 for repeatable checks, including a concealed trial.
 

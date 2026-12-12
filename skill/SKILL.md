@@ -1,6 +1,10 @@
 ---
 name: audio-investigation
-description: Listen to supplied recordings in Codex, describe what you hear, investigate a passage or channel, prepare slowed or frequency-shifted excerpts, compare concealed pairs, or resume a listening run. Use for questions about sounds in local audio files.
+description: >-
+  Listen to supplied audio files, investigate sounds in a passage or channel,
+  compare concealed pairs, or resume a listening run. Use only for questions
+  about recording content. Exclude audio software development, ALSA setup,
+  hardware qualification, and review of system timing or logs.
 ---
 
 # Audio investigation
