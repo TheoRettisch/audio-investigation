@@ -1,0 +1,292 @@
+"""Private JSON actions for the installed audio-investigation skill."""
+
+import base64
+from contextlib import ExitStack
+from dataclasses import asdict
+from fractions import Fraction
+import hashlib
+import json
+import math
+from pathlib import Path
+import random
+import secrets
+import sys
+from uuid import uuid4
+
+from audio_investigation import RawPCM, open_audio, render_group
+from audio_investigation.budget import MIB, Size, forecast, split
+from audio_investigation.ledger import Ledger
+from audio_investigation.recovery import Run
+
+
+MAX_TRANSPORT = MIB
+CHUNK = 24576  # base64 characters, aligned to three-byte input groups
+
+
+def estimate(selection, frames, options):
+    cue = options.get("cue_hz")
+    if cue is not None:
+        cue += options.get("shift_hz", 0)
+    return forecast(
+        frames, selection.metadata.rate_hz,
+        channels=len(selection.channels) if options.get("mix") == "keep" else 1,
+        rate_hz=options["rate_hz"], speed=options.get("speed", 1), cue_hz=cue,
+        leading_frames=options.get("leading_frames", 0),
+        trailing_frames=options.get("trailing_frames", 0),
+    )
+
+
+def windows(selection, options, window_frames, overlap_frames):
+    # Find a fitting source length before reading any samples. Keep the requested bandwidth.
+    count = selection.frame_count
+    if window_frames is not None and (type(window_frames) is not int or window_frames < 1):
+        raise ValueError("Supply a positive integer window length")
+    lo, hi = 0, min(count, window_frames or count)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if estimate(selection, mid, options).transport_bytes <= MAX_TRANSPORT:
+            lo = mid
+        else:
+            hi = mid - 1
+    if not lo:
+        raise ValueError("Even one frame exceeds the transfer limit. Check padding and speed")
+    if overlap_frames is None:
+        overlap_frames = max(1, min(lo // 4, selection.metadata.rate_hz // 2))
+    return split(uuid4().hex, selection.start_frame, selection.stop_frame,
+                 window_frames=max(lo, 2) if count == 1 else lo, overlap_frames=overlap_frames)
+
+
+def select(source, *, start_frame=None, stop_frame=None, channels=None, seconds=None):
+    if seconds is not None:
+        if not isinstance(seconds, (list, tuple)) or len(seconds) != 2:
+            raise ValueError("Supply two times in seconds")
+        if start_frame is not None or stop_frame is not None:
+            raise ValueError("Choose either seconds or frame bounds")
+        start, stop = (Fraction(str(t)) for t in seconds)
+        if start >= stop:
+            raise ValueError("Supply an increasing time range")
+        start_frame = math.floor(start * source.metadata.rate_hz)
+        stop_frame = math.ceil(stop * source.metadata.rate_hz)
+    return source.select(0 if start_frame is None else start_frame, stop_frame, channels)
+
+
+def prepare(path, *, raw=None, start_frame=None, stop_frame=None, channels=None,
+            seconds=None, handle=None,
+            question="What do you hear?", condition="initial",
+            window_frames=None, overlap_frames=None, **options):
+    options.setdefault("rate_hz", 24000)
+    description = None if raw is None else RawPCM(**raw)
+    with open_audio(Path(path).absolute(), raw=description) as source:
+        selection = select(source, start_frame=start_frame, stop_frame=stop_frame,
+                           channels=channels, seconds=seconds)
+        plan = windows(selection, options, window_frames, overlap_frames)
+        with (Run.create(question) if handle is None else Run.open(handle)) as run:
+            if run.protected:
+                raise ValueError("Keep protected listening separate")
+            results = render_group([
+                (source.select(w.start_frame, w.stop_frame, selection.channels),
+                 run.directory / f"{w.item_id}.wav") for w in plan
+            ], **options)
+            for w, result in zip(plan, results, strict=True):
+                run.add(result, condition=condition, item_id=w.item_id,
+                        batch_id=w.parent_id, parent_id=w.parent_id)
+            return dict(handle=run.handle, items=[w.item_id for w in plan],
+                        selection=selection.summary()["selection"])
+
+
+def pairs(reference, candidate, positive, **options):
+    """Shuffle trial and section order. The coordinator supplies a known obvious contrast."""
+    seed = secrets.token_hex(32)
+    rng = random.Random(seed)
+    trials = [
+        ("candidate", ["reference", "candidate"]),
+        ("positive", ["reference", "positive"]),
+        ("identical", ["reference", "reference"]),
+    ]
+    rng.shuffle(trials)
+    key = {}
+    for label, order in trials:
+        rng.shuffle(order)
+        key[uuid4().hex] = dict(label=label, order=order)
+
+    options.setdefault("rate_hz", 24000)
+    with ExitStack() as stack:
+        selections = {}
+        for role, spec in zip(("reference", "candidate", "positive"),
+                              (reference, candidate, positive)):
+            fields = dict(spec)
+            raw = fields.pop("raw", None)
+            source = stack.enter_context(open_audio(
+                Path(fields.pop("path")).absolute(), raw=RawPCM(**raw) if raw is not None else None
+            ))
+            selections[role] = select(source, **fields)
+        if len({(s.frame_count, s.metadata.rate_hz, len(s.channels))
+                for s in selections.values()}) != 1:
+            raise ValueError("Match rate, duration and channel count across sections")
+        first = selections["reference"]
+        size = estimate(first, first.frame_count, options)
+        gap = options["rate_hz"] // 2
+        frames = size.frames * 2 + gap
+        if Size(frames, size.channels, 44 + 2 * frames * size.channels).transport_bytes > MAX_TRANSPORT:
+            raise ValueError("Choose shorter matched passages or defer the trial")
+
+        run = stack.enter_context(Run.create(
+            "Do the sections sound the same or different?", protected=dict(seed=seed, key=key)
+        ))
+        renders = render_group([
+            (s, run.directory / f"{uuid4().hex}.wav") for s in selections.values()
+        ], **options)
+        copies = dict(zip(selections, renders, strict=True))
+        if copies["reference"]["output"]["sha256"] == copies["positive"]["output"]["sha256"]:
+            raise ValueError("Positive control vanished in this view")
+        batch = uuid4().hex
+        for item, trial in key.items():
+            a, b = trial["order"]
+            run.add_pair(copies[a], copies[b], gap, item_id=item, batch_id=batch)
+        return run.handoff()
+
+
+def trial_answer(answer):
+    if not isinstance(answer, dict) or set(answer) != {
+        "description", "choice", "confidence", "time_seconds"
+    }:
+        raise ValueError("Supply the four trial fields")
+    time = answer["time_seconds"]
+    if (not isinstance(answer["description"], str) or not answer["description"].strip()
+            or answer["choice"] not in ("same", "different", "uncertain")
+            or answer["confidence"] not in ("low", "medium", "high")
+            or (time is not None and (type(time) not in (int, float)
+                                      or not math.isfinite(time) or time < 0))):
+        raise ValueError("Invalid trial answer")
+
+
+def review(run):
+    material = run.review_material()
+    records = run.review()
+    trials = {}
+    for item, trial in material["key"].items():
+        judgment = records["judgments"].get(item)
+        outcome = "unanswered"
+        if judgment:
+            outcome = judgment["answer"]["choice"]
+            if trial["label"] == "positive" and outcome == "same":
+                outcome = "miss"
+            elif trial["label"] == "identical" and outcome == "different":
+                outcome = "false_alarm"
+        trials[item] = dict(**trial, outcome=outcome, judgment=judgment,
+                            segments=run.verify(item)["segments"])
+    return dict(seed=material["seed"], trials=trials, responses=records["responses"],
+                coverage=run.coverage())
+
+
+def reserve(run, items, finish=False):
+    if not 1 <= len(items) <= 10 or len(set(items)) != len(items):
+        raise ValueError("Request one to ten distinct pending items")
+    prior = [a for a in run.attempts() if a["state"] != "deferred"]
+    if any(a["state"] != "closed" for a in prior):
+        raise ValueError("Finish or reconcile the open transfer first")
+    if len(items) > 1 and any(a["item_id"] in items for a in prior):
+        raise ValueError("Retry one item at a time")
+    tickets = []
+    try:
+        for item in items:
+            attempt = run.reserve(item, max_transport_bytes=MAX_TRANSPORT, finish=finish)
+            if attempt is None:
+                raise ValueError("No reservation. Replan a smaller subset or resume later")
+            ticket = dict(item=item, attempt=attempt)
+            tickets.append(ticket)
+            result = run.verify(item)
+            size = Size.from_render(result)
+            data = Path(result["output"]["path"]).read_bytes()
+            if hashlib.sha256(data).hexdigest() != result["output"]["sha256"]:
+                raise ValueError("Copy changed during reservation")
+            ticket.update(length=size.transport_bytes, chunk=CHUNK,
+                          digest=hashlib.sha256(base64.b64encode(data)).hexdigest())
+    except Exception:
+        for ticket in tickets:
+            run.end(ticket["item"], ticket["attempt"], "pre_call_rejected")
+        raise
+    return tickets
+
+
+def chunk(run, item, attempt, offset):
+    if (type(offset) is not int or not 0 <= offset < MAX_TRANSPORT or offset % CHUNK
+            or not any(a["item_id"] == item and a["attempt_id"] == attempt
+                       and a["state"] == "reserved" for a in run.attempts())):
+        raise ValueError("Invalid transfer request")
+    with (run.directory / f"{item}.wav").open("rb") as stream:
+        stream.seek(offset // 4 * 3)
+        data = stream.read(CHUNK // 4 * 3)
+    return dict(item=item, attempt=attempt, offset=offset, data=base64.b64encode(data).decode())
+
+
+def observe(run, item, attempt, evidence, answer=None):
+    if run.protected:
+        if evidence == "both_received":
+            evidence = "received"
+            if answer is not None:
+                trial_answer(answer)
+        elif evidence == "received":
+            raise ValueError("Both sections require explicit confirmation")
+    if evidence == "received":
+        run.receipt(item, attempt)
+        if answer is not None:
+            run.respond(item, attempt, answer)
+    elif evidence in ("missing", "ambiguous", "uncertain", "failed") and answer is None:
+        run.end(item, attempt, evidence)
+    else:
+        raise ValueError("Require observed audio for an answer")
+    accepted = run.review()["judgments"].get(item)
+    return dict(judged=accepted is not None and accepted["attempt_id"] == attempt
+                and accepted["answer"] == answer)
+
+
+def main(action, request):
+    if action == "pairs":
+        return pairs(**request)
+    if action == "prepare":
+        return prepare(**request)
+    if action in ("initialize", "balance"):
+        ledger = (Ledger.initialize(**request) if action == "initialize"
+                  else Ledger.current(expected_id=request.get("ledger")))
+        return dict(ledger=ledger.ledger_id, **asdict(ledger.balance()))
+
+    handle = request.pop("handle")
+    isolated = request.pop("verified_isolated", False)
+    if action in ("reserve", "chunk", "dispatch", "reject", "resume") or "ledger" in request:
+        Ledger.current(expected_id=request.pop("ledger"))
+    opener = Run.resume if action == "resume" else Run.open
+    with opener(handle, verified_isolated=isolated) as run:
+        if action == "resume":
+            return run.handoff()
+        if action == "review" and run.protected:
+            return review(run)
+        if action == "coverage" and not run.protected:
+            return run.coverage()
+        if action == "reserve":
+            return reserve(run, **request)
+        if action == "chunk":
+            return chunk(run, **request)
+        if action == "dispatch":
+            run.dispatch(request["item"], request["attempt"])
+            return request
+        if action == "reject":
+            for pair in request["pairs"]:
+                run.end(pair["item"], pair["attempt"], "pre_call_rejected")
+            return dict(rejected=True)
+        if action == "observe":
+            return observe(run, **request)
+    raise ValueError("Unknown action")
+
+
+if __name__ == "__main__":
+    action = sys.argv[1] if len(sys.argv) > 1 else ""
+    try:
+        print(json.dumps(main(action, json.loads(sys.argv[2])), allow_nan=False))
+    except Exception as exc:
+        # Never pass paths, decoder details, trial labels or traceback data to a listener.
+        message = "Action unconfirmed. Stop and reconcile privately."
+        if action in ("prepare", "initialize", "balance", "pairs"):
+            message = str(exc)
+        print(json.dumps({"error": message}), file=sys.stderr)
+        sys.exit(1)

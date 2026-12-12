@@ -11,12 +11,17 @@ from ._coverage import coverage
 from ._formats import AudioError, RawPCM
 from ._input import open_audio
 from ._mapping import time_map
+from ._pair import pair, verify_pair
 from .budget import Size
 from .ledger import Ledger, _check_history, _reconcile, _thread_hash
 
 
 def _verify(result, raw=None):
     try:
+        if "segments" in result:
+            if raw is not None:
+                hold("Verify the raw interpretation of each trial section separately")
+            return verify_pair(result, _verify)
         summary = result["input"]
         info = summary["source"]
         bounds = summary["selection"]
@@ -108,8 +113,12 @@ class Run:
             hold("Supply a listening condition")
         copy = json.loads(encode(result))
         try:
-            for info in (copy["input"]["source"], copy["output"]):
-                info["path"] = str(Path(info["path"]).absolute())
+            for section in [copy, *(s["render"] for s in copy.get("segments", []))]:
+                output = section["output"]
+                output["path"] = str(Path(output["path"]).absolute())
+                if "input" in section:
+                    info = section["input"]["source"]
+                    info["path"] = str(Path(info["path"]).absolute())
         except (KeyError, TypeError) as exc:
             raise AudioError("checkpoint_hold", "Supply the complete render result") from exc
         _verify(copy)
@@ -117,6 +126,25 @@ class Run:
             db.execute("INSERT INTO items VALUES (?, ?, ?, ?, ?)",
                        (item, batch, parent_id, condition, encode(copy)))
         return item
+
+    def add_pair(self, first, second, gap_frames, *, item_id, batch_id):
+        """Join two matched, group-rendered copies as a single listening attempt."""
+        path = self.directory / f"{opaque(item_id)}.wav"
+        result = pair(_verify(first), _verify(second), gap_frames, path)
+        return self.add(result, condition="pair", item_id=item_id, batch_id=batch_id)
+
+    @property
+    def protected(self):
+        return self._db.execute("SELECT 1 FROM protected").fetchone() is not None
+
+    def review_material(self):
+        """Only release the key after completion or exhaustion, outside listener threads."""
+        attempts = self.attempts()
+        if (any(a["thread_hash"] == _thread_hash() or
+                (a["state"] != "deferred" and not a["settled"]) for a in attempts)
+                or self.handoff()["items"]):
+            hold("Separate review requires a finished listening pass")
+        return json.loads(self._db.execute("SELECT material FROM protected").fetchone()[0])
 
     def _item(self, item_id):
         row = self._db.execute("SELECT * FROM items WHERE item_id=?", (opaque(item_id),)).fetchone()
@@ -351,7 +379,10 @@ class Run:
 
     def examined(self, item_id, start, stop):
         """Record actual numerical inspection of this view on the original frame grid."""
-        selection = self.verify(item_id)["input"]["selection"]
+        result = self.verify(item_id)
+        if "segments" in result:
+            hold("Record numerical work on separate source selections")
+        selection = result["input"]["selection"]
         if (type(start) is not int or type(stop) is not int
                 or not selection["start_frame"] <= start < stop <= selection["stop_frame"]):
             hold("Supply a nonempty source interval within this item")

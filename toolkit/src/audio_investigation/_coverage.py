@@ -39,8 +39,7 @@ def _view(result, condition):
     )
 
 
-def coverage(db):
-    groups = {}
+def _items(db):
     for row in db.execute("""
         SELECT i.*, j.attempt_id IS NOT NULL AS judged,
                EXISTS(SELECT 1 FROM receipts r WHERE r.item_id=i.item_id
@@ -48,6 +47,16 @@ def coverage(db):
         FROM items i LEFT JOIN judgments j USING(item_id) ORDER BY i.rowid
     """):
         result = json.loads(row["render"])
+        if "segments" in result:
+            for segment in result["segments"]:
+                yield row, segment["render"]
+        else:
+            yield row, result
+
+
+def coverage(db):
+    groups = {}
+    for row, result in _items(db):
         view = _view(result, row["condition"])
         group = groups.setdefault(encode(view), dict(
             **view, requested=[], presented=[], judged=[], numerical=[]

@@ -4,14 +4,34 @@
 checking what you hear against the original samples. Start with “What do you
 hear?” and follow up with “Where exactly does that second tick start?”
 
-The **v0.1** toolkit also runs offline through a Python API and a command-line
-interface. You can measure saved files without Codex, audio hardware, project
-setup or a running service.
+The current **0.1 development build** supports file inspection, listening
+copies, native presentation, concealed pairs and temporary recovery. The
+[Python API and CLI](toolkit/README.md) work offline without Codex, audio
+hardware, project setup or a running service. General signal analysis,
+event detection, plots and automatic alignment are [pending](docs/roadmap.md).
+
+## Install the personal skill in WSL
+
+[Install the editable toolkit](toolkit/README.md#install-in-wsl) in
+`~/.venvs/audio-investigation`. From this checkout link the skill once.
+The link follows edits and refuses to replace an existing installation.
+
+```bash
+mkdir -p ~/.codex/skills
+ln -sT "$PWD/skill" ~/.codex/skills/audio-investigation
+```
+
+Open a new Codex session in any directory. Select `$audio-investigation`
+and ask “What do you hear in /absolute/path/clip.wav?” Native listening
+requires a model-facing audio result. The [toolkit](toolkit/README.md)
+also works independently. See the [live evaluation](docs/listening-evaluation.md)
+for repeatable checks, including a concealed trial.
 
 ## Try it with a three-second chime
 
 With the skill installed, open this repository in Codex and try this prompt
-on the [included stereo recording](docs/chime.wav).
+on the [included stereo recording](docs/chime.wav). This is a **sighted
+demonstration**. The answers are published here.
 
 ```text
 $audio-investigation Listen to docs/chime.wav before looking at the waveform.
@@ -27,7 +47,8 @@ to mono cancels both clicks and leaves the chime intact.
 
 At 48 kHz the clicks start at frames **60,000** and **61,920**, counting from
 zero. Slowing the clip to quarter speed stretches the gap to 160 ms. The
-skill still reports the original times of **1.250 s** and **1.290 s**.
+original times of **1.250 s** and **1.290 s** come from the source frames.
+Use the independent check below for exact timing.
 
 <details>
 <summary>Verify the timing with Python’s standard library</summary>
@@ -67,16 +88,15 @@ interleaved left then right, no header.”
 | Ask | What you get |
 | --- | --- |
 | “What stands out in the last verse?” | A short listening impression of that passage. |
-| “Is the right channel quieter?” | Per-channel peak and RMS levels, with loudness, DC offset, clipping and silence checks as needed. |
-| “Did the sound cut out just before the chorus?” | A check for gaps and abrupt changes, with the affected channels, start times and durations. |
-| “Show me that whistle after the snare hit.” | A spectrogram of the decay, with a closer look at ringing, harmonics and background noise. |
+| “Listen to channel 1 from 1 to 1.6 seconds, then slow it down.” | A solo and a separate prompted pass mapped to the original frames. |
 | “Can you bring that high tone down where I can hear it?” | A listening copy with the selected band shifted down, linked to the original frequencies and times. |
-| “Did the second export fix the click?” | A comparison of both files as supplied and after basic time alignment, including any uncertainty about the offset. |
+| “Can you compare these two passages without seeing the labels?” | [Shuffled pairs](skill/references/pairs.md) with controls, an unprimed listener and separate review when isolation is available. |
 
 ## What the evidence supports
 
 For a quick impression, a sentence or two may be enough. Here’s how the
-skill might report a suspected dropout.
+skill might report a suspected dropout if independent sample measurements
+are available.
 
 - **Heard** — The music cuts out briefly just before the chorus in the original excerpt.
 - **Measured** — Both channels contain 480 consecutive zero samples at 48 kHz. That’s 10 ms of digital silence.
@@ -84,14 +104,15 @@ skill might report a suspected dropout.
 - **Unresolved** — The recording alone can’t tell us whether the player inserted the silence or it was already in the source.
 
 Codex can only listen if it receives audio. If a clip fails to arrive, the
-skill reports that and continues with measurements. It also flags sounds
-heard only after a speed change, channel selection or frequency shift. A
-model’s impression can’t establish what a particular listener will hear.
+skill identifies the unheard passage and separates any measurements. It
+also flags sounds heard only after a speed change, channel selection or
+frequency shift. A model’s impression can’t establish what a particular
+listener will hear.
 
-The toolkit keeps the original files intact and maps excerpts, plots and
-events back to their [source frames and channels](docs/architecture.md#source-coordinates-and-comparisons).
+The toolkit keeps the original files intact and maps listening excerpts
+back to their [source frames and channels](docs/architecture.md#source-coordinates-and-comparisons).
 You can check which transformations went into a listening copy and compare
-the unmodified recordings even after alignment.
+the unmodified recordings.
 
 Longer listening jobs run in [small batches](docs/research/native-listening.md#account-for-attempts-and-recover)
 with temporary checkpoints. After an interruption the skill can pick up
