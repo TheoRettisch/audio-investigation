@@ -43,16 +43,16 @@ workflow to extend and verify.
 
 ## Impact
 
-[Roadmap step 2](../../../docs/roadmap.md#recommended-openspec-sequence)
+[Roadmap step 2](../../../../docs/roadmap.md#recommended-openspec-sequence)
 adds `skill/`, extends `toolkit/` and its usage and verification guidance,
 and proposes SciPy for filtering and resampling. The
-[foundation](../archive/2026-12-12-establish-audio-investigation-foundation/design.md)
+[foundation](../2026-12-12-establish-audio-investigation-foundation/design.md)
 already supplies validated selections. It lacks derivative coordinates,
 rendering, presentation and listening state. Add those layers without
 changing decoding, source values, selection summaries, `inspect` or their
 cleanup guarantees. Only Codex can complete the native listening step.
 
-Bounded recovery is agreed. The [research](../../../docs/research/native-listening.md)
+Bounded recovery is agreed. The [research](../../../../docs/research/native-listening.md)
 informs provisional rendering and budget choices. Its observations establish
 neither model hearing limits nor qualification scores. Later signal analysis,
 alignment, persistent memory, delegation, hardware operation, project

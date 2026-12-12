@@ -2,14 +2,14 @@
 
 ## Context
 
-See [the proposal](proposal.md) and the [foundation design](../archive/2026-12-12-establish-audio-investigation-foundation/design.md).
-The [agreed scope](../../../docs/decisions.md#product-and-ownership) includes
+See [the proposal](proposal.md) and the [foundation design](../2026-12-12-establish-audio-investigation-foundation/design.md).
+The [agreed scope](../../../../docs/decisions.md#product-and-ownership) includes
 one progressively disclosed skill, offline preparation, traceability and
 bounded, recoverable listening. The checkout currently offers Python input
 and selection plus `audio-investigation inspect`. The top-level chime example
 describes the intended experience and reveals the answers.
 
-The [listening trials](../../../docs/research/native-listening.md) observed
+The [listening trials](../../../../docs/research/native-listening.md) observed
 channel cancellation, late misses, imprecise timing, false alarms and
 benefits from slowing or translation on particular material. A conversation
 failed after compaction and a later transfer omitted one payload. These are
@@ -352,7 +352,7 @@ Randomizing labels in an already informed context cannot remove those clues.
   actual audio result, bound acknowledgment, concise impression and stored
   judgment. Inspect the hidden reference afterward in review. Separately
   exercise channel cancellation and a transformed passage with the
-  [chime](../../../docs/chime.wav) or fresh markers. Use the public chime
+  [chime](../../../../docs/chime.wav) or fresh markers. Use the public chime
   only for a sighted check. Exercise an unavailable path and a lost item
   independently and inspect the resulting coverage and limitations.
 - **Continuation.** Interrupt a small run after a saved answer. Use an
