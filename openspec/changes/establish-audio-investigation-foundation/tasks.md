@@ -6,7 +6,7 @@ fixtures and reserve installed-command checks for actual integration.
 
 ## 1. Installable toolkit
 
-- [ ] 1.1 Add `toolkit/pyproject.toml`, the `src/audio_investigation/` package and unpinned runtime dependencies from the [design](design.md). Document activation and editable installation in the toolkit README. Verify the documented install, `python -m pip check` and an import from outside the checkout in the existing WSL environment.
+- [x] 1.1 Add `toolkit/pyproject.toml`, the `src/audio_investigation/` package and unpinned runtime dependencies from the [design](design.md). Document activation and editable installation in the toolkit README. Verify the documented install, `python -m pip check` and an import from outside the checkout in the existing WSL environment.
 
 ## 2. Read-only lossless input
 
