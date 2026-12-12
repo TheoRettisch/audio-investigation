@@ -22,6 +22,47 @@ The path should end in `toolkit/src/audio_investigation/__init__.py`.
 Edits to Python source take effect in new Python processes. Repeat the
 editable install after changing dependencies or entry points.
 
+## Inspect a recording from the command line
+
+Run `audio-investigation inspect PATH` from any directory. The command
+validates the recording and prints the same JSON object as Python's
+`source.select(...).summary()`. It requires no project, hardware, service
+or playback setup and writes no sidecar files.
+
+```bash
+audio-investigation inspect capture.wav
+audio-investigation inspect capture.wav --start-frame 480 --stop-frame 483 --channels 1,0
+```
+
+The first command covers the whole file in stored channel order. The second
+selects frames 480 through 482 from a stereo recording with the second
+channel first. Bounds and comma-separated channel indices start at zero.
+Omit either bound to use the corresponding end of the recording.
+
+For [raw PCM](#describe-raw-pcm), supply all four raw fields. Here the file
+has three channels and the selection keeps the third and first, in that order.
+
+```bash
+audio-investigation inspect capture.pcm \
+  --raw-rate-hz 48000 --raw-channels 3 --raw-format s24le --raw-layout interleaved \
+  --start-frame 7 --stop-frame 11 --channels 2,0
+```
+
+Exit 0 means stdout contains one summary without sample arrays.
+
+| JSON field | Contents |
+| --- | --- |
+| `source` | Supplied path and SHA-256, wrapper, format, encoding, precision, raw description, rate, frame count, channel indices and roles, timeline, lossiness and decoder versions |
+| `selection` | Absolute start and exclusive stop in frames and seconds, selected frame count and ordered source channels |
+| `units` | Frame and channel origins, time basis, linear FS reference and native sample availability |
+| `operations` | Ordered steps and parameters for unwrapping, decoding, cropping and channel selection as applicable |
+| `limitations` | Relevant caveats about raw interpretation or MP3 timing |
+
+On a [recording or selection failure](#handle-failures), the command exits
+1 and prints the Python error's `code` and `message` as one JSON object on
+stderr. Malformed command syntax exits 2 with usage guidance on stderr.
+Both leave stdout empty.
+
 ## Open a lossless recording
 
 Use `with open_audio(path) as source:` for a local WAV or FLAC file. The
@@ -164,3 +205,14 @@ Catch `audio_investigation.AudioError` around the `with` block. Use its
 | `invalid_raw` | Check each raw field and omit `raw` for a recognized container. |
 | `invalid_data` | Check for empty or truncated audio, inconsistent headers, decoding failures or non-finite samples. |
 | `invalid_selection` | Check for a nonempty frame interval within the recording and at least one distinct, in-range channel. Use integer indices. |
+
+## Run the tests
+
+From the repository root with the installed environment active, run
+
+```bash
+python -m unittest discover -s toolkit/tests
+```
+
+Tests generate recordings in temporary directories. The MP3 integration
+tests need host FFprobe and FFmpeg with the `libmp3lame` encoder.

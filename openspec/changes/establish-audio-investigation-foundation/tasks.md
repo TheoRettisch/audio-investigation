@@ -33,7 +33,21 @@ fixtures and reserve installed-command checks for actual integration.
 
 ## 5. Thin CLI and standalone verification
 
-- [ ] 5.1 Register `audio-investigation inspect` and bind its options to the public API from [offline-recording-access](specs/offline-recording-access/spec.md). Exercise non-default raw settings, a nonzero start and reordered channels together. Check the selected bounds and channel indices independently and compare the single stdout JSON object with the Python summary.
-- [ ] 5.2 Implement CLI error handling. Verify an invalid selection preserves the Python code and message on stderr with empty stdout and exit 1, and malformed syntax exits 2 with usage guidance.
-- [ ] 5.3 Document the command, JSON fields, exit behavior and test invocation. Reinstall the entry point, then run the documented command on a new generated file from an unrelated temporary directory. Verify no project, hardware, service, presentation path or persistent output is needed.
-- [ ] 5.4 Run `python -m unittest discover -s toolkit/tests` and record the actual Python, toolkit, decoder and dependency versions with the verification results. Check that only reusable package, guidance and test files remain in the checkout and all generated evidence stayed in temporary workspaces.
+- [x] 5.1 Register `audio-investigation inspect` and bind its options to the public API from [offline-recording-access](specs/offline-recording-access/spec.md). Exercise non-default raw settings, a nonzero start and reordered channels together. Check the selected bounds and channel indices independently and compare the single stdout JSON object with the Python summary.
+- [x] 5.2 Implement CLI error handling. Verify an invalid selection preserves the Python code and message on stderr with empty stdout and exit 1, and malformed syntax exits 2 with usage guidance.
+- [x] 5.3 Document the command, JSON fields, exit behavior and test invocation. Reinstall the entry point, then run the documented command on a new generated file from an unrelated temporary directory. Verify no project, hardware, service, presentation path or persistent output is needed.
+- [x] 5.4 Run `python -m unittest discover -s toolkit/tests` and record the actual Python, toolkit, decoder and dependency versions with the verification results. Check that only reusable package, guidance and test files remain in the checkout and all generated evidence stayed in temporary workspaces.
+
+### WSL verification, 2026-12-12
+
+All 25 tests passed, including the MP3 integration checks. `python -m pip check`
+found no broken requirements. From a temporary directory, the installed
+command matched Python for the documented WAV and raw PCM examples. Invalid
+selection and malformed syntax produced exits 1 and 2 respectively with
+empty stdout. The inputs remained unchanged and no sidecars or generated
+recordings were left in the checkout.
+
+- Python 3.14.4, audio-investigation 0.1.0.dev0, NumPy 2.5.5
+- SoundFile 0.14.0, libsndfile 1.2.2, FFmpeg and FFprobe 8.0.1-3ubuntu2
+- zstandard 0.26.0, libzstd 1.6.0
+- cffi 2.1.1, pycparser 3.12, typing-extensions 4.16.0

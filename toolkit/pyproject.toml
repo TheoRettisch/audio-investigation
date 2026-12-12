@@ -12,3 +12,6 @@ dependencies = [
     "soundfile",
     "zstandard",
 ]
+
+[project.scripts]
+audio-investigation = "audio_investigation._cli:main"
