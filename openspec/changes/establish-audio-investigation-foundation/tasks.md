@@ -10,11 +10,11 @@ fixtures and reserve installed-command checks for actual integration.
 
 ## 2. Read-only lossless input
 
-- [ ] 2.1 Implement context-managed `open_audio`, source metadata, content-based dispatch and `AudioError`. Start with a generated integer WAV. Check the digest against the fixture bytes, replacement at the same path, unchanged originals on success and failure, and distinct missing-file and unsupported-format errors.
-- [ ] 2.2 Complete RIFF/WAVE and extensible WAVE validation and decoding per [recording-input](specs/recording-input/spec.md). Use independently packed samples to verify declared and unknown channel roles, exact 32-bit low bits and float values above unity. Check a truncated final frame, a contradictory mask and non-finite data.
-- [ ] 2.3 Add FLAC handling with precision and frame-count checks. Verify a generated 24-bit file under a misleading suffix against the original signed words, including −1 and both extremes. Check that a short decode cannot satisfy a known longer total.
-- [ ] 2.4 Add `RawPCM`, explicit byte order and interleaving validation. Test known big-endian bytes and packed 24-bit input, the time basis under two supplied rates, and rejection of missing fields, partial frames and container conflicts.
-- [ ] 2.5 Document the supported encodings, raw field values and failure categories in the README. Run the raw example against a small temporary payload and confirm it reports the supplied interpretation.
+- [x] 2.1 Implement context-managed `open_audio`, source metadata, content-based dispatch and `AudioError`. Start with a generated integer WAV. Check the digest against the fixture bytes, replacement at the same path, unchanged originals on success and failure, and distinct missing-file and unsupported-format errors.
+- [x] 2.2 Complete RIFF/WAVE and extensible WAVE validation and decoding per [recording-input](specs/recording-input/spec.md). Use independently packed samples to verify declared and unknown channel roles, exact 32-bit low bits and float values above unity. Check a truncated final frame, a contradictory mask and non-finite data.
+- [x] 2.3 Add FLAC handling with precision and frame-count checks. Verify a generated 24-bit file under a misleading suffix against the original signed words, including −1 and both extremes. Check that a short decode cannot satisfy a known longer total.
+- [x] 2.4 Add `RawPCM`, explicit byte order and interleaving validation. Test known big-endian bytes and packed 24-bit input, the time basis under two supplied rates, and rejection of missing fields, partial frames and container conflicts.
+- [x] 2.5 Document the supported encodings, raw field values and failure categories in the README. Run the raw example against a small temporary payload and confirm it reports the supplied interpretation.
 
 ## 3. Source selections and Python results
 
