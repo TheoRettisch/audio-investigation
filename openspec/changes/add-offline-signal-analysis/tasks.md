@@ -17,9 +17,9 @@ the repository and skill installation.
 
 ## 2. Windowed levels and dynamics
 
-- [ ] 2.1 Preallocate chronological RMS statistics using the [resource model](design.md#retained-statistics-and-working-memory). Accumulate complete selection-relative windows across reads. Check the 11025 Hz fixed width and unused tail, including the tail in full-interval values. Verify finite `quiet_dbfs`, inclusive comparison, requested versus absent threshold and non-finite rejection.
-- [ ] 2.2 Compute crest factor and exact nearest-rank P90–P10 with one reusable channel of workspace. Use the shuffled twelve-level example to distinguish ranks from interpolation. Check crest and spread on the two-level example, the nine-to-ten window boundary and a zero lower decile. Verify quiet threshold changes cannot remove windows from the spread.
-- [ ] 2.3 Document the window grid, zero and short cases, reference convention and limits of the dynamics description. Verify the worked example distinguishes crest factor, spread and a quiet-window count.
+- [x] 2.1 Preallocate chronological RMS statistics using the [resource model](design.md#retained-statistics-and-working-memory). Accumulate complete selection-relative windows across reads. Check the 11025 Hz fixed width and unused tail, including the tail in full-interval values. Verify finite `quiet_dbfs`, inclusive comparison, requested versus absent threshold and non-finite rejection.
+- [x] 2.2 Compute crest factor and exact nearest-rank P90–P10 with one reusable channel of workspace. Use the shuffled twelve-level example to distinguish ranks from interpolation. Check crest and spread on the two-level example, the nine-to-ten window boundary and a zero lower decile. Verify quiet threshold changes cannot remove windows from the spread.
+- [x] 2.3 Document the window grid, zero and short cases, reference convention and limits of the dynamics description. Verify the worked example distinguishes crest factor, spread and a quiet-window count.
 
 ## 3. Integrated loudness
 

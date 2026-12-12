@@ -6,11 +6,7 @@ import sys
 
 import numpy as np
 
-
-def _level(name, amplitude):
-    if amplitude == 0:
-        return {name: None, f"{name}_reason": "zero_amplitude"}
-    return {name: 20 * math.log10(amplitude)}
+from ._levels import Power, RMSWindows, channel_levels
 
 
 class _SignedSums:
@@ -105,13 +101,12 @@ class _Correlations:
 
 
 class Statistics:
-    def __init__(self, selection):
+    def __init__(self, selection, quiet_dbfs):
         channels = len(selection.channels)
         self.count = 0
-        self.peak = np.zeros(channels)
-        self.exponent = np.zeros(channels, dtype=int)
+        self.power = Power(channels)
+        self.windows = RMSWindows(selection, quiet_dbfs)
         self.signed = _SignedSums(channels, selection.frame_count)
-        self.squares = np.zeros(channels)
         self.zeros = np.zeros(channels, dtype=np.int64)
         self.joint_zeros = 0
         self.correlations = _Correlations(channels)
@@ -135,18 +130,11 @@ class Statistics:
             self.at_unity += np.count_nonzero(magnitude == 1, axis=0)
             self.above_unity += np.count_nonzero(magnitude > 1, axis=0)
 
-        self.peak = np.maximum(self.peak, magnitude.max(axis=0))
-        # Keep each channel's largest magnitude in [0.5, 1) before squaring.
-        # Power-of-two shifts also preserve adjacent codes. Rescale earlier
-        # sums whenever a later block changes the exponent.
-        exponent = np.frexp(self.peak)[1]
-        shift = self.exponent - exponent
-        self.exponent = exponent
+        self.windows.update(magnitude)
+        scaled, shift = self.power.update(samples, magnitude)
         # A bounded PCM block sums exactly in binary64 (at most 32 + 16 bits).
         terms = samples.sum(axis=0, keepdims=True) if self.reference != 1 else samples
-        self.signed.update(terms, exponent)
-        scaled = np.ldexp(samples, -exponent, order="F")
-        self.squares = np.ldexp(self.squares, 2 * shift) + (scaled * scaled).sum(axis=0)
+        self.signed.update(terms, self.power.exponent)
         if samples.shape[1] > 1:
             self.correlations.update(scaled, shift, self.count)
         self.count += len(samples)
@@ -169,14 +157,10 @@ class Statistics:
         }
 
     def summary(self, selection):
-        rms = np.ldexp(np.sqrt(self.squares / self.count), self.exponent)
+        rms = self.power.rms(self.count)
         dc = self.signed.mean(self.count)
-        # Tiny contributions to a scaled sum can round away. A nonzero
-        # measurement rounding all the way to silence is a failed analysis.
-        if not np.isfinite(rms).all() or not np.isfinite(dc).all():
-            raise ArithmeticError("non-finite RMS or DC offset")
-        if np.any((self.peak != 0) & (rms == 0)):
-            raise ArithmeticError("RMS underflow")
+        if not np.isfinite(dc).all():
+            raise ArithmeticError("non-finite DC offset")
 
         channels = [
             {
@@ -186,15 +170,16 @@ class Statistics:
                 "zero_count": int(self.zeros[i]),
                 "digitally_silent": bool(self.zeros[i] == self.count),
                 "limits": self._limits(i),
-                "peak_fs": float(self.peak[i]),
-                "rms_fs": float(rms[i]),
                 "dc_fs": float(dc[i]),
-                **_level("peak_dbfs", self.peak[i]),
-                **_level("rms_dbfs", rms[i]),
+                **channel_levels(self.power.peak[i], rms[i]),
+                **windows,
             }
-            for i, index in enumerate(selection.channels)
+            for i, (index, windows) in enumerate(
+                zip(selection.channels, self.windows.channels(), strict=True)
+            )
         ]
         return {
+            "rms_windows": self.windows.summary(),
             "channels": channels,
             "joint_zero_frames": self.joint_zeros,
             "digitally_silent": self.joint_zeros == self.count,

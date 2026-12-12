@@ -70,6 +70,101 @@ class SignalStatistics(unittest.TestCase):
         self.assertEqual(sine["peak_dbfs"], 0)
         self.assertAlmostEqual(sine["rms_dbfs"], -10 * math.log10(2), delta=1e-6)
 
+    def test_quiet_windows_use_fixed_width_from_crop_and_leave_tail_in_rms(self):
+        samples = np.full(6716, 2.0)
+        samples[100:5615] = np.repeat([0, -0.25, 0.5, -0.5, 1], 1103)
+        samples[5615:6715] = 0
+        sf.write(self.path, samples, 11025, subtype="DOUBLE")
+        threshold = 20 * math.log10(0.25)
+        with open_audio(self.path) as source:
+            crop = source.select(100, 6715)
+            result = analyze(crop, quiet_dbfs=threshold)
+            unrequested = analyze(crop).summary()
+            short = analyze(source.select(100, 1202), quiet_dbfs=0).summary()
+
+        measured = result.summary()
+        grid = measured["rms_windows"]
+        self.assertEqual(grid["width_frames"], 1103)
+        self.assertEqual((grid["count"], grid["unused_tail_frames"]), (5, 1100))
+        self.assertEqual(grid["quiet_dbfs"], threshold)
+        channel = measured["channels"][0]
+        self.assertEqual(channel["quiet_window_count"], 2)
+        self.assertEqual(channel["zero_count"], 2203)
+        energy = 1103 * (0.25**2 + 2 * 0.5**2 + 1)
+        self.assertAlmostEqual(channel["rms_fs"], math.sqrt(energy / 6615), delta=1e-12)
+
+        self.assertIsNone(unrequested["rms_windows"]["quiet_dbfs"])
+        self.assertEqual(unrequested["rms_windows"]["quiet_dbfs_reason"], "not_requested")
+        self.assertIsNone(unrequested["channels"][0]["quiet_window_count"])
+        self.assertEqual(short["rms_windows"]["quiet_dbfs"], 0)
+        self.assertIsNone(short["channels"][0]["quiet_window_count"])
+        self.assertEqual(short["channels"][0]["quiet_window_count_reason"], "too_short")
+
+    def test_invalid_quiet_threshold_even_without_a_complete_window(self):
+        sf.write(self.path, [0.0], 48000)
+        with open_audio(self.path) as source:
+            for value in (math.nan, math.inf, -math.inf, False, "-60"):
+                with self.subTest(value=value), self.assertRaises(AudioError) as caught:
+                    analyze(source.select(), quiet_dbfs=value)
+                self.assertEqual(caught.exception.code, "invalid_analysis")
+
+    def test_exact_window_ranks_across_a_read_boundary(self):
+        levels = np.array([7, 12, 1, 9, 3, 5, 2, 8, 10, 4, 11, 6]) / 16
+        first = np.repeat(levels, 4800)
+        second = np.full_like(first, 0.5)
+        second[:4800] = 0
+        # Rank two on both channels crosses the stereo read boundary.
+        second[28800:32768] = 0.125
+        second[32768:33600] = 0.25
+        measured = self.measure(np.column_stack((first, second)))
+        self.assertEqual(measured["rms_windows"]["count"], 12)
+        shuffled, split = measured["channels"]
+        self.assertEqual((shuffled["p10_rms_fs"], shuffled["p90_rms_fs"]), (2 / 16, 11 / 16))
+        self.assertAlmostEqual(shuffled["window_spread_db"], 20 * math.log10(11 / 2), delta=1e-6)
+        expected = math.sqrt((3968 * 0.125**2 + 832 * 0.25**2) / 4800)
+        self.assertAlmostEqual(split["p10_rms_fs"], expected, delta=1e-12)
+        self.assertEqual(split["p90_rms_fs"], 0.5)
+
+    def test_crest_and_spread_at_ten_windows_ignore_quiet_threshold(self):
+        samples = np.repeat([0.125, 0.5], 24000)
+        sf.write(self.path, samples, 48000)
+        with open_audio(self.path) as source:
+            nine = analyze(source.select(stop_frame=47999)).summary()
+            ten = analyze(source.select(), quiet_dbfs=-15).summary()
+            none_quiet = analyze(source.select(), quiet_dbfs=-30).summary()
+
+        self.assertEqual(nine["rms_windows"]["count"], 9)
+        short = nine["channels"][0]
+        self.assertIsNone(short["p10_rms_fs"])
+        self.assertIsNone(short["p90_rms_fs"])
+        self.assertIsNone(short["window_spread_db"])
+        self.assertEqual(short["window_spread_db_reason"], "insufficient_windows")
+        self.assertGreater(short["crest_db"], 0)
+        self.assertEqual(ten["rms_windows"]["count"], 10)
+        channel = ten["channels"][0]
+        self.assertEqual(channel["quiet_window_count"], 5)
+        self.assertAlmostEqual(channel["crest_db"], 10 * math.log10(32 / 17), delta=1e-6)
+        self.assertAlmostEqual(channel["window_spread_db"], 20 * math.log10(4), delta=1e-6)
+        other = none_quiet["channels"][0]
+        self.assertEqual(other["quiet_window_count"], 0)
+        self.assertEqual(other["window_spread_db"], channel["window_spread_db"])
+
+    def test_zero_lower_decile_distinguishes_a_positive_upper_level(self):
+        samples = np.zeros((48000, 2))
+        samples[4800:, 0] = 1
+        samples[43200:, 1] = 1
+        positive, zero = self.measure(samples)["channels"]
+        self.assertEqual(positive["p10_rms_fs"], 0)
+        self.assertIsNone(positive["p10_rms_dbfs"])
+        self.assertEqual(positive["p10_rms_dbfs_reason"], "zero_amplitude")
+        self.assertEqual(positive["p90_rms_dbfs"], 0)
+        self.assertIsNone(positive["window_spread_db"])
+        self.assertEqual(positive["window_spread_db_reason"], "zero_p10")
+        self.assertEqual(zero["p90_rms_fs"], 0)
+        self.assertIsNone(zero["window_spread_db"])
+        self.assertEqual(zero["window_spread_db_reason"], "zero_percentiles")
+        self.assertAlmostEqual(zero["crest_db"], 10, delta=1e-6)
+
     def test_final_float_sample_above_unity(self):
         measured = self.measure([[4, 0], [-1.25, 1]], start_frame=1)
         channel = measured["channels"][0]
@@ -144,13 +239,19 @@ class SignalStatistics(unittest.TestCase):
         self.assertTrue(silent["digitally_silent"])
         channel = silent["channels"][0]
         self.assertEqual((channel["peak_fs"], channel["rms_fs"], channel["dc_fs"]), (0, 0, 0))
-        for level in ("peak_dbfs", "rms_dbfs"):
+        for level in ("peak_dbfs", "rms_dbfs", "crest_db"):
             self.assertIsNone(channel[level])
             self.assertEqual(channel[f"{level}_reason"], "zero_amplitude")
         self.assertEqual(json.loads(json.dumps(silent, allow_nan=False)), silent)
 
     def test_constant_has_a_level_but_no_correlation(self):
-        measured = self.measure([[0.1, 0.1], [0.1, -0.1]] * 3)
+        samples = np.tile([[0.1, 0.1], [0.1, -0.1]], (2400, 1))
+        sf.write(self.path, samples, 48000, subtype="DOUBLE")
+        with open_audio(self.path) as source:
+            measured = analyze(source.select(), quiet_dbfs=-20).summary()
+        for channel in measured["channels"]:
+            self.assertEqual(channel["crest_db"], 0)
+            self.assertEqual(channel["quiet_window_count"], 1)
         pair = measured["pairs"][0]
         self.assertEqual(pair["rms_difference_db"], 0)
         self.assertIsNone(pair["correlation"])

@@ -249,6 +249,64 @@ RMS level minus channel 0's. It is unavailable if either RMS is zero.
 means. A constant channel or fewer than two frames leaves it undefined.
 Missing values have a `_reason` field. A solo has an empty pair list.
 
+### Quiet windows and dynamics
+
+Each channel's `crest_db` is its sample peak level minus its RMS level
+over **all selected frames**. A constant nonzero magnitude gives 0 dB.
+On a silent channel the ratio is undefined (`null`, `zero_amplitude`).
+
+To describe changes over time, analysis starts consecutive rectangular
+RMS windows at the first selected frame. Round 100 ms once to the nearest
+frame, ties up, with a one-frame minimum. The shared `rms_windows` record
+gives `width_frames`, complete window `count` and `unused_tail_frames`.
+At 11,025 Hz, 6,615 frames give five windows of 1,103 frames each. The
+remaining 1,100 frames still contribute to whole-selection measurements.
+
+- Pass a finite `quiet_dbfs` to count complete windows at or below that
+  threshold per channel, including zero windows. The same RMS reference
+  applies throughout, with DC included and 1 FS equal to 0 dBFS. Check
+  `rms_windows.quiet_dbfs` for the threshold. The channel's
+  `quiet_window_count` is null with `not_requested` if omitted or
+  `too_short` if requested without a complete window.
+- With at least ten complete windows, rank **all** their RMS amplitudes
+  from lowest to highest, including zeros regardless of the quiet threshold.
+  P10 and P90 use one-based ranks `ceil(0.1 × count)` and `ceil(0.9 × count)`
+  without interpolation. Read `p10_rms_fs`, `p90_rms_fs` and the corresponding
+  `_dbfs` levels. `window_spread_db` is P90 minus P10 in dB.
+- Fewer than ten windows leave both percentiles and spread unavailable
+  (`insufficient_windows`). A zero P10 makes the spread unbounded when P90
+  is positive (`zero_p10`) and undefined when both are zero
+  (`zero_percentiles`). Both cases give a null spread.
+
+Try half a second each at 0.125 and 0.5 FS in a temporary mono recording.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import numpy as np
+import soundfile as sf
+from audio_investigation import analyze, open_audio
+
+with TemporaryDirectory() as directory:
+    path = Path(directory) / "levels.wav"
+    sf.write(path, np.repeat([0.125, 0.5], 24000), 48000, subtype="PCM_16")
+    with open_audio(path) as source:
+        result = analyze(source.select(), quiet_dbfs=-15)
+
+summary = result.summary()
+channel = summary["channels"][0]
+print(channel["crest_db"], channel["window_spread_db"])
+print(channel["quiet_window_count"], "of", summary["rms_windows"]["count"])
+```
+
+The peak sits about **2.7470 dB** above the whole-selection RMS. The two
+window levels differ by **12.0412 dB**, and **5 of 10** windows meet the
+−15 dBFS criterion. Moving the threshold to −30 dBFS changes only the
+quiet count to zero. The spread describes typical variation in this crop.
+It depends on window placement and can miss brief excursions. Device
+dynamic range needs a noise reference, and EBU Loudness Range uses a
+different, gated loudness distribution.
+
 ## Render a listening copy
 
 `render` accepts the same input, raw PCM and selection options as `inspect`.
@@ -539,7 +597,9 @@ Catch `audio_investigation.AudioError` around the `with` block. Use its
 | `invalid_raw` | Check each raw field and omit `raw` for a recognized container. |
 | `invalid_data` | Check for empty or truncated audio, inconsistent headers, decoding failures or non-finite samples. |
 | `invalid_selection` | Check for a nonempty frame interval within the recording and at least one distinct, in-range channel. Use integer indices. |
+| `invalid_analysis` | Supply a finite number for `quiet_dbfs` or omit it. Booleans and strings are invalid. |
 | `analysis_failed` | Check the selected values and their range. The calculation could not produce reliable binary64 measurements. |
+| `resource_exhausted` | Free memory or select fewer frames or channels to reduce storage for RMS windows and ranking. |
 | `invalid_render` | Check the mix, speed, rate, band, gain, padding and WAV size. Use a new destination for every copy. |
 | `invalid_budget` | Check the integer frame counts, overlap, byte limits and work purpose. |
 | `accounting_hold` | Withhold presentation. Check the conversation binding, private storage and attempt history. Offline preparation remains available. |
