@@ -115,8 +115,8 @@ def _resample(samples, up, down, source_rate, limit, passband, frames):
     }
 
 
-def process(selection, *, mix, rate, speed, cue_hz, band_hz, shift_hz, leading, trailing):
-    source_rate = selection.metadata.rate_hz
+def _conversion(source_rate, rate, speed, leading, trailing):
+    """Share the exact output ratio and usable bandwidth with the planner."""
     if rate is None:
         rate = source_rate
     if type(rate) is not int or rate <= 0:
@@ -130,6 +130,25 @@ def process(selection, *, mix, rate, speed, cue_hz, band_hz, shift_hz, leading, 
     up, down = ratio.numerator, ratio.denominator
     if max(up, down) > 4096:
         raise AudioError("invalid_render", "Use a rate and speed with reduced factors up to 4096")
+    limit = min(source_rate / 2, float(rate / (2 * speed)))
+    passband = limit if up == down else 0.9 * limit
+    return rate, ratio, limit, passband
+
+
+def _check_cue(cue_hz, passband, shift=0):
+    cue = None if cue_hz is None else _finite(cue_hz, "Cue Hz")
+    if cue is not None and not 0 <= cue + shift < passband:
+        raise AudioError(
+            "invalid_render", f"Cue must fit below {passband:g} Hz before speed change"
+        )
+
+    return cue
+
+
+def process(selection, *, mix, rate, speed, cue_hz, band_hz, shift_hz, leading, trailing):
+    source_rate = selection.metadata.rate_hz
+    rate, ratio, limit, passband = _conversion(source_rate, rate, speed, leading, trailing)
+    up, down = ratio.numerator, ratio.denominator
     frames = math.ceil(selection.frame_count * ratio)
     channels = len(selection.channels) if isinstance(mix, str) and mix == "keep" else 1
     stride = 2 * channels
@@ -139,16 +158,10 @@ def process(selection, *, mix, rate, speed, cue_hz, band_hz, shift_hz, leading, 
     ):
         raise AudioError("invalid_render", "Reduce rate, channels or length to fit PCM16 WAV")
 
-    limit = min(source_rate / 2, float(rate / (2 * speed)))
-    passband = limit if up == down else 0.9 * limit
     shift = _finite(shift_hz, "Shift Hz")
     if shift and band_hz is None:
         raise AudioError("invalid_render", "Supply a source band in Hz for frequency translation")
-    cue = None if cue_hz is None else _finite(cue_hz, "Cue Hz")
-    if cue is not None and not 0 <= cue + shift < passband:
-        raise AudioError(
-            "invalid_render", f"Cue must fit below {passband:g} Hz before speed change"
-        )
+    cue = _check_cue(cue_hz, passband, shift)
 
     samples, mix_op = _mix(selection, mix)
     operations = [mix_op]

@@ -1,0 +1,230 @@
+"""Private, conversation-wide SQLite accounting for native listening."""
+
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
+import hashlib
+import os
+from pathlib import Path
+import re
+import sqlite3
+import stat
+from uuid import uuid4
+
+from ._formats import AudioError
+from .budget import Balance, Policy, Size, plan
+
+
+_ROOT = Path(f"/tmp/audio-investigation-{os.getuid()}")
+_SCHEMA = """
+CREATE TABLE conversation (
+    ledger_id TEXT PRIMARY KEY, thread_hash TEXT NOT NULL UNIQUE,
+    prior_bytes INTEGER NOT NULL CHECK(prior_bytes >= 0),
+    ordinary_bytes INTEGER NOT NULL CHECK(ordinary_bytes > 0),
+    ceiling_bytes INTEGER NOT NULL CHECK(ceiling_bytes >= ordinary_bytes)
+) STRICT;
+CREATE TABLE members (
+    run_id TEXT, batch_id TEXT NOT NULL, item_id TEXT, PRIMARY KEY (run_id, item_id)
+) STRICT;
+CREATE TABLE attempts (
+    attempt_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, item_id TEXT NOT NULL,
+    purpose TEXT NOT NULL, ordinary_bytes INTEGER NOT NULL, ceiling_bytes INTEGER NOT NULL,
+    estimated_bytes INTEGER NOT NULL CHECK(estimated_bytes > 0),
+    pcm_bytes INTEGER NOT NULL, file_bytes INTEGER NOT NULL, transport_bytes INTEGER NOT NULL,
+    outcome TEXT,
+    status TEXT GENERATED ALWAYS AS (CASE
+        WHEN outcome IS NULL THEN 'reserved'
+        WHEN outcome='pre_call_rejected' THEN 'released'
+        ELSE 'charged' END),
+    FOREIGN KEY (run_id, item_id) REFERENCES members
+) STRICT;
+"""
+
+
+def _hold(message):
+    raise AudioError("accounting_hold", message)
+
+
+def _opaque(value):
+    if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{32}", value):
+        _hold("Use opaque UUID hex identifiers for accounting")
+
+
+def _thread_hash():
+    hint = os.environ.get("CODEX_THREAD_ID")
+    if not hint or not hint.strip():
+        _hold("Missing conversation reference. Reconcile usage before listening")
+    return hashlib.sha256(hint.encode()).hexdigest()
+
+
+@contextmanager
+def _transaction(expected_id, *, create=False):
+    """Never recreate a missing ledger while checking or reserving capacity."""
+    thread = _thread_hash()
+    path = _ROOT / f"{thread}.sqlite3"
+    try:
+        if create:
+            _ROOT.mkdir(mode=0o700, exist_ok=True)
+        directory = _ROOT.lstat()
+        if (
+            not stat.S_ISDIR(directory.st_mode) or directory.st_uid != os.getuid()
+            or directory.st_mode & 0o077
+        ):
+            _hold("Conversation ledger directory must be private")
+        if create:
+            # Exclusive creation also protects against two competing initializers.
+            os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            _hold("Conversation ledger must be a private regular file")
+        with closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True)) as db:
+            db.execute("PRAGMA foreign_keys = ON")
+            db.execute("PRAGMA synchronous = FULL")
+            with db:
+                if create:
+                    db.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA)
+                    yield db, thread
+                else:
+                    db.execute("BEGIN IMMEDIATE")
+                    records = db.execute("SELECT ledger_id, thread_hash FROM conversation").fetchall()
+                    if len(records) != 1 or records[0][1] != thread:
+                        _hold("Inconsistent conversation binding. Reconcile usage")
+                    ledger_id = records[0][0]
+                    _opaque(ledger_id)
+                    if expected_id is not None and ledger_id != expected_id:
+                        _hold("Conversation ledger conflicts with the expected history")
+                    yield db, ledger_id
+    except FileExistsError as exc:
+        raise AudioError("accounting_hold", "Ledger already exists. Recover its balance") from exc
+    except (OSError, sqlite3.Error, OverflowError) as exc:
+        raise AudioError(
+            "accounting_hold", "Cannot read or commit conversation usage. Hold presentation"
+        ) from exc
+
+
+def _balance(db):
+    prior, ordinary, ceiling = db.execute(
+        "SELECT prior_bytes, ordinary_bytes, ceiling_bytes FROM conversation"
+    ).fetchone()
+    totals = dict(db.execute("SELECT status, SUM(estimated_bytes) FROM attempts GROUP BY status"))
+    return Balance(prior + totals.get("charged", 0), totals.get("reserved", 0),
+                   Policy(ordinary, ceiling))
+
+
+@dataclass(frozen=True)
+class Ledger:
+    """A handle bound to the current conversation, independent of the run directory."""
+
+    ledger_id: str
+
+    def __post_init__(self):
+        _opaque(self.ledger_id)
+
+    @classmethod
+    def initialize(cls, *, verified_fresh=False, reconciled_bytes=None, policy=Policy()):
+        """Create once, with explicit isolation evidence or known prior obligations."""
+        if verified_fresh is True and reconciled_bytes is None:
+            prior = 0
+        elif verified_fresh is False and reconciled_bytes is not None:
+            prior = Balance(charged=reconciled_bytes).charged
+        else:
+            _hold("Verify fresh isolation or reconcile all prior usage before listening")
+        ledger = cls(uuid4().hex)
+        with _transaction(ledger.ledger_id, create=True) as (db, thread):
+            db.execute("INSERT INTO conversation VALUES (?, ?, ?, ?, ?)", (
+                ledger.ledger_id, thread, prior, policy.ordinary_bytes, policy.ceiling_bytes,
+            ))
+        return ledger
+
+    @classmethod
+    def current(cls, *, expected_id=None):
+        """Recover the existing binding, checking any known ledger reference."""
+        with _transaction(expected_id) as (_, ledger_id):
+            return cls(ledger_id)
+
+    def balance(self):
+        with _transaction(self.ledger_id) as (db, _):
+            return _balance(db)
+
+    def set_policy(self, policy):
+        """Change future decisions. Existing reservations keep their original policy."""
+        with _transaction(self.ledger_id) as (db, _):
+            db.execute("UPDATE conversation SET ordinary_bytes=?, ceiling_bytes=?",
+                       (policy.ordinary_bytes, policy.ceiling_bytes))
+
+    def reserve(
+        self, run_id, batch_id, attempts, *, max_transport_bytes, purpose="ordinary",
+        remaining=(),
+    ):
+        """Reserve a fitting subset of item_id -> (attempt_id, render result).
+
+        Declare any unrendered members in remaining on the first reservation.
+        Only an already started batch can use the finishing allowance.
+        """
+        _opaque(run_id)
+        _opaque(batch_id)
+        attempts = dict(attempts)
+        members = set(attempts).union(remaining)
+        for item_id in members:
+            _opaque(item_id)
+        sizes = {}
+        for item_id, (attempt_id, result) in attempts.items():
+            _opaque(attempt_id)
+            sizes[item_id] = Size.from_render(result)
+
+        with _transaction(self.ledger_id) as (db, _):
+            balance = _balance(db)
+            batch = plan(sizes, balance, max_transport_bytes=max_transport_bytes, purpose=purpose)
+            known = {row[0] for row in db.execute(
+                "SELECT item_id FROM members WHERE run_id=? AND batch_id=?", (run_id, batch_id)
+            )}
+            if known and not members <= known:
+                _hold("Cannot append new work to an existing batch")
+            if purpose == "finish" and not db.execute(
+                """SELECT 1 FROM attempts JOIN members USING (run_id, item_id)
+                   WHERE run_id=? AND batch_id=? AND status='charged'""", (run_id, batch_id)
+            ).fetchone():
+                _hold("Finishing requires a batch already underway")
+            if purpose == "retry" and len(attempts) != 1:
+                _hold("Retry one previously attempted item at a time")
+            if batch.eligible and not known:
+                db.executemany("INSERT INTO members VALUES (?, ?, ?)",
+                               ((run_id, batch_id, item) for item in members))
+            for item_id in batch.eligible:
+                previous = db.execute(
+                    "SELECT status FROM attempts WHERE run_id=? AND item_id=?", (run_id, item_id)
+                ).fetchall()
+                if bool(previous) != (purpose == "retry") or ("reserved",) in previous:
+                    _hold("Reconcile previous attempts and use retry only for repeated work")
+                size = sizes[item_id]
+                db.execute("INSERT INTO attempts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)", (
+                    attempts[item_id][0], run_id, item_id, purpose,
+                    balance.policy.ordinary_bytes, balance.policy.ceiling_bytes,
+                    size.estimated_bytes, size.pcm_bytes, size.file_bytes, size.transport_bytes,
+                ))
+            return batch
+
+    def attempt(self, attempt_id):
+        """Return the accounting record, or None if no reservation committed."""
+        _opaque(attempt_id)
+        with _transaction(self.ledger_id) as (db, _):
+            db.row_factory = sqlite3.Row
+            row = db.execute("SELECT * FROM attempts WHERE attempt_id=?", (attempt_id,)).fetchone()
+            return dict(row) if row is not None else None
+
+    def settle(self, attempt_id, *, outcome):
+        """Record call evidence once. Only proven pre-call rejection releases cost."""
+        _opaque(attempt_id)
+        if outcome not in ("pre_call_rejected", "failed", "uncertain", "missing", "ambiguous", "received"):
+            _hold("Supply call evidence or settle an interrupted attempt as uncertain")
+        with _transaction(self.ledger_id) as (db, _):
+            row = db.execute(
+                "SELECT outcome FROM attempts WHERE attempt_id=?", (attempt_id,)
+            ).fetchone()
+            if row is None:
+                _hold("Cannot settle an unknown attempt")
+            previous = row[0]
+            if previous is None:
+                db.execute("UPDATE attempts SET outcome=? WHERE attempt_id=?", (outcome, attempt_id))
+            elif (previous == "pre_call_rejected") != (outcome == "pre_call_rejected"):
+                _hold("Conflicting settlement evidence. Reconcile this attempt before continuing")
+            return _balance(db)

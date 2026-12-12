@@ -290,6 +290,87 @@ with open_audio("capture.wav") as source:
     ], gain=1.5)
 ```
 
+## Plan listening work offline
+
+The [provisional policy](../docs/research/native-listening.md#plan-a-conversation-budget)
+uses four estimated bytes per rendered frame per channel. This float32
+equivalent is a planning assumption, independent of tokens, service limits
+and model hearing. Add proposed work to both charges and open reservations.
+Use integer bytes for decisions. One MiB is 1,048,576 bytes.
+
+| Projected total | Eligible work by default |
+| --- | --- |
+| Below 20 MiB | Ordinary work, finishing or necessary retries |
+| 20 through 25 MiB inclusive | Finish an existing batch or retry an outstanding item |
+| Above 25 MiB | Hold and replan |
+
+For example, plan five minutes of mono audio at 24 kHz. A single copy
+would cost 28,800,000 bytes (27.47 MiB). Keep the rate for a required
+10 kHz cue and try one-minute windows with one second of overlap. This
+example assumes an empty balance and a separate 4 MiB limit on each
+base64 payload.
+
+```python
+from uuid import uuid4
+from audio_investigation.budget import MIB, Balance, forecast, plan, split
+
+rate = 24000
+windows = split(uuid4().hex, 0, 300 * rate, window_frames=60 * rate, overlap_frames=rate)
+sizes = {
+    w.item_id: forecast(w.stop_frame - w.start_frame, rate, cue_hz=10000)
+    for w in windows
+}
+batch = plan(sizes, Balance(), max_transport_bytes=4 * MIB)
+print(batch.projected_bytes, len(batch.eligible), len(batch.deferred))
+pending = [w for w in windows if w.item_id in batch.deferred]
+```
+
+The first three windows and the five-second tail fit (17,760,000 bytes).
+Windows four and five remain pending. Save the IDs and half-open source
+bounds with the investigation. The complete plan costs 305 seconds of
+audio because every repeat counts. For a cue at 7 kHz instead,
+`forecast(300 * rate, rate, rate_hz=16000, cue_hz=7000)` gives 19,200,000
+bytes (18.31 MiB). The full copy still exceeds this example's transport
+limit. Use the same rate and cue options in `render` for filtered conversion.
+Specify the output channel count, speed and output padding in forecasts.
+
+### Reserve and settle in the current conversation
+
+Use `from audio_investigation.ledger import Ledger`. In WSL, all runs
+share a private SQLite ledger under `/tmp/audio-investigation-<uid>/`.
+The hash of `CODEX_THREAD_ID` locates it. A new hint, shell, directory or
+compaction provides no evidence of a fresh allowance.
+
+1. Recover with `Ledger.current(expected_id=saved_ledger_id)`, or
+   `Ledger.current()` if no handle is known. Only initialize once, using
+   `Ledger.initialize(verified_fresh=True)` after independently verifying
+   isolation, or `Ledger.initialize(reconciled_bytes=n)` with all known
+   prior obligations counted as charged. Pause on unknown usage or a
+   conflicting binding. Keep the ledger after closing an investigation.
+2. Plan against `ledger.balance()`. To adjust future decisions, import
+   `Policy` from `audio_investigation.budget` and call, for example,
+   `ledger.set_policy(Policy(16 * MIB, 20 * MIB))`. Previous attempts
+   retain their policy and cost.
+3. Use opaque `uuid4().hex` IDs. Save the run, batch, item, ledger and
+   fresh attempt IDs in the investigation before reserving. Call
+   `ledger.reserve(run_id, batch_id, {item_id: (attempt_id, result)}, max_transport_bytes=4 * MIB)`
+   with the `render` result. It rechecks the WAV and digest, records PCM,
+   file and base64 sizes separately, and reserves only the returned
+   `eligible` IDs under one lock. Keep `deferred` work pending. Stop on
+   failure or an empty subset. Reservation alone establishes no delivery.
+4. Declare other planned IDs with `remaining=` on the first reservation.
+   Use `purpose="finish"` only for declared work after a batch has incurred
+   a charge. For an unfinished item after reconciliation, use
+   `purpose="retry"` with a new attempt ID, one item at a time.
+5. Inspect `ledger.attempt(attempt_id)` during recovery. Use
+   `ledger.settle(attempt_id, outcome="pre_call_rejected")` **only with
+   evidence that no native call ran**. Use `failed`, `uncertain`,
+   `missing`, `ambiguous` or `received` for a failed or possible call.
+   Each keeps the full charge once, even on repeated reconciliation.
+   An unsettled reservation continues to count. The caller owns evidence
+   of dispatch, receipt and judgment. None of these Python operations
+   presents audio.
+
 ## Handle failures
 
 Catch `audio_investigation.AudioError` around the `with` block. Use its
@@ -304,6 +385,8 @@ Catch `audio_investigation.AudioError` around the `with` block. Use its
 | `invalid_data` | Check for empty or truncated audio, inconsistent headers, decoding failures or non-finite samples. |
 | `invalid_selection` | Check for a nonempty frame interval within the recording and at least one distinct, in-range channel. Use integer indices. |
 | `invalid_render` | Check the mix, speed, rate, band, gain, padding and WAV size. Use a new destination for every copy. |
+| `invalid_budget` | Check the integer frame counts, overlap, byte limits and work purpose. |
+| `accounting_hold` | Withhold presentation. Check the conversation binding, private storage and attempt history. Offline preparation remains available. |
 
 ## Run the tests
 

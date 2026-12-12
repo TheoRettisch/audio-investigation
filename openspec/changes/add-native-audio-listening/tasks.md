@@ -18,10 +18,10 @@ checks where a new transformation, caller or state transition can fail.
 
 ## 2. Bounded planning and conversation accounting
 
-- [ ] 2.1 Implement [rendered byte accounting](specs/listening-budget/spec.md) and adjustable policy. Check exact byte boundaries for ordinary work, finishing and retries. Verify actual channels, padding and slowed length affect the estimate independently of PCM, file and transport sizes.
-- [ ] 2.2 Plan eligible subsets and overlapping source intervals. Use frame counts for the 40, 80 and 96 item examples and the five-minute 24 kHz item. Check gap-free progress through the tail, a bandwidth-preserving alternative, deferred work, repeated cost and a render that exceeds its forecast.
-- [ ] 2.3 Add the private conversation ledger and atomic reservation check. Exercise two investigations in different directories, a simulated compaction and competing reservations. Verify one balance, no sensitive run content, and a hold on missing or conflicting usage.
-- [ ] 2.4 Implement settlement by attempt ID. Check that only proven pre-call rejection releases cost and that failed calls, uncertain interruptions and repeated reconciliation retain exactly one full charge each. Document policy adjustment and the provisional nature of the estimates with a worked planning example.
+- [x] 2.1 Implement [rendered byte accounting](specs/listening-budget/spec.md) and adjustable policy. Check exact byte boundaries for ordinary work, finishing and retries. Verify actual channels, padding and slowed length affect the estimate independently of PCM, file and transport sizes.
+- [x] 2.2 Plan eligible subsets and overlapping source intervals. Use frame counts for the 40, 80 and 96 item examples and the five-minute 24 kHz item. Check gap-free progress through the tail, a bandwidth-preserving alternative, deferred work, repeated cost and a render that exceeds its forecast.
+- [x] 2.3 Add the private conversation ledger and atomic reservation check. Exercise two investigations in different directories, a simulated compaction and competing reservations. Verify one balance, no sensitive run content, and a hold on missing or conflicting usage.
+- [x] 2.4 Implement settlement by attempt ID. Check that only proven pre-call rejection releases cost and that failed calls, uncertain interruptions and repeated reconciliation retain exactly one full charge each. Document policy adjustment and the provisional nature of the estimates with a worked planning example.
 
 ## 3. Investigation checkpoints and continuation
 
