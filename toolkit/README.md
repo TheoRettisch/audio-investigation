@@ -3,7 +3,8 @@
 ## Install in WSL
 
 From the repository root, activate the existing environment and install the
-toolkit in editable mode.
+toolkit in editable mode. If you installed the inspection-only toolkit,
+repeat these steps to include SciPy for listening filters and resampling.
 
 ```bash
 source ~/.venvs/audio-investigation/bin/activate
@@ -15,7 +16,7 @@ In a new shell, activate the same environment again. From any directory,
 check which checkout Python imports.
 
 ```bash
-python -c 'import audio_investigation as audio; print(audio.__file__)'
+python -c 'import audio_investigation as audio, scipy; print(audio.__file__, scipy.__version__)'
 ```
 
 The path should end in `toolkit/src/audio_investigation/__init__.py`.
@@ -192,6 +193,103 @@ and interpretation, absolute bounds in frames and seconds, channel mapping,
 units, operations and limitations. The arrays and JSON-compatible summary
 remain usable after close.
 
+## Render a listening copy
+
+`render` accepts the same input, raw PCM and selection options as `inspect`.
+Choose a **new path** in an existing directory. The toolkit writes a PCM16
+WAV and returns one JSON object. It never plays the file or claims it was
+heard. Keep the original for measurement and comparison.
+
+```bash
+audio-investigation render capture.wav --output baseline.wav
+audio-investigation render capture.pcm --output side.wav \
+  --raw-rate-hz 48000 --raw-channels 3 --raw-format s16le --raw-layout interleaved \
+  --start-frame 48000 --stop-frame 72000 --channels 2,0 --mix side \
+  --speed 0.25 --rate-hz 24000 --leading-frames 2400
+```
+
+The first command covers the full file at its stored rate and normal
+speed, averaging the selected channels. The second slows half a second
+of three-channel raw audio to two seconds and adds 0.1 s of leading silence.
+Here is the same selection in Python with a separate output path.
+
+```python
+from audio_investigation import RawPCM, map_interval, map_position, open_audio, render
+
+raw = RawPCM(48000, 3, "s16le", "interleaved")
+with open_audio("capture.pcm", raw=raw) as source:
+    window = source.select(48000, 72000, channels=[2, 0])
+    result = render(window, "python-side.wav", mix="side", speed=0.25,
+                    rate_hz=24000, leading_frames=2400)
+
+print(result["output"])
+print(map_position(result, 26400))         # source frame 60000 at 1.25 s
+print(map_interval(result, 0, 2400))       # None, entirely padding
+print(map_interval(result, 2400, 26400))   # source frames [48000, 60000)
+```
+
+The result keeps the unchanged selection summary in `input`, derivative
+steps in `operations`, WAV dimensions, path, byte size and SHA-256 in
+`output`, and the exact frame ratio, content bounds and filter support
+in `mapping`. The mapping functions also accept a result loaded from JSON.
+They take zero-based output frame indices and return absolute source
+coordinates with exact Python fractions for positions and seconds. Intervals
+exclude padding, round out to covering frames and stop at the selection end.
+Check `filter_edge` for possible effects of zero extension. A nominal time
+cannot identify which sample produced a sound. MP3 times refer to decoded
+frames and retain the timing caveats in `input`.
+
+### Choose the channel view and bandwidth
+
+- For a solo, select one channel. Use `--mix keep` to preserve columns in
+  selection order. The default `mono` uses equal weights. For two channels
+  A and B in the specified order, `mid` is (A+B)/2 and `side` is (A−B)/2.
+  Supply custom weights with `--weights 0.5 -0.25` or `mix=[0.5, -0.25]`.
+  A mix can cancel a cue. Check individual channels separately.
+- `--speed` gives source seconds per rendered second. Changing `--rate-hz`
+  alone preserves in-band pitch. The reduced output/input frame ratio
+  must have both factors at most 4096. Conversion uses a centered Kaiser
+  low-pass FIR with a passband through 90% of the smaller of half the
+  source rate and half the output rate divided by speed. For a required
+  source frequency use `--cue-hz` to reject a copy that loses it.
+- To hear a high band lower, isolate it with `--band-hz LOW HIGH` and
+  apply a signed `--shift-hz` before resampling. Leave room on each side
+  for transitions of 0.5% of the source rate, both in the positive input
+  spectrum and inside the conversion passband after shifting. A source
+  frequency `f` becomes `speed * (f + shift_hz)`. For example, on a
+  48 kHz source this brings 17 kHz down to 2 kHz.
+
+```bash
+audio-investigation render capture.wav --output translated.wav --channels 0 \
+  --band-hz 16500 17500 --shift-hz -15000 --rate-hz 16000 --cue-hz 17000
+```
+
+Python uses the corresponding keyword names with underscores, including
+`band_hz=(16500, 17500)`. Both `leading_frames` and `trailing_frames`
+count zeros at the output rate after filter delay compensation. Use
+selections that fit in memory. The signal checks allow one output frame
+for marker placement, 1% passband level error and at most −60 dB unwanted
+tone amplitude relative to a half-scale control away from the edges.
+
+### Preserve relative levels
+
+The positive linear `--gain` defaults to unity. The renderer reduces it
+when necessary to keep encoded peaks at or below 0.99 FS. For comparisons
+or split excerpts, use one Python `render_group` call with open selections.
+It measures the largest processed peak one copy at a time and uses the
+same gain for every member. The gain operation records both levels and
+the protective factor. Reuse the verified files for retries.
+
+```python
+from audio_investigation import open_audio, render_group
+
+with open_audio("capture.wav") as source:
+    copies = render_group([
+        (source.select(channels=[0]), "first.wav"),
+        (source.select(channels=[1]), "second.wav"),
+    ], gain=1.5)
+```
+
 ## Handle failures
 
 Catch `audio_investigation.AudioError` around the `with` block. Use its
@@ -199,12 +297,13 @@ Catch `audio_investigation.AudioError` around the `with` block. Use its
 
 | Code | What to check |
 | --- | --- |
-| `io_error` | Check that the input is a readable regular file that stays unchanged during use. Check available temporary space for compressed inputs. |
+| `io_error` | Check that the input is a readable regular file that stays unchanged during use. Check temporary space and that the output directory supports writing and hard links. |
 | `decoder_unavailable` | For MP3, check that `ffprobe` and `ffmpeg` are installed and executable on `PATH`. |
 | `unsupported_format` | Check the container and sample encoding. Supply a description for headerless PCM. |
 | `invalid_raw` | Check each raw field and omit `raw` for a recognized container. |
 | `invalid_data` | Check for empty or truncated audio, inconsistent headers, decoding failures or non-finite samples. |
 | `invalid_selection` | Check for a nonempty frame interval within the recording and at least one distinct, in-range channel. Use integer indices. |
+| `invalid_render` | Check the mix, speed, rate, band, gain, padding and WAV size. Use a new destination for every copy. |
 
 ## Run the tests
 

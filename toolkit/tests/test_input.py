@@ -13,7 +13,7 @@ import numpy as np
 import soundfile as sf
 import zstandard as zstd
 
-from audio_investigation import AudioError, RawPCM, open_audio
+from audio_investigation import AudioError, RawPCM, open_audio, render
 
 
 def chunk(tag, data):
@@ -109,6 +109,9 @@ class RecordingInput(unittest.TestCase):
             samples = window.samples
             self.assertEqual(samples.dtype, np.float64)
             self.assertEqual(samples.tolist(), [[1 - 2**-30, 1 - 2**-31, -1.0]])
+            copy = render(source.select(channels=[2, 0]), self.path.with_suffix(".wav"))
+            inputs = copy["operations"][0]["outputs"][0]
+            self.assertEqual([item["role"] for item in inputs], ["side_right", "front_left"])
 
     def test_float_above_unity_and_unknown_mask(self):
         extension = extensible(64, 0, 3)
@@ -308,6 +311,9 @@ class RecordingInput(unittest.TestCase):
                     np.testing.assert_array_equal(window.native, native)
                     np.testing.assert_array_equal(window.samples, samples)
                     summary = window.summary()
+                    if description is raw:
+                        copy = render(window, self.path.with_suffix(".wav"))
+                        self.assertEqual(copy["input"], summary)
                 expected = reference.summary()
                 expected["source"].update(
                     wrapper="zstandard", sha256=hashlib.sha256(wrapped).hexdigest()
@@ -356,7 +362,9 @@ class RecordingInput(unittest.TestCase):
             window = source.select(start_frame=start)
             np.testing.assert_array_equal(window.samples, expected[start:])
             self.assertIsNone(window.native)
+            copy = render(window, self.path.with_suffix(".wav"), band_hz=(600, 1100), shift_hz=500)
             summary = window.summary()
+            self.assertEqual(copy["input"], summary)
         self.assertTrue(created and all(file.closed for file in created))
         self.assertEqual(self.path.read_bytes(), data)
         info = summary["source"]

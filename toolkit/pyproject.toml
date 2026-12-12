@@ -9,6 +9,7 @@ description = "Python toolkit for offline investigation of audio recordings"
 readme = "README.md"
 dependencies = [
     "numpy",
+    "scipy",
     "soundfile",
     "zstandard",
 ]
