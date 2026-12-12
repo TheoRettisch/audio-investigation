@@ -23,13 +23,38 @@ the repository and skill installation.
 
 ## 3. Integrated loudness
 
-- [ ] 3.1 Resolve the [clock and channel profile](specs/integrated-loudness/spec.md) from full source roles and selected indices. Check both rate boundaries, disclosed mono/stereo assumptions, an unlabelled multichannel subset, ambiguous back positions and LFE alone. Verify distinct reasons and intact signal statistics.
-- [ ] 3.2 Accept optional `loudness_weights` pairs through Python. Resolve back-only 5.1 against a side layout while preserving source labels. Reject missing, extra or duplicate indices, invalid weights and fixed-role conflicts before eligibility shortcuts. Include a short selection to expose skipped validation.
-- [ ] 3.3 Implement the [native-rate K filter](design.md#rate-support-and-weighting) with rest at crop start and state across reads. Check the 997 Hz reference between louder passages and the 384000 Hz bass response against the independent values in the design. Include a read boundary inside an active block.
-- [ ] 3.4 Accumulate complete weighted blocks on the independently rounded grid. Reuse the 11025 Hz crop to check alternating hops against absolute indices. Check the 19199/19200 boundary, a tone confined to a partial tail, inverted duplicate gain and a reordered 7.1 selection. Vary LFE alone and verify the analytic side versus rear power ratio on solos.
-- [ ] 3.5 Gate the retained powers in bounded passes. Check strict comparisons at both boundaries, counts, thresholds and power averaging with unequal surviving levels. Use the 8000 Hz near-gate tone for a nonzero signal with no survivors or relative threshold. This also exposes weighting errors hidden at 997 Hz.
-- [ ] 3.6 Run the design's response sweep and EBU tests 3 and 6 once, recording versions and deviations. Compare tabulated gains across the band and compatible examples against an independent meter. Keep external meters and large fixtures out of runtime dependencies and routine tests.
-- [ ] 3.7 Document the LUFS profile, startup, grid, coverage, exclusions, bandwidth and assignment limits. Run one ambiguous example with and without verified weights and check that a short eligible view gives a distinct duration reason.
+- [x] 3.1 Resolve the [clock and channel profile](specs/integrated-loudness/spec.md) from full source roles and selected indices. Check both rate boundaries, disclosed mono/stereo assumptions, an unlabelled multichannel subset, ambiguous back positions and LFE alone. Verify distinct reasons and intact signal statistics.
+- [x] 3.2 Accept optional `loudness_weights` pairs through Python. Resolve back-only 5.1 against a side layout while preserving source labels. Reject missing, extra or duplicate indices, invalid weights and fixed-role conflicts before eligibility shortcuts. Include a short selection to expose skipped validation.
+- [x] 3.3 Implement the [native-rate K filter](design.md#rate-support-and-weighting) with rest at crop start and state across reads. Check the 997 Hz reference between louder passages and the 384000 Hz bass response against the independent values in the design. Include a read boundary inside an active block.
+- [x] 3.4 Accumulate complete weighted blocks on the independently rounded grid. Reuse the 11025 Hz crop to check alternating hops against absolute indices. Check the 19199/19200 boundary, a tone confined to a partial tail, inverted duplicate gain and a reordered 7.1 selection. Vary LFE alone and verify the analytic side versus rear power ratio on solos.
+- [x] 3.5 Gate the retained powers in bounded passes. Check strict comparisons at both boundaries, counts, thresholds and power averaging with unequal surviving levels. Use the 8000 Hz near-gate tone for a nonzero signal with no survivors or relative threshold. This also exposes weighting errors hidden at 997 Hz.
+- [x] 3.6 Run the design's response sweep and EBU tests 3 and 6 once, recording versions and deviations. Compare tabulated gains across the band and compatible examples against an independent meter. Keep external meters and large fixtures out of runtime dependencies and routine tests.
+- [x] 3.7 Document the LUFS profile, startup, grid, coverage, exclusions, bandwidth and assignment limits. Run one ambiguous example with and without verified weights and check that a short eligible view gives a distinct duration reason.
+
+### Section 3 verification, 13 December 2026
+
+Used the editable WSL toolkit 0.1.0.dev0 with Python 3.14.4, NumPy 2.5.5,
+SciPy 1.18.1, SoundFile 0.14.0 and libsndfile 1.2.2. OpenBLAS and OpenMP
+used one thread each. Generated fixtures stayed in temporary directories.
+
+- For the [design sweep](design.md#rate-support-and-weighting), compared
+  SciPy's response of the implemented sections to direct evaluation of
+  the Annex 1 tables at 25,000 frequencies per rate across 415 rates.
+  Largest absolute difference was 0.06695 dB at 4 kHz for 8 kHz input.
+  Maximum pole radius was 0.999772. This samples the profile, without
+  proving a continuous error bound.
+- Across 110 three-second binary64 sine probes the largest deviation from
+  the tabulated steady-state level was 0.04766 LU at 3700 Hz on the 8 kHz
+  clock. The six periodic noise probes differed by at most 0.01800 dB.
+  Filtering seeded noise in 8191-frame reads matched one-shot output exactly.
+- Through `analyze` on generated signed 32-bit raw PCM at 48 kHz,
+  [EBU Tech 3341](https://tech.ebu.ch/files/live/sites/tech/files/shared/tech/tech3341.pdf)
+  table 1 tests 3 and 6 measured −23.01387 and −23.01627 LUFS respectively.
+  Both met −23.0 ±0.1 LUFS. Absolute/final survivor counts were 797/603
+  and 197/197. Differences from pyloudnorm 0.2.0 DeMan were below 1e−12 LU.
+  FFmpeg 8.0.1-3ubuntu2 `ebur128` displayed −23.0 for both. Test 3 variants
+  at 8000, 11025, 16000, 384000 and 1048575 Hz kept the same counts and
+  rounded to −23.014 LUFS.
 
 ## 4. Results, export and command-line access
 

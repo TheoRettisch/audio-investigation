@@ -307,6 +307,89 @@ It depends on window placement and can miss brief excursions. Device
 dynamic range needs a noise reference, and EBU Loudness Range uses a
 different, gated loudness distribution.
 
+### Integrated programme loudness
+
+Read `summary["loudness"]["integrated_lufs"]` for the selected programme's
+integrated loudness relative to nominal full scale. A null value has an
+`integrated_lufs_reason`. Signal statistics still cover every selected
+channel and frame, including LFE and any unused loudness tail.
+
+| Reason | Interpretation |
+| --- | --- |
+| `unsupported_rate` | The source rate falls outside 8,000 through 1,048,575 Hz. |
+| `missing_assignment` | Check `unresolved_indices` against the programme layout. |
+| `all_excluded` | Every selected channel is LFE. |
+| `too_short` | No complete 400 ms block fits. At 48 kHz the first needs 19,200 frames. |
+| `below_gate` | Blocks were evaluated but none survived. A nonzero signal can give this result. |
+
+**Choose the programme channels first.** The meter sums their weighted
+powers. With equal weights and the same surviving blocks, an inverted
+duplicate adds about 3.01 LU over a solo even if a mono mix would cancel
+the pair. Each entry in `loudness.channels` records the source
+index, original role, power weight, basis and exclusion in selection order.
+Speaker labels imply nominal positions. A solo keeps the full source layout.
+
+| Source evidence | Power weight |
+| --- | --- |
+| Unlabelled mono or stereo | Assume 1 each unless assigned |
+| Fronts, including off-centre, back centre and tops | 1 |
+| Side surrounds | 1.41 |
+| Back left/right with both sides present | 1 for distinct rears |
+| Back left/right without both sides | Assign 1.41 for surrounds or 1 for true rears |
+| Unlabelled source with more than two channels | Supply verified assignments even for a solo |
+| Low frequency effects (LFE) | 0, excluded |
+
+For example, take one second of four-channel raw PCM at 48 kHz. Suppose
+the recorder's track sheet identifies channel 0 as front left and 2 as
+a side surround. The file itself carries no speaker labels.
+
+```python
+from audio_investigation import RawPCM, analyze, open_audio
+
+raw = RawPCM(48000, 4, "s16le", "interleaved")
+weights = [(0, 1), (2, 1.41)]
+with open_audio("programme.pcm", raw=raw) as source:
+    view = source.select(channels=[2, 0])
+    unknown = analyze(view)
+    assigned = analyze(view, loudness_weights=weights)
+    short = analyze(source.select(0, 19199, [2, 0]), loudness_weights=weights)
+
+for result in (unknown, assigned, short):
+    meter = result.summary()["loudness"]
+    print(meter.get("integrated_lufs_reason"), meter["integrated_lufs"])
+```
+
+With 997 Hz sines peaking at 0.5 FS on channel 0 and 0.25 FS on channel 2,
+expect `missing_assignment`, about **−7.72 LUFS**, then `too_short`.
+The weights bind by **source index** and appear as 1.41 then 1 in this
+view. Supply exactly one pair per selected index or omit the option.
+Explicit weights can resolve unknowns and ambiguous backs. They cannot
+override fixed roles or change the source metadata. Zero asserts LFE.
+Leave microphone, reference and unrelated driver feeds out of the selection.
+
+**Method and limits.** This estimate uses
+[ITU-R BS.1770-5](https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.1770-5-202311-I%21%21PDF-E.pdf)
+K-weighting and gating. Each channel starts at rest at the crop boundary,
+so the result can differ from a running meter with earlier history. At
+48 kHz the filter uses the Annex 1 tables. At other supported integer
+rates it maps poles and zeros to the source clock and matches the tabulated
+gain at 997 Hz. The 0.1 dB response target from 20 Hz to the lower of
+20 kHz and Nyquist concerns filter gain alone. Gate membership can change,
+and ultrasonic energy can contribute. This estimate establishes neither
+compliance nor audibility and cannot predict how loud a tone will sound.
+
+Read `loudness.blocks` for complete block count, width, actual step sizes,
+absolute half-open `covered_interval` before gating and `unused_tail_frames`.
+Round 400 ms to frames once and each start independently at multiples of
+100 ms from the crop, with ties up. At 11,025 Hz the steps alternate
+between 1,103 and 1,102 frames. No block is padded.
+
+For weighted mean-square power P, the level is `−0.691 + 10 log10(P)` LUFS.
+`absolute_count` counts blocks strictly above −70 LUFS. The relative gate
+is 10 LU below the level of their **mean power** and is unavailable when
+none pass. `final_count` counts blocks strictly above both gates.
+Integrated LUFS is the level of the final mean power.
+
 ## Render a listening copy
 
 `render` accepts the same input, raw PCM and selection options as `inspect`.
@@ -597,9 +680,9 @@ Catch `audio_investigation.AudioError` around the `with` block. Use its
 | `invalid_raw` | Check each raw field and omit `raw` for a recognized container. |
 | `invalid_data` | Check for empty or truncated audio, inconsistent headers, decoding failures or non-finite samples. |
 | `invalid_selection` | Check for a nonempty frame interval within the recording and at least one distinct, in-range channel. Use integer indices. |
-| `invalid_analysis` | Supply a finite number for `quiet_dbfs` or omit it. Booleans and strings are invalid. |
+| `invalid_analysis` | Check the finite `quiet_dbfs` threshold and any source-indexed loudness weights. Use 0, 1 or 1.41, without duplicates, missing channels or role conflicts. Booleans and strings are invalid even on short inputs. |
 | `analysis_failed` | Check the selected values and their range. The calculation could not produce reliable binary64 measurements. |
-| `resource_exhausted` | Free memory or select fewer frames or channels to reduce storage for RMS windows and ranking. |
+| `resource_exhausted` | Free memory or narrow the selection to reduce storage for RMS windows, ranking and loudness blocks. |
 | `invalid_render` | Check the mix, speed, rate, band, gain, padding and WAV size. Use a new destination for every copy. |
 | `invalid_budget` | Check the integer frame counts, overlap, byte limits and work purpose. |
 | `accounting_hold` | Withhold presentation. Check the conversation binding, private storage and attempt history. Offline preparation remains available. |

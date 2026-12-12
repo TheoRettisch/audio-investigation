@@ -1,5 +1,6 @@
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -120,6 +121,67 @@ class RecordingInput(unittest.TestCase):
             copy = render(source.select(channels=[2, 0]), self.path.with_suffix(".wav"))
             inputs = copy["operations"][0]["outputs"][0]
             self.assertEqual([item["role"] for item in inputs], ["side_right", "front_left"])
+
+    def test_loudness_distinguishes_ambiguous_backs_from_excluded_lfe(self):
+        samples = struct.pack("<6h", 0, 0, 0, 16384, 0, 0)
+        self.path.write_bytes(wav(samples, 6, 16, 0xFFFE, extensible(16, 0x3F, 1)))
+        with open_audio(self.path) as source:
+            programme = analyze(source.select()).summary()["loudness"]
+            fronts = analyze(source.select(channels=[0, 1, 2])).summary()["loudness"]
+            lfe = analyze(source.select(channels=[3])).summary()
+            for index, weight in ((3, 1), (0, 1.41), (4, 0)):
+                with self.subTest(index=index), self.assertRaises(AudioError) as caught:
+                    analyze(source.select(channels=[index]), loudness_weights=[(index, weight)])
+                self.assertEqual(caught.exception.code, "invalid_analysis")
+        self.assertEqual(programme["integrated_lufs_reason"], "missing_assignment")
+        self.assertEqual(programme["unresolved_indices"], [4, 5])
+        self.assertEqual(fronts["integrated_lufs_reason"], "too_short")
+        self.assertEqual(lfe["channels"][0]["rms_fs"], 0.5)
+        self.assertEqual(lfe["loudness"]["integrated_lufs_reason"], "all_excluded")
+        self.assertTrue(lfe["loudness"]["channels"][0]["excluded"])
+
+    def test_explicit_surrounds_match_side_layout_without_changing_back_roles(self):
+        samples = np.zeros((19200, 6), dtype="<i2")
+        samples[:, 4:] = np.tile([0, 16384, 0, -16384], 4800)[:, None]
+        assignments = list(enumerate([1, 1, 1, 0, 1.41, 1.41]))
+        self.path.write_bytes(wav(samples.tobytes(), 6, 16, 0xFFFE, extensible(16, 0x3F, 1)))
+        with open_audio(self.path) as source:
+            back = analyze(source.select(), loudness_weights=assignments).summary()
+        self.path.write_bytes(wav(samples.tobytes(), 6, 16, 0xFFFE, extensible(16, 0x60F, 1)))
+        with open_audio(self.path) as source:
+            side = analyze(source.select()).summary()["loudness"]
+        self.assertEqual(back["input"]["source"]["channel_roles"][4:], ["back_left", "back_right"])
+        self.assertEqual([c["power_weight"] for c in side["channels"][4:]], [1.41, 1.41])
+        self.assertAlmostEqual(
+            back["loudness"]["integrated_lufs"], side["integrated_lufs"], delta=1e-6
+        )
+
+    def test_reordered_71_keeps_rear_context_and_excludes_lfe_only_from_loudness(self):
+        tone = np.tile([0, 1, 0, -1], 6000)
+        samples = tone[:, None] * np.array([16384, 0, 0, 24576, 16384, 4096, 16384, 0])
+
+        def programme():
+            header = extensible(16, 0x63F, 1)
+            self.path.write_bytes(wav(samples.astype("<i2").tobytes(), 8, 16, 0xFFFE, header))
+            return open_audio(self.path)
+
+        with programme() as source:
+            mix = analyze(source.select(channels=[3, 6, 5, 0])).summary()
+            rear = analyze(source.select(channels=[4])).summary()["loudness"]
+            side = analyze(source.select(channels=[6])).summary()["loudness"]
+        self.assertAlmostEqual(
+            side["integrated_lufs"] - rear["integrated_lufs"], 10 * math.log10(1.41), delta=1e-6
+        )
+        level = mix["loudness"]["integrated_lufs"]
+        self.assertAlmostEqual(
+            level - rear["integrated_lufs"], 10 * math.log10(1 + 1.41 + 1 / 16), delta=1e-6
+        )
+        samples[:, 3] = 0
+        with programme() as source:
+            changed = analyze(source.select(channels=[0, 5, 6, 3])).summary()
+        self.assertEqual(mix["channels"][0]["peak_fs"], 0.75)
+        self.assertEqual(changed["channels"][3]["peak_fs"], 0)
+        self.assertAlmostEqual(changed["loudness"]["integrated_lufs"], level, delta=1e-6)
 
     def test_float_above_unity_and_unknown_mask(self):
         extension = extensible(64, 0, 3)

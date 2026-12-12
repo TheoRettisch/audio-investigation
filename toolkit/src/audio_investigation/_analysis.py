@@ -10,6 +10,7 @@ from platform import python_version
 import numpy as np
 
 from ._formats import AudioError
+from ._loudness import Loudness
 from ._selection import Selection
 from ._statistics import Statistics
 
@@ -20,6 +21,7 @@ class Analysis:
 
     _summary: dict
     _window_rms_fs: np.ndarray = field(repr=False, compare=False)
+    _block_rms_fs: np.ndarray = field(repr=False, compare=False)
 
     def summary(self):
         """Return a JSON-compatible snapshot without sample data."""
@@ -38,20 +40,27 @@ def _quiet_threshold(value):
     raise AudioError("invalid_analysis", "quiet_dbfs must be a finite number")
 
 
-def analyze(selection: Selection, *, quiet_dbfs=None) -> Analysis:
-    """Measure an open selection, optionally counting windows at or below quiet_dbfs."""
+def analyze(selection: Selection, *, quiet_dbfs=None, loudness_weights=None) -> Analysis:
+    """Measure an open selection, optionally counting windows at or below quiet_dbfs.
+
+    Bind loudness_weights by (source index, power weight) for every selected channel.
+    """
     if not isinstance(selection, Selection):
         raise AudioError("invalid_selection", "Supply a selection from source.select()")
     info = selection.metadata
-    statistics = Statistics(selection, _quiet_threshold(quiet_dbfs))
+    quiet_dbfs = _quiet_threshold(quiet_dbfs)
     try:
         with np.errstate(over="raise", invalid="raise", divide="raise", under="ignore"):
+            loudness = Loudness(selection, loudness_weights)
+            statistics = Statistics(selection, quiet_dbfs)
             for native, samples in selection._blocks():
                 statistics.update(native, samples)
+                loudness.update(samples)
             summary = statistics.summary(selection)
+            summary["loudness"] = loudness.summary()
     except ArithmeticError as exc:
         raise AudioError(
-            "analysis_failed", f"Cannot represent signal statistics in binary64: {exc}"
+            "analysis_failed", f"Cannot represent measurements in binary64: {exc}"
         ) from exc
 
     return Analysis({
@@ -59,10 +68,11 @@ def analyze(selection: Selection, *, quiet_dbfs=None) -> Analysis:
         "source_duration_seconds": info.frame_count / info.rate_hz,
         "selected_duration_seconds": selection.frame_count / info.rate_hz,
         "method": {
-            "revision": 2,
+            "revision": 3,
             "toolkit_version": version("audio-investigation"),
             "python_version": python_version(),
             "numpy_version": np.__version__,
+            "scipy_version": version("scipy"),
             "amplitude": "linear FS",
             "peak": "absolute sample peak",
             "rms": "root mean square including DC",
@@ -91,4 +101,4 @@ def analyze(selection: Selection, *, quiet_dbfs=None) -> Analysis:
             "Correlation does not establish physical polarity or timing alignment.",
         ],
         **summary,
-    }, statistics.windows.rms)
+    }, statistics.windows.rms, loudness.block_rms)

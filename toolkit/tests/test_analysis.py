@@ -3,11 +3,13 @@ import math
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import soundfile as sf
 
 from audio_investigation import AudioError, RawPCM, analyze, open_audio
+from audio_investigation._loudness import _gate
 
 
 class SignalStatistics(unittest.TestCase):
@@ -70,6 +72,155 @@ class SignalStatistics(unittest.TestCase):
         self.assertEqual(sine["peak_dbfs"], 0)
         self.assertAlmostEqual(sine["rms_dbfs"], -10 * math.log10(2), delta=1e-6)
 
+    def test_loudness_rate_limits_take_precedence_over_short_duration(self):
+        self.path.write_bytes(bytes.fromhex("0040"))
+        for rate, reason in (
+            (7999, "unsupported_rate"), (8000, "too_short"),
+            (1048575, "too_short"), (1048576, "unsupported_rate"),
+        ):
+            raw = RawPCM(rate, 1, "s16le", "interleaved")
+            with self.subTest(rate=rate), open_audio(self.path, raw=raw) as source:
+                measured = analyze(source.select()).summary()
+                self.assertEqual(measured["channels"][0]["rms_fs"], 0.5)
+                meter = measured["loudness"]
+                self.assertEqual(meter["rate_hz"], rate)
+                self.assertIsNone(meter["integrated_lufs"])
+                self.assertEqual(meter["integrated_lufs_reason"], reason)
+                self.assertEqual(meter["channels"][0]["basis"], "assumed_mono")
+
+    def test_unlabelled_subset_keeps_levels_without_programme_assignments(self):
+        samples = np.array([[8192, 0, -4096, 0], [-8192, 0, 4096, 0]], dtype="<i2")
+        self.path.write_bytes(samples.tobytes())
+        with open_audio(self.path, raw=RawPCM(48000, 4, "s16le", "interleaved")) as source:
+            view = source.select(channels=[2, 0])
+            measured = analyze(view).summary()
+            resolved = analyze(view, loudness_weights=[(0, 1), (2, 1.41)]).summary()
+        meter = measured["loudness"]
+        self.assertEqual(meter["integrated_lufs_reason"], "missing_assignment")
+        self.assertEqual(meter["unresolved_indices"], [2, 0])
+        self.assertEqual([c["rms_fs"] for c in measured["channels"]], [0.125, 0.25])
+        self.assertAlmostEqual(measured["pairs"][0]["correlation"], -1, delta=1e-12)
+        for field in ("input", "channels", "pairs"):
+            self.assertEqual(resolved[field], measured[field])
+        self.assertEqual(
+            [(c["source_index"], c["role"], c["power_weight"], c["basis"])
+             for c in resolved["loudness"]["channels"]],
+            [(2, None, 1.41, "caller"), (0, None, 1, "caller")],
+        )
+
+    def test_invalid_weights_before_rate_and_duration_checks(self):
+        self.path.write_bytes(bytes(4))
+        with open_audio(self.path, raw=RawPCM(6000, 2, "s16le", "interleaved")) as source:
+            solo = source.select(channels=[0])
+            for pairs in (
+                [], [(0, 1), (1, 1)], [(0, 1), (0, 1.41)], [(0,)],
+                [(False, 1)], [(0.0, 1)], [(0, True)], [(0, "1")], [(0, math.nan)], [(0, 0.5)],
+            ):
+                with self.subTest(pairs=pairs), self.assertRaises(AudioError) as caught:
+                    analyze(solo, loudness_weights=pairs)
+                self.assertEqual(caught.exception.code, "invalid_analysis")
+
+    def test_loudness_starts_at_crop_and_continues_across_reads(self):
+        tone = np.sin(2 * np.pi * 997 * np.arange(144000) / 48000)
+        samples = np.pad(tone, 1000, constant_values=4)
+        first = self.measure(samples, 1000, 145000)["loudness"]
+        self.assertEqual(first["blocks"]["count"], 27)
+        self.assertAlmostEqual(first["integrated_lufs"], -3.01, delta=0.1)
+
+        # A filter restart partway through a block can still pass the 0.1 LU
+        # reference tolerance. Moving the read edges must leave the level intact.
+        samples[:1000] = samples[-1000:] = -8
+        with patch("audio_investigation._selection.block_frames", return_value=4093):
+            second = self.measure(samples, 1000, 145000)["loudness"]
+        self.assertAlmostEqual(first["integrated_lufs"], second["integrated_lufs"], delta=1e-6)
+
+    def test_high_rate_bass_response(self):
+        rate = 384000
+        tone = np.sin(2 * np.pi * 40 * np.arange(3 * rate) / rate)
+        sf.write(self.path, tone, rate, subtype="PCM_16")
+        with open_audio(self.path) as source:
+            meter = analyze(source.select()).summary()["loudness"]
+        self.assertEqual(meter["rate_hz"], rate)
+        self.assertAlmostEqual(meter["integrated_lufs"], -9.27, delta=0.1)
+
+    def test_loudness_ignores_tone_in_incomplete_tail(self):
+        samples = np.zeros(71040)
+        samples[67200:] = 0.5 * np.sin(2 * np.pi * 1000 * np.arange(3840) / 48000)
+        sf.write(self.path, samples, 48000, subtype="DOUBLE")
+        with open_audio(self.path) as source:
+            short = analyze(source.select(48000, 67199)).summary()["loudness"]
+            exact = analyze(source.select(48000, 67200)).summary()["loudness"]
+            extended = analyze(source.select(48000)).summary()
+        self.assertEqual(short["integrated_lufs_reason"], "too_short")
+        self.assertIsNone(short["blocks"]["covered_interval"])
+        self.assertEqual(exact["blocks"]["count"], 1)
+        self.assertEqual(exact["integrated_lufs_reason"], "below_gate")
+        meter = extended["loudness"]
+        self.assertEqual(
+            meter["blocks"]["covered_interval"], {"start_frame": 48000, "stop_frame": 67200}
+        )
+        self.assertEqual(meter["blocks"]["unused_tail_frames"], 3840)
+        self.assertEqual(meter["integrated_lufs_reason"], "below_gate")
+        self.assertEqual(extended["channels"][0]["peak_fs"], 0.5)
+        self.assertGreater(extended["channels"][0]["rms_fs"], 0)
+
+    def test_inverted_stereo_adds_power_without_cancelling_or_duplicating_solo(self):
+        tone = np.sin(2 * np.pi * 997 * np.arange(24000) / 48000)
+        sf.write(self.path, np.column_stack((tone, -tone)), 48000, subtype="DOUBLE")
+        with open_audio(self.path) as source:
+            pair = analyze(source.select()).summary()["loudness"]
+            solo = analyze(source.select(channels=[1])).summary()["loudness"]
+        self.assertEqual(solo["channels"][0]["basis"], "assumed_stereo")
+        self.assertAlmostEqual(
+            pair["integrated_lufs"] - solo["integrated_lufs"], 10 * math.log10(2), delta=1e-6
+        )
+
+    def test_strict_loudness_gates_average_only_surviving_powers(self):
+        at_absolute = 10 ** ((-70 + 0.691) / 10)
+        # Absolute survivors average 10 FS², so power 1 is exactly at the
+        # relative gate. The two remaining powers average 14.5 FS².
+        gated = _gate(np.sqrt([0, at_absolute, 1, 4, 25]))
+        self.assertEqual(gated["absolute_count"], 3)
+        self.assertAlmostEqual(gated["relative_gate_lufs"], -0.691, delta=1e-6)
+        self.assertEqual(gated["final_count"], 2)
+        self.assertAlmostEqual(gated["integrated_lufs"], -0.691 + 10 * math.log10(14.5), delta=1e-6)
+
+        # A relative gate below the absolute one cannot readmit a rejected block.
+        quiet = _gate(np.sqrt([0.5 * at_absolute, 2 * at_absolute]))
+        self.assertEqual(quiet["final_count"], 1)
+        self.assertAlmostEqual(quiet["integrated_lufs"], -70 + 10 * math.log10(2), delta=1e-6)
+
+    def test_low_rate_tone_near_absolute_gate(self):
+        tone = np.sin(2 * np.pi * 2500 * np.arange(24000) / 8000)
+        sf.write(self.path, tone, 8000, subtype="DOUBLE")
+        with open_audio(self.path) as source:
+            loud = analyze(source.select()).summary()["loudness"]
+        self.assertAlmostEqual(loud["integrated_lufs"], -0.12, delta=0.1)
+
+        sf.write(self.path, tone * 10**(-70 / 20), 8000, subtype="DOUBLE")
+        with open_audio(self.path) as source:
+            quiet = analyze(source.select()).summary()
+        self.assertFalse(quiet["digitally_silent"])
+        meter = quiet["loudness"]
+        self.assertEqual(meter["blocks"]["count"], 27)
+        self.assertEqual(meter["absolute_gate_lufs"], -70)
+        self.assertEqual((meter["absolute_count"], meter["final_count"]), (0, 0))
+        self.assertIsNone(meter["relative_gate_lufs"])
+        self.assertIsNone(meter["integrated_lufs"])
+        self.assertEqual(meter["integrated_lufs_reason"], "below_gate")
+
+    def test_off_grid_filter_decay_leaves_the_first_block_measurable(self):
+        # A rounded start and stop can be just one frame apart when the
+        # filter response to a single impulse has decayed to subnormal values.
+        samples = np.zeros(5 * 8001, dtype=np.int16)
+        samples[0] = 16384
+        sf.write(self.path, samples, 8001)
+        with open_audio(self.path) as source:
+            first = analyze(source.select(stop_frame=3200)).summary()["loudness"]
+            whole = analyze(source.select()).summary()["loudness"]
+        self.assertEqual((whole["absolute_count"], whole["final_count"]), (1, 1))
+        self.assertAlmostEqual(whole["integrated_lufs"], first["integrated_lufs"], delta=1e-6)
+
     def test_quiet_windows_use_fixed_width_from_crop_and_leave_tail_in_rms(self):
         samples = np.full(6716, 2.0)
         samples[100:5615] = np.repeat([0, -0.25, 0.5, -0.5, 1], 1103)
@@ -79,6 +230,7 @@ class SignalStatistics(unittest.TestCase):
         with open_audio(self.path) as source:
             crop = source.select(100, 6715)
             result = analyze(crop, quiet_dbfs=threshold)
+            shorter = analyze(source.select(100, 6714)).summary()["loudness"]["blocks"]
             unrequested = analyze(crop).summary()
             short = analyze(source.select(100, 1202), quiet_dbfs=0).summary()
 
@@ -92,6 +244,14 @@ class SignalStatistics(unittest.TestCase):
         self.assertEqual(channel["zero_count"], 2203)
         energy = 1103 * (0.25**2 + 2 * 0.5**2 + 1)
         self.assertAlmostEqual(channel["rms_fs"], math.sqrt(energy / 6615), delta=1e-12)
+
+        blocks = measured["loudness"]["blocks"]
+        self.assertEqual(blocks["width_frames"], 4410)
+        self.assertEqual(blocks["step_frames"], [1102, 1103])
+        self.assertEqual((blocks["count"], blocks["unused_tail_frames"]), (3, 0))
+        self.assertEqual(blocks["covered_interval"], {"start_frame": 100, "stop_frame": 6715})
+        self.assertEqual((shorter["count"], shorter["unused_tail_frames"]), (2, 1101))
+        self.assertEqual(shorter["covered_interval"]["stop_frame"], 1203 + 4410)
 
         self.assertIsNone(unrequested["rms_windows"]["quiet_dbfs"])
         self.assertEqual(unrequested["rms_windows"]["quiet_dbfs_reason"], "not_requested")
