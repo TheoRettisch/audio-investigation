@@ -17,6 +17,12 @@ clamping. Peak and RMS SHALL also use 20 log10 of amplitude relative to
 1 FS in dBFS, with no sine correction. Sample peaks SHALL be identified
 separately from true peaks.
 
+#### Scenario: Programme loudness is unavailable
+
+- **WHEN** a valid selection has an unsupported loudness clock, unresolved assignments or only excluded channels
+- **THEN** all applicable signal statistics still cover every selected channel and frame at the recorded rate
+- **AND** supplying valid loudness assignments changes neither these measurements nor the source roles
+
 #### Scenario: An offset and one negative excursion
 
 - **WHEN** a channel contains only [−1, 0.5, 0.5, 0.5] FS
@@ -86,20 +92,31 @@ Without a threshold the toolkit SHALL make no threshold-based finding.
 - **THEN** one of two windows is quiet and 12 frames are excluded from that count
 - **AND** all 9612 frames contribute to full-interval RMS and zero counts
 
+#### Scenario: Fixed windows at a fractional tenth of a second
+
+- **WHEN** 6615 frames are selected at 11025 Hz
+- **THEN** five complete 1103-frame windows leave 1100 frames unused for window statistics, independently of the loudness block grid
+
 ### Requirement: Distinguish crest factor from variation over time
 
 The toolkit SHALL report per-channel crest factor in dB (peak level
 minus RMS level) and a descriptive dynamic range in dB (P90 minus P10
 of window RMS levels). Use the same complete windows as for quiet counts,
-including zeros and independent of the quiet threshold. Use nearest ranks
-ceil(p × count), one-based. Require at least ten windows for the spread.
-Identify insufficient support or a zero reference instead of manufacturing
-a finite ratio.
+including zeros and independent of the quiet threshold. Report the count
+and both percentiles at exact one-based ranks ceil(p × count) when at
+least ten windows exist. Otherwise report insufficient support. With a
+zero reference, give the reason and no finite ratio.
 
 #### Scenario: Two sustained levels
 
 - **WHEN** five complete windows have constant magnitude 0.125 FS and five have constant magnitude 0.5 FS
 - **THEN** the window spread is about 12.0412 dB and the whole-selection crest factor is about 2.7470 dB
+
+#### Scenario: Nearest ranks across read boundaries
+
+- **WHEN** twelve complete windows in arbitrary order have distinct RMS values 1/16 through 12/16 FS in steps of 1/16
+- **THEN** P10 and P90 are 2/16 and 11/16 FS and the spread is about 14.8073 dB regardless of read boundaries
+- **AND** any requested window detail retains the original time order
 
 #### Scenario: A short or silent lower tail
 

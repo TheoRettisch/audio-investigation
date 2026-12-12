@@ -15,13 +15,19 @@ of the original selection, even when Codex cannot hear it.
 - Measure sample peak, RMS, DC offset, clipping indicators, digital silence,
   optional thresholded quiet, dynamics and interchannel relationships.
   Distinguish native integer limits from nominal floating full scale.
-- Estimate gated integrated loudness for supported rates and channel
-  assignments. Expose assumptions, units, excluded material and reasons a
-  result is unavailable. Preserve valid measurements on short, silent or
-  ambiguously labelled selections.
-- Return a compact summary with optional local detail. Add on-demand
-  guidance to the existing skill for choosing and explaining measurements,
-  including when requested listening is unavailable.
+- Estimate gated integrated loudness at integer source rates from 8,000
+  through 1,048,575 Hz. Cover speech, music and high-rate captures,
+  including multichannel programmes with known speaker assignments.
+  Let callers supply loudness weights by source index when roles are
+  unclear. Preserve declared roles, exclusions and assumptions.
+- Distinguish a rate outside the meter profile from missing channel
+  information, insufficient duration and empty gates. Keep all applicable
+  signal statistics available in each case.
+- Scan long recordings in bounded sample blocks. Retain compact statistics
+  for exact ranks, gating and optional streamed local detail after source
+  close. Keep the default summary small and avoid analysis scratch files.
+- Add on-demand guidance to the existing skill for choosing and explaining
+  measurements, including when requested listening is unavailable.
 - Check known signals independently and verify actual Python, CLI and skill
   selections, reported units and interpretation.
 
@@ -47,6 +53,8 @@ for verification without adding runtime requirements.
 
 Reuse [recording input](../../specs/recording-input/spec.md) and
 [source selection](../../specs/source-selection/spec.md) unchanged.
+Decoder limits and temporary storage for wrapped inputs and MP3 still
+apply. The loudness estimate provides no compliance or audibility claim.
 Preserve `inspect`, `render`, native presentation, blind passes, accounting
 and recovery. No new decoder, project setup, service or hardware is needed.
 Event detection, spectra, visualization, recording alignment, acoustic
