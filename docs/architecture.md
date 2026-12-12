@@ -101,21 +101,34 @@ repositories.
 
 | Owner | Contents and lifetime |
 | --- | --- |
-| Each project | Originals and listening derivatives, calibration data, raw measurements, plots, configurations, stimuli, individual responses, blind keys, manifests, ledgers, experiment logs and reports. The project controls storage, access, retention and acceptance. |
+| Each project | Originals and listening derivatives, calibration data, raw measurements, plots, configurations, stimuli, individual responses, blind keys, manifests, investigation checkpoints, experiment logs and reports. The project controls storage, access, retention and acceptance. |
 | Standalone run | Preserve supplied originals. Use temporary processing and recovery files unless the user asks to keep results. |
 | Future private memory | Relevant preferences, summarized observations, personalized targets, equipment characteristics, settings and calibration references. Investigation summaries may include findings, rejected explanations, unresolved questions, proposed experiments and references by path, hash or project revision. |
 | This repository | Reusable code, specifications, guidance, method findings and portable checks. Keep project evidence, run state and private memory outside the repository and skill installation. |
 
 Follow each project's existing evidence workflow. There is no central
 evidence archive, skill-wide retention policy or automatic publication to
-CarmillaKnowledge. Temporary listening checkpoints belong to the run even in
-0.1. Long-term memory is a later capability.
+CarmillaKnowledge.
 
-Automatically maintain only private investigation memory across sessions
-and projects. Retrieve compact summaries relevant to the objective, then
-follow references as needed. Check system, configuration, revision and
-operating conditions before relying on prior findings. Keep earlier judgments
-out of blind passes. Apply [supervised preference learning](decisions.md#listener-preferences)
+**Proposed listening state for 0.1.** Keep two records outside the repository
+and skill installation.
+
+- The **conversation** owns one temporary [audio ledger](research/native-listening.md#plan-a-conversation-budget)
+  across all investigations, including standalone requests. Keep only the
+  opaque references, costs and status needed for accounting. Switching projects
+  or compacting the conversation leaves its balance unchanged.
+- Each **investigation** owns its [recovery checkpoint](research/native-listening.md#account-for-attempts-and-recover)
+  in the project experiment workspace or a temporary standalone workspace.
+  Link its attempts to the relevant ledger by ID. Completed judgments and
+  outstanding work follow the investigation across conversations. The
+  destination conversation supplies the allowance.
+
+**Long-term memory (later releases).** Automatically maintain only private
+investigation memory across sessions and projects. Retrieve compact summaries
+relevant to the objective, then follow references as needed. Check system,
+configuration, revision and operating conditions before relying on prior
+findings. Keep earlier judgments out of blind passes. Apply
+[supervised preference learning](decisions.md#listener-preferences)
 when interpreting a listener's choices.
 
 **Proposed storage.** Keep human-readable records under

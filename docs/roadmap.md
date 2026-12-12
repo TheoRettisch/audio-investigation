@@ -53,8 +53,11 @@ arrive. Keep the final change focused on integration and release verification.
    with channel selection, speed changes and frequency translation. Include
    [accounting, receipts and recovery](research/native-listening.md#account-for-attempts-and-recover)
    in the same increment. Exercise a direct impression, transformed source
-   mapping, missing presentation, bounded retries and recovery after an
-   interruption. This exposes presentation and context constraints early.
+   mapping and an item too large for a fresh conversation. Check rejection
+   before presentation, uncertain or partial delivery and bounded retries.
+   Verify that two investigations share one conversation budget and that
+   resuming after interruption in an isolated conversation preserves
+   completed judgments with a fresh allowance.
 
 3. **Numerical inspection** — `add-offline-signal-analysis`
 

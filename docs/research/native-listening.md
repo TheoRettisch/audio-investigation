@@ -27,9 +27,9 @@ platform limit.
 
 ## What the experiments found
 
-The 12 December 2026 planning record summarized small synthetic trials on
-one model and presentation path. Each row separates the observation from a
-suggested response. Replicate when the interface changes.
+The small synthetic trials of 12 December 2026 used one model and presentation
+path. Each row separates the observation from a suggested response. Replicate
+when the interface changes.
 
 | Question | Observed in the synthetic trials | Proposed starting practice |
 | --- | --- | --- |
@@ -39,6 +39,15 @@ suggested response. Replicate when the interface changes.
 | How precise is a perceived time? | Mean absolute click timing error was 305 ms normally and 299 ms after converting slowed estimates to source time. | Treat a perceived time as a rough search region. Locate the event in the original frames. |
 | Does direct presentation convey high frequencies? | Direct 17 kHz probes scored 0/4. Fresh probes translated to 2 kHz scored 8/8 with 4/4 nulls rejected. No bandwidth benefit was demonstrated for 96 over 48 kHz. | Inspect the original spectrum. Isolate and translate a band when useful, verify filtering and check for aliases. |
 | Can level judgments and confident detections be trusted alone? | Unequal level pairs scored 9/18. One clean mixture elicited three high-confidence false alarms. | Measure levels. Recheck surprises with matched controls and fresh material. Repeated confidence alone cannot establish a fault. |
+
+**Synthetic study record.** The private WSL copy of `codex-native-audio.rd8XZxLg` is at
+`~/Documents/audio-investigation/research/2026-12-12-native-listening/`.
+See `INVESTIGATION.md` for methods and limitations, `environment.txt` for
+versions and `recovery/plan.md` for the continuation protocol. The SHA-256
+digest of the original `SHA256SUMS` manifest is
+`36a75828b1361d225a42623b8e7dd38a8b5d722d32c2ddac1b62c48d1ad683e8`.
+Check that digest first, then run `sha256sum --check --quiet SHA256SUMS`
+in the study directory to verify all 799 files.
 
 **Historical blinded pilot.** With 3.6 s mono listening copies at 24 kHz and
 normal speed, the model flagged 40/40 positives and 1/40 negatives. Only
@@ -71,15 +80,23 @@ to the key outside the listening context.
 
 ## Plan a conversation budget
 
-**Observation.** The first listening conversation crashed after compaction.
-The cause and service accounting are unknown. The continuation logged 152
-presentations, 17.07 MiB of WAV files and 24.90 MiB on a float32-equivalent
-basis. A recovery retained 436 rows and completed ten outstanding trials.
-Presentation counts, file sizes and judgment rows describe different things.
+**Observation.** The first synthetic listening conversation crashed after
+compaction. The cause and service accounting are unknown. The continuation
+retained 436 response rows and completed ten outstanding trials. Its wrapper
+received only nine of ten payloads on the first attempt and rejected the
+whole batch before calling `audio()`. Smaller retries succeeded.
 
-**Proposed policy.** Keep an audio ledger per conversation independent of
-token usage. Compaction never resets the ledger. Estimate each presentation
-from the actual rendered audio, including any padding or speed change.
+| Continuation record | Items | Float32-equivalent |
+| --- | ---: | ---: |
+| Delivered (`recovery/ledger.jsonl`, 17.07 MiB of WAV files) | 152 | 24.90 MiB |
+| Rejected before presentation (`recovery/unpresented.jsonl`) | 10 | 2.20 MiB |
+| All requests, including retries | 162 | 27.10 MiB |
+
+**Proposed policy.** All investigations in one conversation share a single
+[audio ledger](../architecture.md#evidence-and-private-memory) independent of
+token usage. Compaction never resets it. Add the proposed batch to existing
+charges and outstanding reservations. Calculate in bytes from the actual
+rendered audio, including padding, speed changes and repeated overlap.
 
 ```text
 estimated bytes = rendered frames × rendered channels × 4
@@ -90,11 +107,28 @@ estimated MiB   = estimated bytes / 1,048,576
 | --- | --- |
 | Below 20 MiB | Plan ordinary batches within this allowance. |
 | 20 through 25 MiB | Reserve for finishing a batch and necessary retries. |
-| Above 25 MiB | Checkpoint before presenting and continue in a fresh conversation. |
+| Above 25 MiB | Hold the batch and replan before presenting. |
 
 The **25 MiB ceiling is provisional**. The previously suggested 40 MiB upper
 margin is a candidate for later validation only. Prefer a fresh conversation
 between substantial phases even when budget remains.
+
+**Oversized batches.** Present only the items that fit the remaining
+allowance. Checkpoint before exceeding the ceiling and
+[resume outstanding work](#account-for-attempts-and-recover) in a fresh,
+isolated conversation.
+
+**Oversized items.** If a single item exceeds the available budget, split
+the requested interval into bounded, overlapping excerpts or use a lower
+sample rate with anti-alias filtering if it preserves the cue. Recheck each
+rendered batch. Map excerpts to original frames so the plan leaves no gaps.
+Count overlap once when reporting source coverage and disclose any intervals
+left unheard.
+
+Five minutes of mono audio at 24 kHz costs 27.47 MiB even in an empty
+conversation. At 16 kHz it costs 18.31 MiB if the narrower bandwidth is
+suitable. Splitting at 24 kHz preserves bandwidth and requires more than one
+conversation for full coverage.
 
 **Planning check.** Each historical mono clip represents 86,400 frames at
 24 kHz. A 40-clip normal-speed batch costs about 13.18 MiB. Two such batches
@@ -105,24 +139,43 @@ replaying the pilot. Use small generated signals for actual transformations.
 
 ## Account for attempts and recover
 
-Every attempt counts, including failed, unconfirmed and retried presentations.
-The following is the proposed procedure for meeting that release requirement.
+**Proposed procedure.** Log every attempt, including failures and retries.
+Give each requested item a stable opaque ID and each attempt a unique ID.
+Record file size, actual decoded PCM bytes, estimated float32 bytes and
+encoded transport size when available. Check the projected total and save
+each item's reservation in the shared ledger before invoking the native
+presentation path.
 
-1. Check the projected cost. Before each allowed attempt charge its rendered
-   size. Record the attempt ID, requested item IDs, file size, actual decoded
-   PCM bytes, estimated float32 bytes and encoded transport size when available.
-   Keep the charge even if delivery fails.
-2. Match received items against requested IDs. A missing item is a transport
-   failure. Record it separately from a negative judgment. Retry the item
-   individually only if the budget allows, with a new charge.
-3. For substantial runs, checkpoint the seed, manifest, protected key,
-   receipts, append-only judgments, ledger and next unjudged trial
-   incrementally. Use the project's experiment workspace or a temporary
-   workspace for standalone runs. These are run records, outside the
-   repository and separate from long-term memory.
-4. After interruption, reconcile IDs and receipts with saved judgments.
-   Preserve completed answers, flag ambiguous attempts and resume outstanding
-   work. Withhold prior responses from a fresh listener.
+**Charge at the native call.** Count each reservation once, even if the call
+fails or an interruption leaves its status unknown. Release it only with
+evidence that the native call never ran.
+
+| Evidence for this attempt | Budget treatment | Judgment |
+| --- | --- | --- |
+| Confirmed rejection before the call | Zero | Record the failure. Leave the item pending. |
+| Failed or uncertain call, missing or ambiguous receipt | Full | Flag the delivery problem. Leave the item pending. |
+| Confirmed receipt without a matching response | Full | Record delivery. Leave the item pending. |
+| Unique match between request, receipt and response | Full | Save the judgment against that item and attempt. |
+
+**Partial batches.** Match native receipts and responses by item and attempt
+ID. If a batch requests 1, 2 and 3 but only 1 and 3 have verified matches,
+keep those answers and leave 2 pending. Two unlabeled receipts alone cannot
+identify the missing item. Never shift answers by position or treat a missing
+item as a negative judgment. If the path cannot identify individual receipts,
+present one item at a time. Retry only outstanding items, individually, with
+a new attempt ID and budget check each time.
+
+**Recovery.** For substantial runs, update the investigation checkpoint
+incrementally with the seed, manifest, protected key, this run's attempt
+records, receipts, append-only judgments and pending trial IDs. Reference
+the conversation ledger by ID. After interruption, reconcile receipts and
+judgments by attempt and item ID before resuming outstanding work. Preserve
+completed answers and withhold them from a fresh listener.
+
+Use the current conversation's ledger on resumption. A fresh allowance
+requires a new conversation with verified context isolation. Keep previous
+charges with the original conversation. If prior usage is unknown and
+isolation is unverified, pause presentation until either is resolved.
 
 ## Delegation boundaries
 
