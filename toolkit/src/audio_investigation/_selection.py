@@ -80,18 +80,21 @@ class Selection:
             return 1 << (self.metadata.precision_bits - 1)
         return 1.0
 
-    @property
-    def native(self):
-        """Read exact signed words or original-precision floats as frames by channels."""
-        values = self._source._read_native(self.start_frame, self.frame_count)
+    def _values(self):
+        values = self._source._read_values(self.start_frame, self.frame_count)
         if self.channels == tuple(range(self.metadata.channels)):
             return values
         return values[:, self.channels]
 
     @property
+    def native(self):
+        """Read lossless words or original-precision floats, or return None for MP3."""
+        return None if self.metadata.lossy else self._values()
+
+    @property
     def samples(self):
         """Read binary64 linear amplitudes in units of digital full scale."""
-        values = self.native.astype(np.float64, copy=False)
+        values = self._values().astype(np.float64, copy=False)
         reference = self._full_scale
         if reference != 1:
             values /= reference
@@ -111,14 +114,17 @@ class Selection:
             "start_seconds": self.start_frame / info.rate_hz,
             "stop_seconds": self.stop_frame / info.rate_hz,
         }
-        operations = [
+        operations = []
+        if info.wrapper:
+            operations.append({"op": "unwrap", "wrapper": info.wrapper})
+        operations.append(
             {
                 "op": "decode",
                 "format": info.format,
                 "encoding": info.encoding,
                 "decoder": info.decoder,
             }
-        ]
+        )
         if self.start_frame or self.stop_frame != info.frame_count:
             operations.append(
                 {"op": "crop", "start_frame": self.start_frame, "stop_frame": self.stop_frame}
@@ -128,6 +134,11 @@ class Selection:
         limitations = []
         if info.raw is not None:
             limitations.append("Raw PCM interpretation relies on the supplied description.")
+        if info.lossy:
+            limitations.append(
+                "Lossy MP3 frame zero is the first PCM frame emitted by FFmpeg. "
+                "Encoder delay and padding make timing relative to the pre-encoding signal uncertain."
+            )
         return {
             "source": source,
             "selection": selection,
@@ -137,7 +148,7 @@ class Selection:
                 "time_basis": "absolute frame / rate_hz",
                 "amplitude": "linear FS",
                 "full_scale_reference": self._full_scale,
-                "native_available": True,
+                "native_available": not info.lossy,
             },
             "operations": operations,
             "limitations": limitations,

@@ -68,6 +68,45 @@ with open_audio("capture.pcm", raw=raw) as source:
 Check the description against the recorder settings. A different rate
 changes the time represented by each frame while the SHA-256 stays the same.
 
+## Open compressed recordings
+
+For Zstandard, supply one complete frame containing a supported WAV, FLAC
+or raw recording. Pass the same `raw` description as for uncompressed PCM.
+The toolkit checks frame completion and any checksum, and rejects trailing
+bytes, additional frames, nested wrappers and wrapped MP3. The summary
+identifies the supplied compressed file by path and SHA-256. Its `unwrap`
+operation precedes decoding, and the frame and channel coordinates belong
+to the enclosed recording.
+
+Standalone MP3 requires host `ffprobe` and `ffmpeg` on `PATH` in WSL. Only
+this input uses them. Supply one MPEG Audio Layer III audio stream with
+a consistent rate and one or two channels. FFmpeg decodes from the start
+once per open. Frame zero is the first PCM frame it emits. The number of
+emitted frames sets the selection limit, even if a duration estimate differs.
+The summary records the FFmpeg version, `lossy: true` and the `decoded`
+timeline. Encoder delay and padding make timing relative to the original
+signal uncertain. MP3 has no recoverable native words, so `window.native`
+and `precision_bits` are `None`. Use `window.samples` for decoded linear FS.
+
+For example, inspect a wrapped stereo raw capture and a standalone MP3.
+
+```python
+import json
+from audio_investigation import RawPCM, open_audio
+
+raw = RawPCM(rate_hz=48000, channels=2, format="s16be", layout="interleaved")
+with open_audio("capture.pcm.zst", raw=raw) as source:
+    print(json.dumps(source.select().summary(), indent=2))
+
+with open_audio("listening.mp3") as source:
+    print(json.dumps(source.select().summary(), indent=2))
+```
+
+Allow space in WSL's `/tmp` for the entire expanded payload or, for MP3,
+`8 × channels × emitted frames` bytes of interleaved binary64 PCM. Even a
+short selection needs that space. The private temporary file is released
+when the context closes or opening fails. There is no persistent cache.
+
 ## Select frames and channels
 
 For a stereo WAV with at least 483 frames, read three frames with the
@@ -98,9 +137,9 @@ Row `i`, column `j` comes from frame `window.start_frame + i`, channel
 absolute frame index by `window.metadata.rate_hz` for seconds from the start
 of the source.
 
-- `native` holds exact signed PCM words in an `int32` array or floats at
-  their recorded precision. Use `window.metadata.precision_bits` for the
-  encoded width.
+- For lossless input, `native` holds exact signed PCM words in an `int32`
+  array or floats at their recorded precision. Use
+  `window.metadata.precision_bits` for the encoded width.
 - `samples` holds binary64 linear amplitudes in digital full scale (FS).
   Signed B-bit PCM words are divided by `2**(B - 1)`. Floats retain their
   values with 1.0 as nominal full scale, including values above unity.
@@ -119,7 +158,8 @@ Catch `audio_investigation.AudioError` around the `with` block. Use its
 
 | Code | What to check |
 | --- | --- |
-| `io_error` | The path must identify a readable regular file that stays unchanged during use. |
+| `io_error` | Check that the input is a readable regular file that stays unchanged during use. Check available temporary space for compressed inputs. |
+| `decoder_unavailable` | For MP3, check that `ffprobe` and `ffmpeg` are installed and executable on `PATH`. |
 | `unsupported_format` | Check the container and sample encoding. Supply a description for headerless PCM. |
 | `invalid_raw` | Check each raw field and omit `raw` for a recognized container. |
 | `invalid_data` | Check for empty or truncated audio, inconsistent headers, decoding failures or non-finite samples. |

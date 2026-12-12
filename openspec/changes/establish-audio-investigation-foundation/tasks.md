@@ -25,11 +25,11 @@ fixtures and reserve installed-command checks for actual integration.
 
 ## 4. Compressed evidence
 
-- [ ] 4.1 Add single-frame Zstandard detection, streaming expansion, completion checks and temporary-file cleanup. Compare wrapped WAV, FLAC and described raw inputs with their direct inputs for sample and coordinate equality while checking the outer digest and unwrap record.
-- [ ] 4.2 Exercise the wrapper boundary with incomplete or trailing data, a nested wrapper and a disallowed inner format. Verify failure releases temporary resources, leaves the input intact and exposes no partial recording.
-- [ ] 4.3 Add MP3 probing and sequential decoding using the host tools. With a short generated variable-bitrate MP3 without a Xing header, compare the emitted count and a late window to a separate linear decode. Check the lossy timing limitation, decoder version and unavailable native words.
-- [ ] 4.4 Handle missing host tools, failed decoding and partial output. Verify MP3 failures propagate with the correct codes, temporary output is released and a WAV still opens without FFmpeg on the path.
-- [ ] 4.5 Document the wrapper policy, MP3 prerequisites, decoded frame origin and temporary storage costs. Run a wrapped and an MP3 example and confirm each summary identifies the supplied file and its interpretation.
+- [x] 4.1 Add single-frame Zstandard detection, streaming expansion, completion checks and temporary-file cleanup. Compare wrapped WAV, FLAC and described raw inputs with their direct inputs for sample and coordinate equality while checking the outer digest and unwrap record.
+- [x] 4.2 Exercise the wrapper boundary with incomplete or trailing data, a nested wrapper and a disallowed inner format. Verify failure releases temporary resources, leaves the input intact and exposes no partial recording.
+- [x] 4.3 Add MP3 probing and sequential decoding using the host tools. With a short generated variable-bitrate MP3 without a Xing header, compare the emitted count and a late window to a separate linear decode. Check the lossy timing limitation, decoder version and unavailable native words.
+- [x] 4.4 Handle missing host tools, failed decoding and partial output. Verify MP3 failures propagate with the correct codes, temporary output is released and a WAV still opens without FFmpeg on the path.
+- [x] 4.5 Document the wrapper policy, MP3 prerequisites, decoded frame origin and temporary storage costs. Run a wrapped and an MP3 example and confirm each summary identifies the supplied file and its interpretation.
 
 ## 5. Thin CLI and standalone verification
 

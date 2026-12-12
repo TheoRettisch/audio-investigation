@@ -1,12 +1,17 @@
 import hashlib
 import json
+import os
 from pathlib import Path
+import shutil
 import struct
+import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import soundfile as sf
+import zstandard as zstd
 
 from audio_investigation import AudioError, RawPCM, open_audio
 
@@ -25,6 +30,17 @@ def extensible(bits, mask, tag):
     return struct.pack("<HHII", 22, bits, mask, tag) + bytes.fromhex("00001000800000aa00389b71")
 
 
+def mp3(rate=48000, channels=1):
+    return subprocess.check_output([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"sine=f=850:d=1.1:r={rate}",
+        "-ac", str(channels), "-c:a", "libmp3lame", "-q:a", "2",
+        "-write_xing", "0", "-id3v2_version", "0", "-f", "mp3", "pipe:1",
+    ])
+
+
+requires_mp3 = unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "MP3 tools")
+
+
 class RecordingInput(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -37,6 +53,18 @@ class RecordingInput(unittest.TestCase):
                 self.fail("Invalid recording reached the caller")
         self.assertEqual(caught.exception.code, code)
         return caught.exception.message
+
+    def track_temporary_files(self):
+        created = []
+        temporary_file = tempfile.TemporaryFile
+
+        def track(*args, **kwargs):
+            file = temporary_file(*args, **kwargs)
+            created.append(file)
+            return file
+
+        self.enterContext(patch("tempfile.TemporaryFile", track))
+        return created
 
     def test_digest_tracks_bytes_at_reused_path(self):
         for marker in (1, 2):
@@ -256,3 +284,129 @@ class RecordingInput(unittest.TestCase):
         self.path.write_bytes(data)
         self.assert_rejected("invalid_raw", raw=RawPCM(48000, 2, "s16le", "interleaved"))
         self.assertEqual(self.path.read_bytes(), data)
+
+    def test_wrapped_lossless_uses_inner_coordinates_and_outer_identity(self):
+        words = np.array([[1, 2], [-3, 4], [5, -6]], dtype="<i2")
+        sf.write(self.path, words, 44100, format="FLAC")
+        raw = RawPCM(32000, 2, "s16be", "interleaved")
+        for payload, description in (
+            (self.path.read_bytes(), None),
+            (wav(words.tobytes(), channels=2), None),
+            # Cross input chunks and the decoder's file buffering boundary.
+            (words.astype(">i2").tobytes() + np.arange(131072, dtype=">i2").tobytes(), raw),
+        ):
+            with self.subTest(header=payload[:4]):
+                self.path.write_bytes(payload)
+                with open_audio(self.path, raw=description) as direct:
+                    reference = direct.select(1, 3, [1, 0])
+                    samples = reference.samples
+                    native = reference.native
+                wrapped = zstd.ZstdCompressor(write_content_size=False).compress(payload)
+                self.path.write_bytes(wrapped)
+                with open_audio(self.path, raw=description) as source:
+                    window = source.select(1, 3, [1, 0])
+                    np.testing.assert_array_equal(window.native, native)
+                    np.testing.assert_array_equal(window.samples, samples)
+                    summary = window.summary()
+                expected = reference.summary()
+                expected["source"].update(
+                    wrapper="zstandard", sha256=hashlib.sha256(wrapped).hexdigest()
+                )
+                expected["operations"].insert(0, {"op": "unwrap", "wrapper": "zstandard"})
+                self.assertEqual(summary, expected)
+                self.assertEqual(self.path.read_bytes(), wrapped)
+
+    def test_wrapper_failures_discard_expansion(self):
+        compress = zstd.ZstdCompressor(write_checksum=True).compress
+        frame = compress(wav(bytes(8)))
+        created = self.track_temporary_files()
+        for reason, data, code in (
+            ("missing checksum", frame[:-1], "invalid_data"),
+            ("checksum mismatch", frame[:-1] + bytes([frame[-1] ^ 1]), "invalid_data"),
+            ("trailing byte", frame + b"x", "invalid_data"),
+            ("extra frame", frame + frame, "invalid_data"),
+            ("nested", compress(frame), "invalid_data"),
+            ("wrapped MP3", compress(b"ID3" + bytes(32)), "unsupported_format"),
+            ("truncated WAV", compress(wav(bytes(8))[:-1]), "invalid_data"),
+        ):
+            with self.subTest(reason=reason):
+                self.path.write_bytes(data)
+                created.clear()
+                message = self.assert_rejected(code)
+                if reason not in ("wrapped MP3", "truncated WAV"):
+                    self.assertIn("Zstandard", message)
+                self.assertTrue(created)
+                self.assertTrue(all(file.closed for file in created))
+                self.assertEqual(self.path.read_bytes(), data)
+                self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    @requires_mp3
+    def test_mp3_window_uses_sequential_decode_without_xing(self):
+        data = mp3()
+        self.path.write_bytes(data)
+        linear = subprocess.check_output([
+            "ffmpeg", "-v", "error", "-i", self.path, "-f", "f64le", "pipe:1",
+        ])
+        expected = np.frombuffer(linear, dtype="<f8").reshape(-1, 1)
+        version = subprocess.check_output(["ffmpeg", "-version"], text=True).split()[2]
+        start = len(expected) - 4096
+        created = self.track_temporary_files()
+        with open_audio(self.path) as source:
+            self.assertEqual(source.metadata.frame_count, len(expected))
+            window = source.select(start_frame=start)
+            np.testing.assert_array_equal(window.samples, expected[start:])
+            self.assertIsNone(window.native)
+            summary = window.summary()
+        self.assertTrue(created and all(file.closed for file in created))
+        self.assertEqual(self.path.read_bytes(), data)
+        info = summary["source"]
+        self.assertEqual(info["sha256"], hashlib.sha256(data).hexdigest())
+        self.assertEqual((info["format"], info["timeline"]), ("mp3", "decoded"))
+        self.assertEqual((info["decoder"], info["decoder_version"]), ("FFmpeg", version))
+        self.assertTrue(info["lossy"])
+        self.assertFalse(summary["units"]["native_available"])
+        self.assertEqual(summary["selection"]["start_seconds"], start / 48000)
+        self.assertIn("delay", " ".join(summary["limitations"]))
+        self.assertIn("padding", " ".join(summary["limitations"]))
+
+    def test_mp3_tools_required_only_for_mp3(self):
+        with patch.dict(os.environ, PATH=str(self.path.parent)):
+            self.path.write_bytes(b"ID3" + bytes(32))
+            self.assertIn("ffprobe", self.assert_rejected("decoder_unavailable"))
+            self.path.write_bytes(wav(bytes(4)))
+            with open_audio(self.path) as source:
+                self.assertEqual(source.select().native.tolist(), [[0], [0]])
+
+    @requires_mp3
+    def test_mp3_incomplete_input_and_layout_change(self):
+        mono = mp3()
+        self.path.write_bytes(mono[:-1])
+        self.assertIn("Truncated", self.assert_rejected("invalid_data"))
+        self.path.write_bytes(mono + mp3(channels=2))
+        self.assertIn("channel", self.assert_rejected("invalid_data"))
+
+    @requires_mp3
+    def test_mp3_decoder_failures_discard_output(self):
+        data = mp3(rate=22050, channels=2)
+        self.path.write_bytes(data)
+        directory = self.path.parent
+        (directory / "ffprobe").symlink_to(shutil.which("ffprobe"))
+        executable = directory / "ffmpeg"
+        created = self.track_temporary_files()
+        with patch.dict(os.environ, PATH=str(directory)):
+            self.assertIn("ffmpeg", self.assert_rejected("decoder_unavailable"))
+            for status, output, detail in (
+                (1, "1234567890123456", "exit 1"),  # whole stereo frame despite failure
+                (0, "12345678", "incomplete"),       # only one channel
+            ):
+                with self.subTest(status=status):
+                    executable.write_text(
+                        "#!/bin/sh\n"
+                        'if [ "$1" = -version ]; then echo "ffmpeg version test"; exit 0; fi\n'
+                        f"printf '{output}'\nexit {status}\n"
+                    )
+                    executable.chmod(0o700)
+                    created.clear()
+                    self.assertIn(detail, self.assert_rejected("invalid_data"))
+                    self.assertTrue(created and all(file.closed for file in created))
+                    self.assertEqual(self.path.read_bytes(), data)

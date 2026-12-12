@@ -1,15 +1,18 @@
 """Read-only recording access and source identity."""
 
 from contextlib import contextmanager, ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import os
 import stat
+import tempfile
 
 import numpy as np
 import soundfile as sf
+import zstandard as zstd
 
 from ._formats import AudioError, RawPCM, flac_info, raw_info, wave_info
+from ._mp3 import decode_mp3, is_mp3_candidate
 from ._selection import Selection
 
 
@@ -19,13 +22,14 @@ class SourceMetadata:
     sha256: str
     format: str
     encoding: str
-    precision_bits: int
+    precision_bits: int | None
     rate_hz: int
     channels: int
     channel_roles: tuple[str | None, ...]
     frame_count: int
     raw: RawPCM | None = None
     wrapper: str | None = None
+    lossy: bool = False
     timeline: str = "source"
     decoder: str = "SoundFile"
     decoder_version: str = sf.__version__
@@ -59,7 +63,7 @@ class AudioSource:
         """Select a half-open frame range and ordered source channels without reading samples."""
         return Selection.create(self, start_frame, stop_frame, channels)
 
-    def _read_native(self, start, count):
+    def _read_values(self, start, count):
         if self._decoder.closed:
             raise AudioError("io_error", "Read samples inside the open_audio context")
         self._check()
@@ -76,7 +80,8 @@ class AudioSource:
 
 def _decode(decoder, count, bits):
     if decoder.subtype in ("FLOAT", "DOUBLE"):
-        values = decoder.read(count, dtype=f"float{bits}", always_2d=True)
+        dtype = "float32" if decoder.subtype == "FLOAT" else "float64"
+        values = decoder.read(count, dtype=dtype, always_2d=True)
         if not np.isfinite(values).all():
             raise AudioError("invalid_data", "Recording contains non-finite samples")
     else:
@@ -146,19 +151,37 @@ class _FlacDecoder(sf.SoundFile):
         return False
 
 
-def _open_decoder(file, size, raw):
+def _unwrap(file, payload):
     file.seek(0)
-    header = file.read(12)
+    frame = zstd.ZstdDecompressor().decompressobj()
+    try:
+        # A tiny compressed block can expand to 128 KiB. Limit input per
+        # call since decompressobj returns all the resulting bytes at once.
+        while not frame.eof:
+            chunk = file.read(512)
+            if not chunk:
+                raise AudioError("invalid_data", "Incomplete Zstandard frame")
+            block = frame.decompress(chunk)
+            if block and payload.write(block) != len(block):
+                raise AudioError("io_error", "Short write expanding Zstandard in temporary storage")
+    except zstd.ZstdError as exc:
+        raise AudioError("invalid_data", f"Invalid Zstandard frame: {exc}") from exc
+    if frame.unused_data or file.read(1):
+        raise AudioError("invalid_data", "Trailing data after the Zstandard frame")
+    payload.seek(0)
+
+
+def _open_lossless(file, header, raw):
+    if header.startswith(zstd.FRAME_HEADER):
+        raise AudioError("invalid_data", "Nested Zstandard frames are not supported")
     wave = header.startswith(b"RIFF") and header[8:] == b"WAVE"
     flac = header.startswith(b"fLaC")
-    other = header.startswith(
-        (b"OggS", b"ID3", b"FORM", b"RIFX", b"RF64", b"RIFF", b"caff", b".snd", b"\x28\xb5\x2f\xfd")
-    )
+    other = header.startswith((b"OggS", b"FORM", b"RIFX", b"RF64", b"RIFF", b"caff", b".snd"))
     if raw is not None and (wave or flac or other):
         raise AudioError("invalid_raw", "Raw description conflicts with a container header")
 
     if wave:
-        info = wave_info(file, header, size)
+        info = wave_info(file, header, os.fstat(file.fileno()).st_size)
         file.seek(0)
         return info, sf.SoundFile(file.fileno(), "r", closefd=False)
     if flac:
@@ -166,14 +189,18 @@ def _open_decoder(file, size, raw):
         file.seek(0)
         return info, _FlacDecoder(_FlacStream(file), "r")
     if other:
-        raise AudioError("unsupported_format", "Unsupported container. Supply WAV or native FLAC.")
+        raise AudioError("unsupported_format", "Supply WAV, native FLAC or standalone MP3.")
     if raw is None:
         raise AudioError(
             "unsupported_format",
             "Unrecognized audio. For headerless PCM supply "
             "raw=RawPCM(rate_hz, channels, format, layout).",
         )
-    info = raw_info(raw, size)
+    return _open_raw(file, raw)
+
+
+def _open_raw(file, raw):
+    info = raw_info(raw, os.fstat(file.fileno()).st_size)
     file.seek(0)
     try:
         return info, sf.SoundFile(
@@ -188,6 +215,11 @@ def _open_decoder(file, size, raw):
         )
     except OverflowError as exc:
         raise AudioError("invalid_raw", "Raw rate or channel count exceeds decoder limits") from exc
+
+
+def _temporary_audio(stack):
+    # SoundFile reads the descriptor directly. Avoid Python read-ahead.
+    return stack.enter_context(tempfile.TemporaryFile(dir="/tmp", buffering=0))
 
 
 def _open_source(stack, path, raw):
@@ -205,12 +237,32 @@ def _open_source(stack, path, raw):
 
     check()
     digest = hashlib.file_digest(file, "sha256").hexdigest()
-    info, decoder = _open_decoder(file, status.st_size, raw)
+    file.seek(0)
+    header = file.read(12)
+    wrapper = None
+    payload = file
+    if header.startswith(zstd.FRAME_HEADER):
+        wrapper = "zstandard"
+        payload = _temporary_audio(stack)
+        _unwrap(file, payload)
+        header = payload.read(12)
+    mp3_version = None
+    if is_mp3_candidate(header):
+        if wrapper:
+            raise AudioError("unsupported_format", "MP3 must be standalone, outside Zstandard")
+        if raw is not None:
+            raise AudioError("invalid_raw", "Raw description conflicts with an MP3 header")
+        pcm = _temporary_audio(stack)
+        description, mp3_version = decode_mp3(file, pcm)
+        info, decoder = _open_raw(pcm, description)
+    else:
+        info, decoder = _open_lossless(payload, header, raw)
     stack.enter_context(decoder)
     frames = _validate(decoder, info)
     metadata = SourceMetadata(
         path=supplied,
         sha256=digest,
+        wrapper=wrapper,
         format="wav" if info.container == "WAVEX" else info.container.lower(),
         encoding=info.encoding,
         raw=raw,
@@ -220,6 +272,17 @@ def _open_source(stack, path, raw):
         channel_roles=info.roles or (None,) * info.channels,
         frame_count=frames,
     )
+    if mp3_version:
+        metadata = replace(
+            metadata,
+            format="mp3",
+            encoding="mpeg_layer_iii",
+            precision_bits=None,
+            lossy=True,
+            timeline="decoded",
+            decoder="FFmpeg",
+            decoder_version=mp3_version,
+        )
     check()
     return AudioSource(metadata, decoder, check)
 
