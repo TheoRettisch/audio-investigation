@@ -4,7 +4,7 @@
 
 The repository has guidance and an empty main spec inventory. There is no
 package, test harness or compatibility migration. See the [proposal](proposal.md)
-for motivation and the [decision record](../../../docs/decisions.md#product-and-ownership)
+for motivation and the [decision record](../../../../docs/decisions.md#product-and-ownership)
 for the agreed offline and traceability constraints. The format choice for
 this plan includes Zstandard-wrapped lossless evidence and standalone MP3.
 The package layout, API names and details below are proposed for step 1.

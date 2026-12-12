@@ -38,7 +38,7 @@ both a listening follow-up and a numerical finding.
 
 ## Impact
 
-This is [step 1 of the roadmap](../../../docs/roadmap.md#recommended-openspec-sequence).
+This is [step 1 of the roadmap](../../../../docs/roadmap.md#recommended-openspec-sequence).
 It introduces the first package, public API, command, usage guidance and
 portable checks under `toolkit/`. The proposed runtime uses NumPy, SoundFile
 with libsndfile, and Zstandard. Only MP3 requires host FFprobe and FFmpeg.
