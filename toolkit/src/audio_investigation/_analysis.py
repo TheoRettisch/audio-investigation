@@ -1,5 +1,6 @@
 """Numerical measurements on the original source grid."""
 
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field
 from importlib.metadata import version
@@ -9,10 +10,23 @@ from platform import python_version
 
 import numpy as np
 
+from ._details import publish_details
 from ._formats import AudioError
 from ._loudness import Loudness
 from ._selection import Selection
 from ._statistics import Statistics
+
+
+@contextmanager
+def memory_guard(operation):
+    """Cover temporary buffers and Python objects outside the pre-sized arrays."""
+    try:
+        yield
+    except MemoryError as exc:
+        raise AudioError(
+            "resource_exhausted",
+            f"Insufficient memory for {operation}. Reduce the selection or free memory.",
+        ) from exc
 
 
 @dataclass(frozen=True)
@@ -22,10 +36,19 @@ class Analysis:
     _summary: dict
     _window_rms_fs: np.ndarray = field(repr=False, compare=False)
     _block_rms_fs: np.ndarray = field(repr=False, compare=False)
+    _k_weighting_sos: list = field(repr=False, compare=False)
 
+    @memory_guard("the analysis summary")
     def summary(self):
         """Return a JSON-compatible snapshot without sample data."""
         return deepcopy(self._summary)
+
+    @memory_guard("analysis detail export")
+    def write_details(self, path):
+        """Publish a new local JSON file and return a summary naming it."""
+        return publish_details(
+            path, self.summary(), self._window_rms_fs, self._block_rms_fs, self._k_weighting_sos
+        )
 
 
 def _quiet_threshold(value):
@@ -40,6 +63,7 @@ def _quiet_threshold(value):
     raise AudioError("invalid_analysis", "quiet_dbfs must be a finite number")
 
 
+@memory_guard("signal analysis")
 def analyze(selection: Selection, *, quiet_dbfs=None, loudness_weights=None) -> Analysis:
     """Measure an open selection, optionally counting windows at or below quiet_dbfs.
 
@@ -63,12 +87,13 @@ def analyze(selection: Selection, *, quiet_dbfs=None, loudness_weights=None) -> 
             "analysis_failed", f"Cannot represent measurements in binary64: {exc}"
         ) from exc
 
+    sections = loudness.filter.sections.tolist() if loudness.count else []
     return Analysis({
         "input": selection.summary(),
         "source_duration_seconds": info.frame_count / info.rate_hz,
         "selected_duration_seconds": selection.frame_count / info.rate_hz,
         "method": {
-            "revision": 3,
+            "revision": 4,
             "toolkit_version": version("audio-investigation"),
             "python_version": python_version(),
             "numpy_version": np.__version__,
@@ -101,4 +126,4 @@ def analyze(selection: Selection, *, quiet_dbfs=None, loudness_weights=None) -> 
             "Correlation does not establish physical polarity or timing alignment.",
         ],
         **summary,
-    }, statistics.windows.rms, loudness.block_rms)
+    }, statistics.windows.rms, loudness.block_rms, sections)

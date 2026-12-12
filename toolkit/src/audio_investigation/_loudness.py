@@ -65,6 +65,7 @@ def _gate(block_rms):
         return {
             "absolute_count": 0,
             "final_count": 0,
+            **_missing("relative_gate_rms_fs", "below_gate"),
             **_missing("relative_gate_lufs", "below_gate"),
             **_missing("integrated_lufs", "below_gate"),
         }
@@ -75,6 +76,7 @@ def _gate(block_rms):
     integrated = math.ldexp(math.sqrt(power), exponent)
     return {
         "absolute_count": count,
+        "relative_gate_rms_fs": relative,
         "relative_gate_lufs": _OFFSET_LUFS + 20 * math.log10(relative),
         "final_count": final,
         "integrated_lufs": _OFFSET_LUFS + 20 * math.log10(integrated),
@@ -186,6 +188,11 @@ class Loudness:
             "unresolved_indices": self.missing,
             "blocks": self._blocks(),
             "absolute_gate_lufs": _ABSOLUTE_GATE_LUFS,
+            "absolute_gate_rms_fs": _ABSOLUTE_GATE_RMS,
+            "weighted_rms": (
+                "Square root of the sum of K-weighted channel mean squares times "
+                "their power weights, in FS. Level = -0.691 + 20 log10(RMS / 1 FS) LUFS."
+            ),
             "gating": (
                 "Average weighted powers strictly above both gates. The relative gate "
                 "is 10 LU below the level of the absolute survivors' mean power."
@@ -201,6 +208,7 @@ class Loudness:
         if self.reason:
             result.update(_missing("integrated_lufs", self.reason))
             result.update(_missing("relative_gate_lufs", self.reason))
+            result.update(_missing("relative_gate_rms_fs", self.reason))
             result.update(absolute_count=0, final_count=0)
         else:
             result.update(_gate(self.block_rms))

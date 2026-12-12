@@ -1,14 +1,16 @@
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
+import math
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import soundfile as sf
 
-from audio_investigation import AudioError, RawPCM, open_audio, render
+from audio_investigation import AudioError, RawPCM, analyze, open_audio, render
 from audio_investigation._cli import main
 
 
@@ -39,6 +41,116 @@ class RecordingCommands(unittest.TestCase):
         self.assertEqual(selected["frame_count"], 4)
         self.assertEqual(selected["channels"], [2, 0])
         self.assertEqual(summary, expected)
+
+    def test_analyze_binds_raw_crop_and_order_before_measuring(self):
+        words = np.full((13, 3), 30000, dtype="<i2")
+        words[7:11, 2] = [0, 8192, 0, -8192]
+        words[7:11, 0] = [-16384, -16384, 16384, 16384]
+        self.path.write_bytes(words.tobytes())
+        status = main([
+            "analyze", str(self.path),
+            "--raw-rate-hz", "48000", "--raw-channels", "3",
+            "--raw-format", "s16le", "--raw-layout", "interleaved",
+            "--start-frame", "7", "--stop-frame", "11", "--channels", "2,0",
+            "--quiet-dbfs", "-50",
+        ])
+        self.assertEqual(status, 0, self.stderr.getvalue())
+        self.assertEqual(self.stderr.getvalue(), "")
+        summary = json.loads(self.stdout.getvalue())
+        view = summary["input"]["selection"]
+        self.assertEqual((view["start_frame"], view["stop_frame"], view["frame_count"]), (7, 11, 4))
+        self.assertEqual(view["channels"], [2, 0])
+        self.assertEqual(summary["source_duration_seconds"], 13 / 48000)
+        self.assertEqual(summary["selected_duration_seconds"], 4 / 48000)
+        self.assertEqual(summary["input"]["units"]["full_scale_reference"], 32768)
+        self.assertEqual(summary["method"]["amplitude"], "linear FS")
+        self.assertIn("dBFS", summary["method"]["level"])
+        first, second = summary["channels"]
+        self.assertEqual((first["source_index"], second["source_index"]), (2, 0))
+        self.assertEqual((first["peak_fs"], second["peak_fs"]), (0.25, 0.5))
+        self.assertAlmostEqual(first["rms_dbfs"], -10 * math.log10(32), delta=1e-6)
+        self.assertAlmostEqual(second["rms_dbfs"], -10 * math.log10(4), delta=1e-6)
+        pair = summary["pairs"][0]
+        self.assertEqual(pair["source_indices"], [2, 0])
+        self.assertAlmostEqual(pair["rms_difference_db"], -10 * math.log10(8), delta=1e-6)
+        self.assertEqual(summary["rms_windows"]["quiet_dbfs"], -50)
+        self.assertEqual(first["quiet_window_count_reason"], "too_short")
+        with open_audio(self.path, raw=RawPCM(48000, 3, "s16le", "interleaved")) as source:
+            expected = analyze(source.select(7, 11, [2, 0]), quiet_dbfs=-50)
+        self.assertEqual(summary, expected.summary())
+
+    def test_analyze_weights_by_source_index_and_exports_the_same_summary(self):
+        tone = np.sin(2 * np.pi * 997 * np.arange(48000) / 48000)
+        words = np.zeros((48000, 4), dtype="<i2")
+        words[:, 0] = np.rint(16384 * tone)
+        words[:, 2] = np.rint(8192 * tone)
+        self.path.write_bytes(words.tobytes())
+        output = self.path.with_suffix(".json")
+        status = main([
+            "analyze", str(self.path),
+            "--raw-rate-hz", "48000", "--raw-channels", "4",
+            "--raw-format", "s16le", "--raw-layout", "interleaved",
+            "--channels", "2,0", "--loudness-weights", "0=1,2=1.41", "--details", str(output),
+        ])
+        self.assertEqual(status, 0, self.stderr.getvalue())
+        self.assertEqual(self.stderr.getvalue(), "")
+        summary = json.loads(self.stdout.getvalue())
+        self.assertEqual(summary["input"]["source"]["channel_roles"], [None] * 4)
+        meter = summary["loudness"]
+        self.assertEqual(
+            [(c["source_index"], c["power_weight"], c["basis"]) for c in meter["channels"]],
+            [(2, 1.41, "caller"), (0, 1, "caller")],
+        )
+        self.assertAlmostEqual(meter["integrated_lufs"], -7.72, delta=0.1)
+        with open_audio(self.path, raw=RawPCM(48000, 4, "s16le", "interleaved")) as source:
+            expected = analyze(source.select(channels=[2, 0]), loudness_weights=[(0, 1), (2, 1.41)])
+        self.assertEqual(summary, {**expected.summary(), "details": str(output)})
+        self.assertEqual(json.loads(output.read_text())["summary"], summary)
+
+    def assert_analysis_error(self, code, *options):
+        output = self.path.with_suffix(".json")
+        status = main(["analyze", str(self.path), "--details", str(output), *options])
+        self.assertEqual(status, 1)
+        self.assertEqual(self.stdout.getvalue(), "")
+        error = json.loads(self.stderr.getvalue())
+        self.assertEqual(error["code"], code)
+        self.assertTrue(error["message"])
+        self.assertEqual(list(output.parent.iterdir()), [self.path])
+        return error["message"]
+
+    def test_analyze_rejects_repeated_weight_even_on_a_short_solo(self):
+        sf.write(self.path, [0.25], 48000, format="WAV")
+        self.assert_analysis_error("invalid_analysis", "--loudness-weights", "0=1,0=1.41")
+
+    def test_negative_infinity_is_an_invalid_threshold(self):
+        sf.write(self.path, [0.25], 48000, format="WAV")
+        self.assert_analysis_error("invalid_analysis", "--quiet-dbfs", "-inf")
+
+    def test_analyze_rank_allocation_failure_withholds_all_results(self):
+        sf.write(self.path, np.zeros(48000), 48000, format="WAV")
+        empty = np.empty
+
+        def fail_rank(shape, *args, **kwargs):
+            # Ten RMS windows, seven loudness blocks. Only ranking asks
+            # for a single row of ten values after the scan.
+            if shape == (10,):
+                raise MemoryError
+            return empty(shape, *args, **kwargs)
+
+        with patch("numpy.empty", fail_rank):
+            message = self.assert_analysis_error("resource_exhausted")
+        self.assertIn("percentile", message)
+        self.assertIn("free memory", message)
+
+    def test_analyze_validates_beyond_the_requested_crop(self):
+        sf.write(self.path, [0.25, math.nan], 48000, format="WAV", subtype="FLOAT")
+        self.assert_analysis_error("invalid_data", "--stop-frame", "1")
+
+    def test_analyze_publication_failure_withholds_summary(self):
+        sf.write(self.path, [0.25], 48000, format="WAV")
+        with patch("os.link", side_effect=OSError("storage failure")):
+            message = self.assert_analysis_error("io_error")
+        self.assertIn("storage failure", message)
 
     def test_invalid_channel_preserves_python_error(self):
         sf.write(self.path, [[0.0, 0.0]], 48000, format="WAV")

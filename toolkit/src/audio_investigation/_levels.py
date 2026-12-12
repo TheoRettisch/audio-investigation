@@ -39,10 +39,11 @@ def channel_levels(peak, rms):
 
 def _allocate(shape, purpose):
     try:
-        if math.prod(shape) > sys.maxsize // 8:
+        # NumPy must be able to address each dimension even on an empty grid.
+        if math.prod(max(1, size) for size in shape) > sys.maxsize // 8:
             raise OverflowError
         return np.empty(shape, dtype=np.float64)
-    except (MemoryError, OverflowError) as exc:
+    except (MemoryError, OverflowError, ValueError) as exc:
         raise AudioError(
             "resource_exhausted",
             f"Cannot allocate {purpose}. Reduce the selection or free memory.",

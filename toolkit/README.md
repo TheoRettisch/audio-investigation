@@ -193,27 +193,39 @@ and interpretation, absolute bounds in frames and seconds, channel mapping,
 units, operations and limitations. The arrays and JSON-compatible summary
 remain usable after close.
 
-## Measure a selection in Python
+## Measure a selection from the command line or Python
 
-Call `analyze` inside the open context. It scans the selected samples in
-bounded blocks at the recorded rate, with no mixing, gain or resampling.
-Use `analyze(source.select())` for the whole recording. For a 48 kHz file
-with at least three channels and 76,800 frames, this example measures
-channels 2 and 0 in that order from 1.0 s up to, but excluding, 1.6 s.
+Run `audio-investigation analyze PATH` for the whole recording. It accepts
+the same raw PCM, frame and channel options as `inspect`. For a 48 kHz WAV
+with at least three channels and 76,800 frames, measure channels 2 and 0
+from 1.0 s up to, but excluding, 1.6 s. Count windows at or below −60 dBFS.
+
+```bash
+audio-investigation analyze capture.wav --start-frame 48000 --stop-frame 76800 \
+  --channels 2,0 --quiet-dbfs -60
+```
+
+In Python, call `analyze` inside the open context. Use
+`analyze(source.select())` for the whole recording. The equivalent crop is
 
 ```python
 import json
 from audio_investigation import analyze, open_audio
 
 with open_audio("capture.wav") as source:
-    result = analyze(source.select(48000, 76800, channels=[2, 0]))
+    view = source.select(48000, 76800, channels=[2, 0])
+    result = analyze(view, quiet_dbfs=-60)
 
 summary = result.summary()
 print(json.dumps(summary, allow_nan=False, indent=2))
 ```
 
-The result keeps its measurements after close without retaining audio or
-an open decoder. Analysis writes no sidecars and starts no listening run.
+Both scan bounded blocks at the source rate without mixing, gain or
+resampling. Exit 0 gives one strict JSON object on stdout equal to the
+Python summary. The summary omits samples and time series. By default
+analysis leaves no files and starts no listening run. A Python result
+keeps its measurements after close without retaining audio or a decoder.
+
 `input` preserves the complete selection summary, including the original
 digest, absolute frame bounds, zero-based source indices, roles and decoder
 limitations. For MP3 the bounds refer to decoded frames.
@@ -389,6 +401,75 @@ For weighted mean-square power P, the level is `−0.691 + 10 log10(P)` LUFS.
 is 10 LU below the level of their **mean power** and is unavailable when
 none pass. `final_count` counts blocks strictly above both gates.
 Integrated LUFS is the level of the final mean power.
+
+### Save local detail
+
+To export the assigned raw example above, choose **one** of the following
+in a directory containing `programme.pcm`. Use a new path each time.
+
+```bash
+audio-investigation analyze programme.pcm \
+  --raw-rate-hz 48000 --raw-channels 4 --raw-format s16le --raw-layout interleaved \
+  --channels 2,0 --loudness-weights 0=1,2=1.41 --details programme.json
+```
+
+```python
+import json
+from audio_investigation import RawPCM, analyze, open_audio
+
+raw = RawPCM(48000, 4, "s16le", "interleaved")
+with open_audio("programme.pcm", raw=raw) as source:
+    result = analyze(source.select(channels=[2, 0]), loudness_weights=[(0, 1), (2, 1.41)])
+
+summary = result.write_details("programme.json")
+print(json.dumps(summary, allow_nan=False, indent=2))
+```
+
+Both return the summary with `details` set to the published path. Omit
+`--details` or call `result.summary()` for a snapshot without that field.
+The caller owns the exported file. Keep it with the relevant evidence,
+outside this repository and the skill installation.
+
+| Detail field | Contents |
+| --- | --- |
+| `summary` | Same summary as the successful export, including the path, channel bindings, power weights, assumptions and limitations |
+| `source_indices` | Source channel order for each window's `rms_fs` vector |
+| `k_weighting_sos` | Actual filter rows in `b0, b1, b2, a0, a1, a2` order, empty if no blocks were evaluated |
+| `rms_windows` | Complete windows in time order, including zero and quiet windows |
+| `loudness_blocks` | Evaluated blocks in time order with `weighted_rms_fs` (square root of weighted power), `passed_absolute` and `passed_both` |
+
+Both series use zero-based `index` within the series and absolute source
+bounds `[start_frame, stop_frame)`. An empty series means no complete
+records were evaluated. Read gate thresholds in LUFS or use
+`absolute_gate_rms_fs` and `relative_gate_rms_fs` for the exact linear
+comparisons. A missing relative gate leaves every `passed_both` false.
+
+The writer streams records into a private file in the destination directory,
+then flushes and closes it before publishing by hard link. Existing paths,
+including links to the source, are refused. A handled write or close failure
+removes the unfinished file. The Python result remains usable for another
+attempt. On [failure](#handle-failures) the command leaves stdout empty.
+Exit 1 gives JSON `code` and `message` on stderr. Exit 2 gives syntax help.
+
+### Budget memory and disk
+
+For each live result with C selected channels, W complete RMS windows and
+B evaluated loudness blocks, allow **8 × (C × W + B) bytes** for retained
+values. Ranking uses one additional **8 × W** byte row when W is at least
+ten. Get W and B from `rms_windows.count` and `loudness.blocks.count`.
+At 48 kHz there are 36,000 windows per hour. A continuous 24-hour selection
+of eight channels with eligible loudness retains 59.33 MiB and uses another
+6.59 MiB for ranking. Leave room for Python, scientific libraries, decoders,
+bounded sample and filter buffers, and summary data. Release results when
+finished. No statistics scratch files are used.
+
+Allow disk space for the complete requested JSON file. A synthetic day
+like the one above encoded to about 307 MiB. Size varies with the values.
+A crop reduces analysis work, but opening still validates the whole input.
+[Compressed inputs](#open-compressed-recordings) need temporary storage
+for the full Zstandard expansion or 8 bytes per decoded MP3 sample across
+all channels. A recoverable allocation failure gives `resource_exhausted`.
+If the OS kills the process, error reporting and cleanup cannot be guaranteed.
 
 ## Render a listening copy
 
@@ -669,8 +750,8 @@ and reopening and follow the project's retention rules.
 
 ## Handle failures
 
-Catch `audio_investigation.AudioError` around the `with` block. Use its
-`code` for program logic and `message` for details.
+Catch `audio_investigation.AudioError` around the `with` block and any
+later export. Use its `code` for program logic and `message` for details.
 
 | Code | What to check |
 | --- | --- |
@@ -680,7 +761,7 @@ Catch `audio_investigation.AudioError` around the `with` block. Use its
 | `invalid_raw` | Check each raw field and omit `raw` for a recognized container. |
 | `invalid_data` | Check for empty or truncated audio, inconsistent headers, decoding failures or non-finite samples. |
 | `invalid_selection` | Check for a nonempty frame interval within the recording and at least one distinct, in-range channel. Use integer indices. |
-| `invalid_analysis` | Check the finite `quiet_dbfs` threshold and any source-indexed loudness weights. Use 0, 1 or 1.41, without duplicates, missing channels or role conflicts. Booleans and strings are invalid even on short inputs. |
+| `invalid_analysis` | Choose a new detail path. Check the finite `quiet_dbfs` threshold and any source-indexed loudness weights. Use 0, 1 or 1.41, without duplicates, missing channels or role conflicts. Booleans and strings are invalid even on short inputs. |
 | `analysis_failed` | Check the selected values and their range. The calculation could not produce reliable binary64 measurements. |
 | `resource_exhausted` | Free memory or narrow the selection to reduce storage for RMS windows, ranking and loudness blocks. |
 | `invalid_render` | Check the mix, speed, rate, band, gain, padding and WAV size. Use a new destination for every copy. |

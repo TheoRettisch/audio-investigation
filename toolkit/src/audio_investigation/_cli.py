@@ -1,10 +1,11 @@
-"""Command-line access to recording summaries and listening copies."""
+"""Command-line access to recording summaries, measurements and listening copies."""
 
 import argparse
 import json
 import sys
 
-from . import AudioError, RawPCM, open_audio, render
+from . import AudioError, RawPCM, analyze, open_audio, render
+from ._analysis import memory_guard
 
 
 def _channels(value):
@@ -12,6 +13,17 @@ def _channels(value):
         return [int(index) for index in value.split(",")]
     except ValueError as exc:
         raise argparse.ArgumentTypeError("expected comma-separated channel indices") from exc
+
+
+def _loudness_weights(value):
+    pairs = []
+    try:
+        for entry in value.split(","):
+            index, weight = entry.split("=")
+            pairs.append((int(index), float(weight)))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected index=weight pairs, e.g. 0=1,2=1.41") from exc
+    return pairs
 
 
 def _input_options(command):
@@ -33,6 +45,16 @@ def main(argv=None):
         "inspect", help="Print a recording summary as JSON", allow_abbrev=False
     )
     _input_options(inspect)
+    analysis = commands.add_parser(
+        "analyze", help="Measure the original selection and print JSON", allow_abbrev=False
+    )
+    _input_options(analysis)
+    analysis.add_argument("--quiet-dbfs", type=float, help="Count RMS windows at or below this level")
+    analysis.add_argument(
+        "--loudness-weights", type=_loudness_weights, action="extend", metavar="I=G,J=G,...",
+        help="Power weights by source index (0 for LFE, 1 or 1.41)",
+    )
+    analysis.add_argument("--details", metavar="PATH", help="Write windows and blocks to new JSON")
     copy = commands.add_parser(
         "render", help="Write a listening WAV and print its provenance", allow_abbrev=False
     )
@@ -49,17 +71,27 @@ def main(argv=None):
     copy.add_argument("--gain", type=float, default=1, help="Requested linear gain")
     copy.add_argument("--leading-frames", type=int, default=0, help="Leading zeros at output rate")
     copy.add_argument("--trailing-frames", type=int, default=0, help="Trailing zeros at output rate")
+    # argparse treats a separate -inf as an option. Keep signed non-finite
+    # thresholds on the same validation path as other numeric arguments.
+    argv = list(sys.argv[1:] if argv is None else argv)
+    for i in range(len(argv) - 2, 0, -1):
+        if argv[i] == "--quiet-dbfs" and argv[i + 1].lower() in ("-inf", "-infinity", "-nan"):
+            argv[i:i + 2] = [f"--quiet-dbfs={argv[i + 1]}"]
     args = parser.parse_args(argv)
 
     fields = (args.raw_rate_hz, args.raw_channels, args.raw_format, args.raw_layout)
     description = RawPCM(*fields) if any(value is not None for value in fields) else None
     try:
-        with open_audio(args.path, raw=description) as source:
+        with memory_guard("recording access"), open_audio(args.path, raw=description) as source:
             window = source.select(
                 start_frame=args.start_frame, stop_frame=args.stop_frame, channels=args.channels
             )
             if args.command == "inspect":
                 summary = window.summary()
+            elif args.command == "analyze":
+                result = analyze(
+                    window, quiet_dbfs=args.quiet_dbfs, loudness_weights=args.loudness_weights
+                )
             else:
                 summary = render(
                     window, args.output, mix=args.weights or args.mix, rate_hz=args.rate_hz,
@@ -67,9 +99,19 @@ def main(argv=None):
                     shift_hz=args.shift_hz, gain=args.gain, leading_frames=args.leading_frames,
                     trailing_frames=args.trailing_frames,
                 )
+        # Finish source validation and buffer stdout before publishing any detail.
+        with memory_guard("summary serialization"):
+            export = args.command == "analyze" and args.details is not None
+            if args.command == "analyze":
+                summary = result.summary()
+                if export:
+                    summary["details"] = args.details
+            payload = json.dumps(summary, allow_nan=False)
+        if export:
+            result.write_details(args.details)
     except AudioError as exc:
         print(json.dumps({"code": exc.code, "message": exc.message}), file=sys.stderr)
         return 1
 
-    print(json.dumps(summary, allow_nan=False))
+    print(payload)
     return 0

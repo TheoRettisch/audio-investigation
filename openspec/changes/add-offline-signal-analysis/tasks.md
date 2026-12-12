@@ -58,13 +58,58 @@ used one thread each. Generated fixtures stayed in temporary directories.
 
 ## 4. Results, export and command-line access
 
-- [ ] 4.1 Complete the [summary and optional detail](specs/offline-signal-analysis/spec.md). Check strict JSON on silence and short input, explicit units, weights, reasons and the absence of series in the summary. Stream detail after source close. Verify absolute chronology after ranking and block bounds and gate decisions against a known nonzero crop.
-- [ ] 4.2 Publish `result.write_details(path)` only to a new path. Exercise a source alias, occupied destination and interrupted write including a final flush or close failure. Check intact originals and existing outputs, usable prior result, actionable errors and cleanup even if close raises.
-- [ ] 4.3 Add `audio-investigation analyze` using the shared input arguments and public Python operations. Extend `test_cli.py` with the specified raw [7, 11) crop and channels [2, 0]. Check the actual indices, durations, unequal peak and RMS, signed difference, units and quiet threshold against fixture values before comparing stdout with Python.
-- [ ] 4.4 Forward `--loudness-weights` as source-indexed pairs. Use the one-second raw example with the opposite selection and assignment orders. Check −7.72 LUFS, unknown source roles and reported basis before comparing to Python. Verify a repeated index reaches validation without collapsing into a single entry.
-- [ ] 4.5 Handle unaddressable sizes and recoverable allocations as `resource_exhausted`. Inject a rank allocation failure on small input through the command. Verify that this, invalid selection, malformed data beyond the crop and a failed export preserve distinct codes, stderr, exit 1, empty stdout and no partial output. Keep malformed syntax at exit 2. Reuse shared decoder coverage.
-- [ ] 4.6 Check the retained payload and one-channel workspace against independent counts with and without eligible loudness. As a one-off check, profile synthetic statistics for several hours and a full day of eight channels, streaming detail to a byte counter. Record peak RSS and costs separately from a small decode/filter run. Investigate extra duration-sized copies or scratch files without machine-specific timing or RSS assertions.
-- [ ] 4.7 Document installed CLI and Python equivalents, output fields, ownership, errors and resource estimates including decoder storage. Run both examples in a fresh directory, including `--details`, and check summary agreement and the exact set of files created.
+- [x] 4.1 Complete the [summary and optional detail](specs/offline-signal-analysis/spec.md). Check strict JSON on silence and short input, explicit units, weights, reasons and the absence of series in the summary. Stream detail after source close. Verify absolute chronology after ranking and block bounds and gate decisions against a known nonzero crop.
+- [x] 4.2 Publish `result.write_details(path)` only to a new path. Exercise a source alias, occupied destination and interrupted write including a final flush or close failure. Check intact originals and existing outputs, usable prior result, actionable errors and cleanup even if close raises.
+- [x] 4.3 Add `audio-investigation analyze` using the shared input arguments and public Python operations. Extend `test_cli.py` with the specified raw [7, 11) crop and channels [2, 0]. Check the actual indices, durations, unequal peak and RMS, signed difference, units and quiet threshold against fixture values before comparing stdout with Python.
+- [x] 4.4 Forward `--loudness-weights` as source-indexed pairs. Use the one-second raw example with the opposite selection and assignment orders. Check −7.72 LUFS, unknown source roles and reported basis before comparing to Python. Verify a repeated index reaches validation without collapsing into a single entry.
+- [x] 4.5 Handle unaddressable sizes and recoverable allocations as `resource_exhausted`. Inject a rank allocation failure on small input through the command. Verify that this, invalid selection, malformed data beyond the crop and a failed export preserve distinct codes, stderr, exit 1, empty stdout and no partial output. Keep malformed syntax at exit 2. Reuse shared decoder coverage.
+- [x] 4.6 Check the retained payload and one-channel workspace against independent counts with and without eligible loudness. As a one-off check, profile synthetic statistics for several hours and a full day of eight channels, streaming detail to a byte counter. Record peak RSS and costs separately from a small decode/filter run. Investigate extra duration-sized copies or scratch files without machine-specific timing or RSS assertions.
+- [x] 4.7 Document installed CLI and Python equivalents, output fields, ownership, errors and resource estimates including decoder storage. Run both examples in a fresh directory, including `--details`, and check summary agreement and the exact set of files created.
+
+### Section 4 verification, 13 December 2026
+
+Used the editable WSL environment and versions in section 3, with one
+OpenBLAS and OpenMP thread each. On two seconds of three-channel 11025 Hz
+raw PCM, 19 complete windows retained 456 bytes. Resolving all weights
+added 17 blocks (136 bytes). Both runs allocated one 152-byte rank row.
+
+In fresh processes, filled the toolkit's eight-channel 48 kHz grids
+directly using the [design probe](design.md#retained-statistics-and-working-memory).
+Used NumPy `default_rng(1770)` row by row, zeroing every 37th value starting
+at offset zero in each 65536-value chunk. Stored cubed uniforms as block
+RMS for sixth-power energies. Timed each phase with `perf_counter` and
+sampled Linux `ru_maxrss`. Streamed records with grid and meter metadata to
+a UTF-8 byte counter. These runs exclude decoding, filtering and disk I/O.
+
+| Duration and eligibility | Retained + rank MiB | RSS MiB after imports / fill / ranks / gates / export | Fill / ranks / gates / export (s) | Detail MiB |
+| --- | ---: | --- | --- | ---: |
+| 6 h, eligible | 14.83 + 1.65 | 38.98 / 54.99 / 57.03 / 57.03 / 57.03 | 0.012 / 0.020 / 0.004 / 1.423 | 75.97 |
+| 24 h, unresolved | 52.73 + 6.59 | 39.00 / 91.88 / 98.89 / 98.89 / 98.89 | 0.025 / 0.080 / — / 3.765 | 187.20 |
+| 24 h, eligible | 59.33 + 6.59 | 39.10 / 99.66 / 106.73 / 106.73 / 106.73 | 0.038 / 0.081 / 0.015 / 6.212 | 307.16 |
+
+The eligible day used 864000 windows per channel, 863997 blocks and
+one 6912000-byte rank row (65.92 MiB total). One extra uniform draw
+between the last channel and the first block reproduced the design's
+781610 absolute and 421501 final survivors and mean power 0.28254249.
+Without that draw the counts were 781595 and 421609, independently
+confirmed by direct LUFS comparisons and `math.fsum` on sixth powers.
+No further duration-sized allocation was evident during gating or export.
+Python's open audit hook saw no file opened for writing in the profiled
+runs, and the temporary workspaces stayed empty.
+
+Separately, opening and validating four seconds of generated eight-channel
+48 kHz s16le raw took 4.84 ms. Checked reads, conversion, K-filtering and
+squared sums averaged 14.78 ms over 25 cached scans. One full `analyze`
+call with unit weights took 68.37 ms. Peak RSS after scientific imports,
+the kernel runs and full analysis was 105.66, 108.71 and 110.23 MiB
+respectively. These local observations set no timing or RSS thresholds.
+
+Ran the [toolkit examples](../../../toolkit/README.md#measure-a-selection-from-the-command-line-or-python)
+through the installed Python and CLI in separate fresh directories.
+Both pairs of summaries matched and input digests stayed unchanged.
+The crop left only `capture.wav`. The assigned raw example measured
+−7.71943 LUFS and left only `programme.pcm` and `programme.json`.
+Both exports were byte-identical with ten RMS windows and seven blocks.
 
 ## 5. Existing skill and user guidance
 

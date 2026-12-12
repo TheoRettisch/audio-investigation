@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import json
 import math
 from pathlib import Path
@@ -284,6 +285,81 @@ class SignalStatistics(unittest.TestCase):
         expected = math.sqrt((3968 * 0.125**2 + 832 * 0.25**2) / 4800)
         self.assertAlmostEqual(split["p10_rms_fs"], expected, delta=1e-12)
         self.assertEqual(split["p90_rms_fs"], 0.5)
+
+    def test_details_keep_absolute_order_and_both_gates_after_close(self):
+        # The first selected channel exercises ranking but is excluded from
+        # loudness. Four windows each of silence, quiet and loud signal on
+        # the other channel give three distinct gate outcomes.
+        levels = [0.75, 0.125, 1, 0.5] * 3
+        tone = np.repeat([0, 1 / 128, 0.5], 19200) * np.tile([0, 1, 0, -1], 14400)
+        data = np.column_stack((tone, np.repeat(levels, 4800)))
+        padded = np.pad(data, ((24000, 3), (0, 0)), constant_values=1)
+        sf.write(self.path, padded, 48000, subtype="DOUBLE")
+        with open_audio(self.path) as source:
+            view = source.select(24000, 81600, [1, 0])
+            result = analyze(view, loudness_weights=[(0, 1), (1, 0)])
+
+        output = self.path.with_suffix(".json")
+        summary = result.write_details(output)
+        detail = json.loads(output.read_text())
+        self.assertEqual(summary, {**result.summary(), "details": str(output)})
+        self.assertEqual(detail["summary"], summary)
+        self.assertEqual(detail["source_indices"], [1, 0])
+        self.assertEqual(np.shape(detail["k_weighting_sos"]), (2, 6))
+        windows = detail["rms_windows"]
+        self.assertEqual([w["rms_fs"][0] for w in windows], levels)
+        self.assertEqual(
+            [(w["start_frame"], w["stop_frame"]) for w in windows],
+            [(start, start + 4800) for start in range(24000, 81600, 4800)],
+        )
+        blocks = detail["loudness_blocks"]
+        self.assertEqual(
+            [(b["start_frame"], b["stop_frame"]) for b in blocks],
+            [(start, start + 19200) for start in range(24000, 62401, 4800)],
+        )
+        self.assertEqual([b["passed_absolute"] for b in blocks], [False] + [True] * 8)
+        self.assertEqual([b["passed_both"] for b in blocks], [False] * 5 + [True] * 4)
+
+    def test_details_refuse_occupied_paths_and_clean_up_after_close_failure(self):
+        sf.write(self.path, [0.25], 48000)
+        original = self.path.read_bytes()
+        with open_audio(self.path) as source:
+            result = analyze(source.select())
+        summary = result.summary()
+        alias = self.path.with_suffix(".alias")
+        alias.hardlink_to(self.path)
+        occupied = self.path.with_suffix(".existing")
+        occupied.write_bytes(b"prior result")
+        for path in (alias, occupied):
+            with self.subTest(path=path), self.assertRaises(AudioError) as caught:
+                result.write_details(path)
+            self.assertEqual(caught.exception.code, "invalid_analysis")
+            self.assertIn(str(path), caught.exception.message)
+        self.assertEqual(alias.read_bytes(), original)
+        self.assertEqual(self.path.read_bytes(), original)
+        self.assertEqual(occupied.read_bytes(), b"prior result")
+
+        output = self.path.with_suffix(".json")
+        create = tempfile.NamedTemporaryFile
+
+        @contextmanager
+        def failing_close(**options):
+            with create(**options) as staged:
+                yield staged
+            self.assertFalse(output.exists())
+            raise OSError("no space on close")
+
+        with (
+            patch("tempfile.NamedTemporaryFile", failing_close),
+            self.assertRaises(AudioError) as caught,
+        ):
+            result.write_details(output)
+        self.assertEqual(caught.exception.code, "io_error")
+        self.assertIn("no space on close", caught.exception.message)
+        self.assertEqual(set(output.parent.iterdir()), {self.path, alias, occupied})
+        self.assertEqual(result.summary(), summary)
+        result.write_details(output)
+        self.assertEqual(json.loads(output.read_text())["rms_windows"], [])
 
     def test_crest_and_spread_at_ten_windows_ignore_quiet_threshold(self):
         samples = np.repeat([0.125, 0.5], 24000)
