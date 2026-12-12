@@ -13,7 +13,7 @@ import numpy as np
 import soundfile as sf
 import zstandard as zstd
 
-from audio_investigation import AudioError, RawPCM, open_audio, render
+from audio_investigation import AudioError, RawPCM, analyze, open_audio, render
 
 
 def chunk(tag, data):
@@ -109,6 +109,14 @@ class RecordingInput(unittest.TestCase):
             samples = window.samples
             self.assertEqual(samples.dtype, np.float64)
             self.assertEqual(samples.tolist(), [[1 - 2**-30, 1 - 2**-31, -1.0]])
+            channels = analyze(source.select(channels=[2, 1, 0])).summary()["channels"]
+            self.assertEqual(
+                [c["role"] for c in channels], ["side_right", "low_frequency", "front_left"]
+            )
+            self.assertEqual([c["peak_fs"] for c in channels], [1, 1 - 2**-31, 1 - 2**-30])
+            endpoints = [c["limits"]["native_endpoints"] for c in channels]
+            self.assertEqual([e["upper_count"] for e in endpoints], [0, 1, 0])
+            self.assertEqual([e["lower_count"] for e in endpoints], [1, 0, 0])
             copy = render(source.select(channels=[2, 0]), self.path.with_suffix(".wav"))
             inputs = copy["operations"][0]["outputs"][0]
             self.assertEqual([item["role"] for item in inputs], ["side_right", "front_left"])
@@ -233,6 +241,23 @@ class RecordingInput(unittest.TestCase):
         self.assertEqual(crop, {"op": "crop", "start_frame": 480, "stop_frame": 483})
         self.assertEqual(reorder, {"op": "select_channels", "channels": [2, 0]})
 
+    def test_block_reads_bound_stored_samples_and_preserve_the_crop(self):
+        frames = np.arange(24000, dtype=np.int32)
+        words = np.column_stack((frames, frames + 100000, -frames - 1))
+        self.path.write_bytes(words.astype(">i4").tobytes())
+        raw = RawPCM(48000, 3, "s32be", "interleaved")
+        with open_audio(self.path, raw=raw) as source:
+            for channels in ([2, 0], [0]):
+                window = source.select(7, 23999, channels)
+                with patch.object(source._decoder, "read", wraps=source._decoder.read) as read:
+                    native, samples = zip(*window._blocks())
+                sizes = [call.args[0] for call in read.call_args_list]
+                self.assertEqual(sum(sizes), 23999 - 7)
+                self.assertLessEqual(max(sizes) * 3, 65536)
+                expected = words[7:23999, channels]
+                np.testing.assert_array_equal(np.concatenate(native), expected)
+                np.testing.assert_array_equal(np.concatenate(samples), expected / 2**31)
+
     def test_invalid_selection_fails_before_read(self):
         self.path.write_bytes(wav(bytes(12), channels=2))
         with open_audio(self.path) as source:
@@ -314,12 +339,20 @@ class RecordingInput(unittest.TestCase):
                     if description is raw:
                         copy = render(window, self.path.with_suffix(".wav"))
                         self.assertEqual(copy["input"], summary)
+                        result = analyze(window)
                 expected = reference.summary()
                 expected["source"].update(
                     wrapper="zstandard", sha256=hashlib.sha256(wrapped).hexdigest()
                 )
                 expected["operations"].insert(0, {"op": "unwrap", "wrapper": "zstandard"})
                 self.assertEqual(summary, expected)
+                if description is raw:
+                    measured = result.summary()
+                    self.assertEqual(measured["input"], expected)
+                    self.assertEqual(measured["selected_duration_seconds"], 2 / 32000)
+                    self.assertEqual(
+                        [c["peak_fs"] for c in measured["channels"]], [6 / 32768, 5 / 32768]
+                    )
                 self.assertEqual(self.path.read_bytes(), wrapped)
 
     def test_wrapper_failures_discard_expansion(self):
@@ -365,7 +398,16 @@ class RecordingInput(unittest.TestCase):
             copy = render(window, self.path.with_suffix(".wav"), band_hz=(600, 1100), shift_hz=500)
             summary = window.summary()
             self.assertEqual(copy["input"], summary)
+            result = analyze(window)
         self.assertTrue(created and all(file.closed for file in created))
+        measured = result.summary()
+        self.assertEqual(measured["input"], summary)
+        self.assertEqual(measured["source_duration_seconds"], len(expected) / 48000)
+        self.assertEqual(measured["selected_duration_seconds"], 4096 / 48000)
+        self.assertEqual(measured["channels"][0]["peak_fs"], np.abs(expected[start:]).max())
+        limits = measured["channels"][0]["limits"]
+        self.assertIsNone(limits["native_endpoints"])
+        self.assertEqual((limits["at_unity_count"], limits["above_unity_count"]), (0, 0))
         self.assertEqual(self.path.read_bytes(), data)
         info = summary["source"]
         self.assertEqual(info["sha256"], hashlib.sha256(data).hexdigest())

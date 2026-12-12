@@ -13,6 +13,11 @@ if TYPE_CHECKING:
     from ._input import AudioSource
 
 
+def block_frames(stored_channels):
+    # Decoding reads every stored channel, even for a solo.
+    return max(1, 65536 // stored_channels)
+
+
 def _index(value, name):
     # Accept NumPy integer indices, but never interpret a boolean as position 0 or 1.
     if not isinstance(value, (bool, np.bool_)):
@@ -80,25 +85,36 @@ class Selection:
             return 1 << (self.metadata.precision_bits - 1)
         return 1.0
 
-    def _values(self):
-        values = self._source._read_values(self.start_frame, self.frame_count)
+    def _values(self, start, count):
+        values = self._source._read_values(start, count)
         if self.channels == tuple(range(self.metadata.channels)):
             return values
         return values[:, self.channels]
 
+    def _linear(self, values):
+        samples = values.astype(np.float64, copy=False)
+        reference = self._full_scale
+        if reference != 1:
+            samples /= reference
+        return samples
+
+    def _blocks(self):
+        """Yield native and linear views together from each checked read."""
+        size = block_frames(self.metadata.channels)
+        for start in range(self.start_frame, self.stop_frame, size):
+            values = self._values(start, min(size, self.stop_frame - start))
+            native = None if self.metadata.lossy else values
+            yield native, self._linear(values)
+
     @property
     def native(self):
         """Read lossless words or original-precision floats, or return None for MP3."""
-        return None if self.metadata.lossy else self._values()
+        return None if self.metadata.lossy else self._values(self.start_frame, self.frame_count)
 
     @property
     def samples(self):
         """Read binary64 linear amplitudes in units of digital full scale."""
-        values = self._values().astype(np.float64, copy=False)
-        reference = self._full_scale
-        if reference != 1:
-            values /= reference
-        return values
+        return self._linear(self._values(self.start_frame, self.frame_count))
 
     def summary(self):
         """Describe the selection in JSON-compatible values without reading audio."""

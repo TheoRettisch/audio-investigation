@@ -193,6 +193,62 @@ and interpretation, absolute bounds in frames and seconds, channel mapping,
 units, operations and limitations. The arrays and JSON-compatible summary
 remain usable after close.
 
+## Measure a selection in Python
+
+Call `analyze` inside the open context. It scans the selected samples in
+bounded blocks at the recorded rate, with no mixing, gain or resampling.
+Use `analyze(source.select())` for the whole recording. For a 48 kHz file
+with at least three channels and 76,800 frames, this example measures
+channels 2 and 0 in that order from 1.0 s up to, but excluding, 1.6 s.
+
+```python
+import json
+from audio_investigation import analyze, open_audio
+
+with open_audio("capture.wav") as source:
+    result = analyze(source.select(48000, 76800, channels=[2, 0]))
+
+summary = result.summary()
+print(json.dumps(summary, allow_nan=False, indent=2))
+```
+
+The result keeps its measurements after close without retaining audio or
+an open decoder. Analysis writes no sidecars and starts no listening run.
+`input` preserves the complete selection summary, including the original
+digest, absolute frame bounds, zero-based source indices, roles and decoder
+limitations. For MP3 the bounds refer to decoded frames.
+`source_duration_seconds` and `selected_duration_seconds` divide the
+respective frame counts by the source rate. `method` records the measurement
+conventions, revision and software versions.
+
+Read `channels` in selection order. Each record identifies its `source_index`
+and covers all `sample_count` frames.
+
+- `peak_fs` is the largest absolute sample, `dc_fs` the signed mean and
+  `rms_fs` the root mean square including DC. Divide signed B-bit PCM words
+  by `2**(B - 1)` to get FS. Float and decoded MP3 use nominal unity.
+- `peak_dbfs` and `rms_dbfs` use `20 log10(amplitude / 1 FS)`. A unity-peak
+  sine over whole cycles reads 0 dBFS peak and about −3.01 dBFS RMS.
+  Zero amplitude gives JSON `null` with `zero_amplitude` in the matching
+  `_reason` field. There is no artificial dB floor.
+- `limits.native_endpoints` gives each signed PCM endpoint and its exact
+  hit count. The positive endpoint is one code below +1 FS. Float and
+  decoded MP3 have no integer endpoints. Their `limits.at_unity_count`
+  and `limits.above_unity_count` count magnitudes equal to and above 1 FS.
+  These indicators alone cannot confirm or rule out earlier clipping,
+  intersample overload or audible distortion. Sample peak excludes peaks
+  between samples.
+- `zero_count` counts exact zeros. `joint_zero_frames` counts frames where
+  every selected channel is zero. `digitally_silent` requires zeros throughout
+  the channel or selection. The counts alone cannot locate a gap.
+
+Each entry in `pairs` compares the first selected channel with one other
+channel. For `source_indices` of `[2, 0]`, `rms_difference_db` is channel 2's
+RMS level minus channel 0's. It is unavailable if either RMS is zero.
+`correlation` is the zero-lag Pearson coefficient after subtracting the
+means. A constant channel or fewer than two frames leaves it undefined.
+Missing values have a `_reason` field. A solo has an empty pair list.
+
 ## Render a listening copy
 
 `render` accepts the same input, raw PCM and selection options as `inspect`.
@@ -483,6 +539,7 @@ Catch `audio_investigation.AudioError` around the `with` block. Use its
 | `invalid_raw` | Check each raw field and omit `raw` for a recognized container. |
 | `invalid_data` | Check for empty or truncated audio, inconsistent headers, decoding failures or non-finite samples. |
 | `invalid_selection` | Check for a nonempty frame interval within the recording and at least one distinct, in-range channel. Use integer indices. |
+| `analysis_failed` | Check the selected values and their range. The calculation could not produce reliable binary64 measurements. |
 | `invalid_render` | Check the mix, speed, rate, band, gain, padding and WAV size. Use a new destination for every copy. |
 | `invalid_budget` | Check the integer frame counts, overlap, byte limits and work purpose. |
 | `accounting_hold` | Withhold presentation. Check the conversation binding, private storage and attempt history. Offline preparation remains available. |

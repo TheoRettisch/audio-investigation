@@ -13,7 +13,7 @@ import zstandard as zstd
 
 from ._formats import AudioError, RawPCM, flac_info, raw_info, wave_info
 from ._mp3 import decode_mp3, is_mp3_candidate
-from ._selection import Selection
+from ._selection import Selection, block_frames
 
 
 @dataclass(frozen=True)
@@ -102,8 +102,7 @@ def _validate(decoder, info):
     ):
         raise AudioError("invalid_data", "Decoder disagrees with recording format or layout")
 
-    # Bound memory by sample count even for recordings with many channels.
-    block_size = max(1, 65536 // info.channels)
+    block_size = block_frames(info.channels)
     checksum = hashlib.md5(usedforsecurity=False) if info.pcm_md5 else None
     total = 0
     while True:
