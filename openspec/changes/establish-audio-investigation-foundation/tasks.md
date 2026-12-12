@@ -18,10 +18,10 @@ fixtures and reserve installed-command checks for actual integration.
 
 ## 3. Source selections and Python results
 
-- [ ] 3.1 Implement `source.select` and the native and binary64 sample views per [source-selection](specs/source-selection/spec.md). Reuse the lossless fixtures to check full-scale references, adjacent integer values, default channel order and a final one-frame mono read with shape (1, 1).
-- [ ] 3.2 Implement absolute bounds, channel mapping and `summary()`. Test a crop and channel reorder with known multichannel markers. Check the returned values, original frame and channel positions, seconds, operations and digest. Verify a subsequent full read retains the original order.
-- [ ] 3.3 Reject invalid indices before slicing. Check that negative, empty or overlong ranges and duplicate or missing channel positions report selection errors without returning partial results.
-- [ ] 3.4 Document Python usage, context lifetime, units and indexing. Execute the example and verify the returned arrays and JSON-compatible summary remain usable after close.
+- [x] 3.1 Implement `source.select` and the native and binary64 sample views per [source-selection](specs/source-selection/spec.md). Reuse the lossless fixtures to check full-scale references, adjacent integer values, default channel order and a final one-frame mono read with shape (1, 1).
+- [x] 3.2 Implement absolute bounds, channel mapping and `summary()`. Test a crop and channel reorder with known multichannel markers. Check the returned values, original frame and channel positions, seconds, operations and digest. Verify a subsequent full read retains the original order.
+- [x] 3.3 Reject invalid indices before slicing. Check that negative, empty or overlong ranges and duplicate or missing channel positions report selection errors without returning partial results.
+- [x] 3.4 Document Python usage, context lifetime, units and indexing. Execute the example and verify the returned arrays and JSON-compatible summary remain usable after close.
 
 ## 4. Compressed evidence
 

@@ -68,7 +68,51 @@ with open_audio("capture.pcm", raw=raw) as source:
 Check the description against the recorder settings. A different rate
 changes the time represented by each frame while the SHA-256 stays the same.
 
-### Handle input failures
+## Select frames and channels
+
+For a stereo WAV with at least 483 frames, read three frames with the
+second channel first.
+
+```python
+import json
+from audio_investigation import open_audio
+
+with open_audio("capture.wav") as source:
+    window = source.select(start_frame=480, stop_frame=483, channels=[1, 0])
+    summary = window.summary()
+    native = window.native
+    samples = window.samples
+
+print(json.dumps(summary, indent=2))
+print(native[1, 0], samples[1, 0], "FS")
+```
+
+Frame and channel indices start at zero. The stop frame is exclusive.
+`source.select()` covers the entire recording in file order. Omit either
+bound to use the start or end of the recording. Supply distinct channel
+indices in the desired order. Every selection uses the original recording.
+
+Both NumPy arrays have shape `(frames, channels)`, even for one mono frame.
+Row `i`, column `j` comes from frame `window.start_frame + i`, channel
+`window.channels[j]`. The example prints frame 481, channel 1. Divide the
+absolute frame index by `window.metadata.rate_hz` for seconds from the start
+of the source.
+
+- `native` holds exact signed PCM words in an `int32` array or floats at
+  their recorded precision. Use `window.metadata.precision_bits` for the
+  encoded width.
+- `samples` holds binary64 linear amplitudes in digital full scale (FS).
+  Signed B-bit PCM words are divided by `2**(B - 1)`. Floats retain their
+  values with 1.0 as nominal full scale, including values above unity.
+
+Each array access reads the selected frames, so request arrays inside the
+`with` block and keep the returned values for reuse. For metadata alone,
+call `summary()` without requesting arrays. It records source identity
+and interpretation, absolute bounds in frames and seconds, channel mapping,
+units, operations and limitations. The arrays and JSON-compatible summary
+remain usable after close.
+
+## Handle failures
 
 Catch `audio_investigation.AudioError` around the `with` block. Use its
 `code` for program logic and `message` for details.
@@ -79,3 +123,4 @@ Catch `audio_investigation.AudioError` around the `with` block. Use its
 | `unsupported_format` | Check the container and sample encoding. Supply a description for headerless PCM. |
 | `invalid_raw` | Check each raw field and omit `raw` for a recognized container. |
 | `invalid_data` | Check for empty or truncated audio, inconsistent headers, decoding failures or non-finite samples. |
+| `invalid_selection` | Check for a nonempty frame interval within the recording and at least one distinct, in-range channel. Use integer indices. |

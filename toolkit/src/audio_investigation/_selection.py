@@ -1,0 +1,144 @@
+"""Frame and channel selections on a validated recording."""
+
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
+import operator
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+from ._formats import AudioError
+
+if TYPE_CHECKING:
+    from ._input import AudioSource
+
+
+def _index(value, name):
+    # Accept NumPy integer indices, but never interpret a boolean as position 0 or 1.
+    if not isinstance(value, (bool, np.bool_)):
+        try:
+            return operator.index(value)
+        except TypeError:
+            pass
+    raise AudioError("invalid_selection", f"{name} must be an integer, got {value!r}")
+
+
+def _channels(request, count):
+    if request is None:
+        return tuple(range(count))
+    if (
+        not isinstance(request, (Sequence, np.ndarray))
+        or isinstance(request, (str, bytes, bytearray))
+        or (isinstance(request, np.ndarray) and request.ndim != 1)
+    ):
+        raise AudioError("invalid_selection", "Supply an ordered list of channel indices")
+    if not len(request):
+        raise AudioError("invalid_selection", "Select at least one channel")
+    ordered = {}
+    for value in request:
+        channel = _index(value, "Channel index")
+        if not 0 <= channel < count:
+            raise AudioError("invalid_selection", f"Channel {channel} is outside [0, {count})")
+        if channel in ordered:
+            raise AudioError("invalid_selection", f"Duplicate channel {channel}")
+        ordered[channel] = None
+    return tuple(ordered)
+
+
+@dataclass(frozen=True)
+class Selection:
+    _source: "AudioSource"
+    start_frame: int
+    stop_frame: int
+    channels: tuple[int, ...]
+
+    @classmethod
+    def create(cls, source, start_frame, stop_frame, channels):
+        count = source.metadata.frame_count
+        start = _index(start_frame, "start_frame")
+        stop = count if stop_frame is None else _index(stop_frame, "stop_frame")
+        if not 0 <= start < stop <= count:
+            raise AudioError(
+                "invalid_selection",
+                f"Invalid frame range [{start}, {stop}). "
+                f"Select a nonempty range within [0, {count}).",
+            )
+        return cls(source, start, stop, _channels(channels, source.metadata.channels))
+
+    @property
+    def metadata(self):
+        """The original recording's identity and interpretation."""
+        return self._source.metadata
+
+    @property
+    def frame_count(self):
+        return self.stop_frame - self.start_frame
+
+    @property
+    def _full_scale(self):
+        if self.metadata.encoding.startswith("s"):
+            return 1 << (self.metadata.precision_bits - 1)
+        return 1.0
+
+    @property
+    def native(self):
+        """Read exact signed words or original-precision floats as frames by channels."""
+        values = self._source._read_native(self.start_frame, self.frame_count)
+        if self.channels == tuple(range(self.metadata.channels)):
+            return values
+        return values[:, self.channels]
+
+    @property
+    def samples(self):
+        """Read binary64 linear amplitudes in units of digital full scale."""
+        values = self.native.astype(np.float64, copy=False)
+        reference = self._full_scale
+        if reference != 1:
+            values /= reference
+        return values
+
+    def summary(self):
+        """Describe the selection in JSON-compatible values without reading audio."""
+        info = self.metadata
+        source = asdict(info)
+        source["channel_roles"] = list(info.channel_roles)
+        source["channel_indices"] = list(range(info.channels))
+        selection = {
+            "start_frame": self.start_frame,
+            "stop_frame": self.stop_frame,
+            "frame_count": self.frame_count,
+            "channels": list(self.channels),
+            "start_seconds": self.start_frame / info.rate_hz,
+            "stop_seconds": self.stop_frame / info.rate_hz,
+        }
+        operations = [
+            {
+                "op": "decode",
+                "format": info.format,
+                "encoding": info.encoding,
+                "decoder": info.decoder,
+            }
+        ]
+        if self.start_frame or self.stop_frame != info.frame_count:
+            operations.append(
+                {"op": "crop", "start_frame": self.start_frame, "stop_frame": self.stop_frame}
+            )
+        if selection["channels"] != source["channel_indices"]:
+            operations.append({"op": "select_channels", "channels": list(self.channels)})
+        limitations = []
+        if info.raw is not None:
+            limitations.append("Raw PCM interpretation relies on the supplied description.")
+        return {
+            "source": source,
+            "selection": selection,
+            "units": {
+                "frame_origin": 0,
+                "channel_origin": 0,
+                "time_basis": "absolute frame / rate_hz",
+                "amplitude": "linear FS",
+                "full_scale_reference": self._full_scale,
+                "native_available": True,
+            },
+            "operations": operations,
+            "limitations": limitations,
+        }

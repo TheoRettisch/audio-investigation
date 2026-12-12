@@ -10,6 +10,7 @@ import numpy as np
 import soundfile as sf
 
 from ._formats import AudioError, RawPCM, flac_info, raw_info, wave_info
+from ._selection import Selection
 
 
 @dataclass(frozen=True)
@@ -46,11 +47,21 @@ def _check_file(path, file, identity):
 
 class AudioSource:
     def __init__(self, metadata, decoder, check):
-        self.metadata = metadata
+        self._metadata = metadata
         self._decoder = decoder
         self._check = check
 
+    @property
+    def metadata(self):
+        return self._metadata
+
+    def select(self, start_frame=0, stop_frame=None, channels=None):
+        """Select a half-open frame range and ordered source channels without reading samples."""
+        return Selection.create(self, start_frame, stop_frame, channels)
+
     def _read_native(self, start, count):
+        if self._decoder.closed:
+            raise AudioError("io_error", "Read samples inside the open_audio context")
         self._check()
         try:
             self._decoder.seek(start)

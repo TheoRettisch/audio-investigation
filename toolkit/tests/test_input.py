@@ -1,4 +1,5 @@
 import hashlib
+import json
 from pathlib import Path
 import struct
 import tempfile
@@ -75,7 +76,11 @@ class RecordingInput(unittest.TestCase):
             self.assertEqual(
                 source.metadata.channel_roles, ("front_left", "low_frequency", "side_right")
             )
-            self.assertEqual(source._read_native(0, 1).tolist(), [words])
+            window = source.select()
+            self.assertEqual(window.native.tolist(), [words])
+            samples = window.samples
+            self.assertEqual(samples.dtype, np.float64)
+            self.assertEqual(samples.tolist(), [[1 - 2**-30, 1 - 2**-31, -1.0]])
 
     def test_float_above_unity_and_unknown_mask(self):
         extension = extensible(64, 0, 3)
@@ -83,14 +88,26 @@ class RecordingInput(unittest.TestCase):
         self.path.write_bytes(wav(struct.pack("<d", value), 1, 64, 0xFFFE, extension))
         with open_audio(self.path) as source:
             self.assertEqual(source.metadata.channel_roles, (None,))
-            self.assertEqual(source._read_native(0, 1).tolist(), [[value]])
+            window = source.select()
+            self.assertEqual(window.native.tolist(), [[value]])
+            self.assertEqual(window.samples.tolist(), [[value]])
+
+    def test_last_mono_frame_widens_float_without_clipping(self):
+        self.path.write_bytes(wav(struct.pack("<3f", 0.25, 0.5, 1.25), bits=32, tag=3))
+        with open_audio(self.path) as source:
+            window = source.select(start_frame=2)
+            native, samples = window.native, window.samples
+            self.assertEqual(native.dtype, np.float32)
+            self.assertEqual(samples.dtype, np.float64)
+            self.assertEqual(native.tolist(), [[1.25]])
+            self.assertEqual(samples.tolist(), [[1.25]])
 
     def test_odd_chunk_and_packed_sample_padding(self):
         body = wav(b"\xff\xff\xff", bits=24)[12:]
         self.path.write_bytes(chunk(b"RIFF", b"WAVE" + chunk(b"JUNK", b"x") + body))
         with open_audio(self.path) as source:
             self.assertEqual(source.metadata.frame_count, 1)
-            self.assertEqual(source._read_native(0, 1).tolist(), [[-1]])
+            self.assertEqual(source.select().native.tolist(), [[-1]])
 
     def test_invalid_wav(self):
         extension = extensible(16, 1, 1)
@@ -127,7 +144,9 @@ class RecordingInput(unittest.TestCase):
                     info = source.metadata
                     self.assertEqual((info.format, info.precision_bits), ("flac", 24))
                     self.assertEqual((info.rate_hz, info.frame_count), (44100, 3))
-                    self.assertEqual(source._read_native(0, 3)[:, 0].tolist(), words)
+                    window = source.select()
+                    self.assertEqual(window.native[:, 0].tolist(), words)
+                    self.assertEqual(window.samples[:, 0].tolist(), [-1, -2**-23, 1 - 2**-23])
 
         # Change only STREAMINFO's rate, leaving the 44.1 kHz frame intact.
         self.path.write_bytes(data[:18] + bytes([data[18] ^ 1]) + data[19:])
@@ -142,8 +161,68 @@ class RecordingInput(unittest.TestCase):
                 info = source.metadata
                 self.assertEqual(info.raw, description)
                 self.assertEqual(info.sha256, hashlib.sha256(data).hexdigest())
-                self.assertEqual(info.frame_count / info.rate_hz, 2 / rate)
-                self.assertEqual(source._read_native(0, 2).tolist(), [[-32768, 258], [-1, 32767]])
+                window = source.select()
+                summary = window.summary()
+                self.assertEqual(summary["selection"]["stop_seconds"], 2 / rate)
+                self.assertEqual(summary["source"]["raw"]["rate_hz"], rate)
+                self.assertEqual(window.native.tolist(), [[-32768, 258], [-1, 32767]])
+                self.assertEqual(
+                    window.samples.tolist(), [[-1, 258 / 32768], [-1 / 32768, 32767 / 32768]]
+                )
+
+    def test_crop_and_reorder_preserve_source_coordinates(self):
+        markers = [[10, 11, 12], [20, 21, 22], [30, 31, 32], [40, 41, 42]]
+        data = wav(bytes(480 * 6) + np.array(markers, dtype="<i2").tobytes(), channels=3)
+        self.path.write_bytes(data)
+        with open_audio(self.path) as source:
+            window = source.select(start_frame=np.int64(480), stop_frame=483, channels=[2, 0])
+            summary = window.summary()
+            native, samples = window.native, window.samples
+            full = source.select()
+            self.assertEqual(full.native[480:].tolist(), markers)
+            self.assertEqual([step["op"] for step in full.summary()["operations"]], ["decode"])
+
+        expected = [[12, 10], [22, 20], [32, 30]]
+        self.assertEqual(native.tolist(), expected)
+        np.testing.assert_array_equal(samples, np.array(expected) / 32768)
+        self.assertEqual((window.start_frame + 1, window.channels[0]), (481, 2))
+        self.assertEqual((window.start_frame + 2, window.channels[1]), (482, 0))
+        self.assertEqual(json.loads(json.dumps(summary, allow_nan=False)), summary)
+        self.assertEqual(summary["source"]["sha256"], hashlib.sha256(data).hexdigest())
+        self.assertEqual(summary["source"]["channel_indices"], [0, 1, 2])
+        self.assertEqual(summary["source"]["frame_count"], 484)
+        selected = summary["selection"]
+        self.assertEqual((selected["start_frame"], selected["stop_frame"]), (480, 483))
+        self.assertEqual(selected["frame_count"], 3)
+        self.assertEqual(selected["channels"], [2, 0])
+        self.assertEqual((selected["start_seconds"], selected["stop_seconds"]), (0.01, 483 / 48000))
+        self.assertEqual(summary["units"]["full_scale_reference"], 32768)
+        decode, crop, reorder = summary["operations"]
+        self.assertEqual((decode["op"], decode["format"]), ("decode", "wav"))
+        self.assertEqual(crop, {"op": "crop", "start_frame": 480, "stop_frame": 483})
+        self.assertEqual(reorder, {"op": "select_channels", "channels": [2, 0]})
+
+    def test_invalid_selection_fails_before_read(self):
+        self.path.write_bytes(wav(bytes(12), channels=2))
+        with open_audio(self.path) as source:
+            for options, detail in (
+                ({"start_frame": -1}, "[0, 3)"),
+                ({"start_frame": 1, "stop_frame": 1}, "nonempty"),
+                ({"stop_frame": 4}, "[0, 3)"),
+                ({"stop_frame": 2.0}, "stop_frame"),
+                ({"start_frame": True}, "start_frame"),
+                ({"channels": []}, "at least one"),
+                ({"channels": [0, -1]}, "-1"),
+                ({"channels": [0, 2]}, "[0, 2)"),
+                ({"channels": [1, 1]}, "Duplicate channel 1"),
+                ({"channels": [0.5]}, "integer"),
+                ({"channels": 1}, "channel indices"),
+            ):
+                with self.subTest(options=options):
+                    with self.assertRaises(AudioError) as caught:
+                        source.select(**options)
+                    self.assertEqual(caught.exception.code, "invalid_selection")
+                    self.assertIn(detail, caught.exception.message)
 
     def test_packed_raw_requires_whole_frames(self):
         raw = RawPCM(48000, 2, "s24le", "interleaved")
@@ -151,8 +230,11 @@ class RecordingInput(unittest.TestCase):
         self.path.write_bytes(data)
         with open_audio(self.path, raw=raw) as source:
             self.assertEqual(
-                source._read_native(0, 2).tolist(), [[-8388608, 8388607], [-1, 0x010203]]
+                source.select().native.tolist(), [[-8388608, 8388607], [-1, 0x010203]]
             )
+            window = source.select(channels=[1])
+            self.assertEqual(window.native.tolist(), [[8388607], [0x010203]])
+            self.assertEqual(window.samples.tolist(), [[1 - 2**-23], [0x010203 / 8388608]])
         self.path.write_bytes(data[:9])
         self.assert_rejected("invalid_data", raw=raw)
 
