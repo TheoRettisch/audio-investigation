@@ -35,6 +35,11 @@ clues. For a requested transformation alone go directly to that condition.
 Use the [original selection](presentation.md#limit-the-selection) and
 the earlier run handle after reconciliation. Each preparation adds new
 items, retaining earlier answers. Omit `handle` for a new request.
+[Check the source](signal-analysis.md#check-the-result-before-combining-it)
+and verify the saved mix, gain, rate, speed and mapping before dispatch.
+Choose a change that can answer the remaining question. Use the same
+processing and common gain on a matched control. Stop if a new pass
+would only repeat the evidence.
 
 For a suspected late event, try placing its center **0.75 s into a
 prompted copy** with real context afterward. This is provisional. At
@@ -70,66 +75,99 @@ Python, pass this private request to the `prepare` action as JSON.
 ```python
 from audio_investigation import candidate_binding
 
-request = dict(path="clip.wav", handle="RUN", candidate_binding=candidate_binding(summary, hit),
+request = dict(path=summary["input"]["source"]["path"], handle="RUN",
+               candidate_binding=candidate_binding(summary, hit),
                before_frames=14400, after_frames=11999, speed=0.25,
                rate_hz=24000, leading_frames=2400)
 ```
 
 Omit `handle` for a new run. Preparation marks the solo prompted. Omit
-manual bounds, channels and mix. On a mismatch, check the recording,
-clock and scan before trying again. A rank or displayed time cannot
-recover the association. Source margins stop at the analyzed bounds.
-For an impulse at [60000, 60001) inside [48000, 76800), this returns
+manual bounds, channels and mix. Use the original path and interpretation.
+The helper checks the binding without rerunning the detector. On changed
+bytes, clock or scan, stop reuse. Preserve the earlier finding and resolve
+the mismatch before proceeding. Never substitute a nearby time or rank.
+Source margins stop at the analyzed bounds.
+For the [impulse](artifacts.md#where-is-the-click) at [60000, 60001)
+inside [48000, 76800), this returns
 [48000, 72000) with 2400 missing leading source frames.
 
-Keep the returned `candidate` with the private scan. Check `event_frames`,
-both margins and each item's `excerpts[ITEM].intersection_frames` and
-`mapping`. A null intersection indicates context only. Use `Run.verify`
-for the saved transforms. An overlap can contain the event twice. Count
+Keep the returned `candidate` with the private scan. Match `scan_id`,
+`key`, `source_index` and `event_frames` to the hit. Check both actual
+and missing margins, the returned solo selection and each item's
+`excerpts[ITEM].intersection_frames` and `mapping`. A null intersection
+indicates context only. [Map the event back](#map-a-rough-location)
+with the verified render. An overlap can contain the event twice. Count
 its source coverage once per matching view and budget both copies.
 Use only the [listener handoff](recovery.md#handoff-and-cleanup) for concealed work.
 
 ## Translate a measured high band
 
-Keep the original and a normal-speed, unshifted reference at source rate.
-Use [source spectra](spectra.md) to measure the original solo first in
-a targeted pass. For example, check
-the steady interior of a 48 kHz recording's burst at [2400, 12000).
+Keep the original as the normal-speed, unshifted reference. For a targeted
+investigation use [short windows](spectra.md#is-there-a-high-whine) on the
+requested channel to locate the band. If asked, show the original
+[spectrogram](spectra.md#choose-a-view) first. Check a steady interior
+for competing lines and record the frequency, level, source and support.
+Here a burst spans [2400, 12000) at 48 kHz on channel 1. Include
+channel 0 only if it supplies a matched control.
 
 ```bash
 ~/.venvs/audio-investigation/bin/audio-investigation spectrum clip.wav \
-  --channels 1 --start-frame 4800 --stop-frame 9600 --window-frames 4800 --band-hz 12000 18000
+  --channels 1,0 --start-frame 4800 --stop-frame 9600 --window-frames 4800 --band-hz 12000 18000
 ```
 
-Check shorter windows around the burst for its extent and competing
-lines. Preserve the measured frequency, level, channel and source bounds.
-
-For a required 17 kHz cue, always supply `cue_hz`. A normal, unshifted
-24 kHz copy fails the passband check (10.8 kHz). Keep the measurement
-and offer a transformed pass if useful. With presentation available,
-try this on the authorized passage with context on both sides.
+Use the **original** measured frequency as `cue_hz` in `prepare`. A
+required 17 kHz line rules out a normal, unshifted 24 kHz copy (10.8 kHz
+passband). Stop that plan before any attempt. Keep the measurement and
+leave direct listening open. For a requested translation with presentation
+available, include real context on both sides of the burst.
 
 ```bash
 "${listen[@]}" prepare '{"handle":"RUN","path":"clip.wav","channels":[1],"start_frame":0,"stop_frame":14400,"condition":"prompted translated solo","band_hz":[16500,17500],"shift_hz":-15000,"cue_hz":17000,"speed":0.5,"rate_hz":16000}'
 ```
 
 Filtering isolates 16.5–17.5 kHz before the shift to 1.5–2.5 kHz.
+The helper plans for the shifted 2 kHz cue and passes the original
+17 kHz to the renderer for the source band check.
 Allow 240 Hz transitions inside the source Nyquist limit and between
 zero and the 14.4 kHz pre-speed passband limit after shifting. Output
 Hz equals speed × (source Hz + shift Hz), so 17 kHz becomes 1 kHz.
 Reject an unsupported band or rate. Never rely on aliasing to move a cue.
 
-Check the encoded interior against a matched control at common gain
-using `render_group`. A 13 kHz tone could also land at 1 kHz through
-an unwanted mixer image. For matched 0.5 FS peak bursts at unity gain,
-project whole cycles at 1 kHz. Expect 0.5 FS within 1% on the probe
-and below 0.0005 FS on the control. Inspect other peaks for unintended
-images or folding. With no padding, source [2400, 12000) here maps to
-output [1600, 8000). Allow the reported `filter_radius_source_frames`
-and one output frame when checking the envelope. Check `filter_edge`
-for zero extension. Disclose an edge-only cue, failed or missing control,
-or unavailable presentation. Attribute any impression only to the
-delivered view and leave direct audibility open.
+Before interpreting a cue, use `Run.verify` to check the saved source,
+solo, `translate` then `resample` operations, applied gain and encoded WAV.
+With no padding the 9600 output frames include the burst at [1600, 8000).
+Check that `map_interval(copy, 1600, 8000)` returns [2400, 12000).
+Allow the reported `filter_radius_source_frames` and one output frame
+when checking the envelope. Inspect `filter_edge` for zero extension.
+
+An unwanted mixer image could also bring 13 kHz to 1 kHz. For a matched
+13 kHz control, check both solos together at common gain. Measure 1 kHz
+over 200 complete cycles in the encoded interior [3200, 6400).
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import numpy as np
+import soundfile as sf
+from audio_investigation import open_audio, render_group
+
+with TemporaryDirectory() as work, open_audio("clip.wav") as source:
+    probe, control = render_group([
+        (source.select(0, 14400, [1]), Path(work) / "probe.wav"),
+        (source.select(0, 14400, [0]), Path(work) / "control.wav"),
+    ], band_hz=[16500, 17500], shift_hz=-15000, cue_hz=17000,
+       speed=0.5, rate_hz=16000)
+    for result in (probe, control):
+        x, rate = sf.read(result["output"]["path"], start=3200, stop=6400)
+        print(rate, 2 * abs(np.fft.rfft(x)[200]) / len(x))  # 16 kHz, peak FS
+```
+
+Match the probe's output SHA-256 to the prepared WAV before using this
+check. For matched 0.5 FS peak bursts at unity gain, expect 0.5 FS
+within 1% on the probe and below 0.0005 FS on the control. Inspect
+other peaks for unintended images or folding. Disclose an edge-only cue,
+failed or missing control, or unavailable presentation. Attribute a new
+impression only to the delivered and judged view. Leave direct audibility open.
 
 ## Map a rough location
 

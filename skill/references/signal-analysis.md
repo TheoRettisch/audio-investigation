@@ -8,11 +8,11 @@ Run only the relevant operation. Skip listening preparation and budget checks.
 
 ## Select the evidence
 
-The same selection options apply to `inspect`, `analyze`, `events`,
-`spectrum` and `plot`. Confirm ambiguous channel numbering, roles and
-time origins. Omitted options select the whole file in stored order.
-Preserve the requested order of distinct zero-based source channels.
-Use absolute frames [start, stop).
+Use the [shared source coordinates](presentation.md#limit-the-selection)
+for `inspect`, `analyze`, `events`, `spectrum`, `plot` and `render`. If
+“track 2” might mean stored index 1 or 2, clarify before selecting it.
+You can still give a WAV's rate and channel count. Keep unknown speaker
+roles separate from numbering.
 
 ```bash
 tool=~/.venvs/audio-investigation/bin/audio-investigation
@@ -21,16 +21,14 @@ tool=~/.venvs/audio-investigation/bin/audio-investigation
   --raw-format s16le --raw-layout interleaved --channels 2,0
 ```
 
-Use the raw example only for confirmed headerless, interleaved three-channel
-48 kHz signed 16-bit little-endian PCM. Supply all four raw options to
-the chosen operation. Stored order alone gives no speaker assignments.
+For headerless PCM require all four raw options. Confirm rate, channel
+count and interleaving. For format use signed `s16`, packed `s24`, `s32`
+or floating-point `f32`, `f64` with a byte order suffix (`le` or `be`).
+Ask for missing fields. Never guess from a filename, pad an incomplete
+frame or reinterpret a failed container as raw.
 
-For seconds, use the same [covering interval](presentation.md#limit-the-selection).
-Check that start precedes stop before rounding. Multiply exact decimal
-fractions by the source rate, floor the start and ceil the exclusive stop.
-Let the toolkit validate the bounds. Never trim or substitute a channel.
-For example, use `~/.venvs/audio-investigation/bin/python -IB` to retrieve
-just the requested fields, especially for wide recordings.
+For seconds use `~/.venvs/audio-investigation/bin/python -IB` to convert
+on the open source and retrieve just the requested fields.
 
 ```python
 from fractions import Fraction
@@ -40,6 +38,8 @@ from audio_investigation import analyze, open_audio
 with open_audio("clip.wav") as source:
     rate = source.metadata.rate_hz
     start, stop = Fraction("1.00001"), Fraction("1.59999")
+    if start >= stop:
+        raise ValueError("Supply an increasing time range")
     view = source.select(floor(start * rate), ceil(stop * rate), channels=[2])
     summary = analyze(view).summary()
 
@@ -49,11 +49,28 @@ print(channel["source_index"], channel["rms_dbfs"], channel.get("rms_dbfs_reason
 print(summary["method"]["rms"], summary["method"]["level"])
 ```
 
-Answer from the returned source, selection, channel indices and units.
-Flag material limitations such as raw clock assumptions or MP3 decoded
-frames with uncertain encoder delay and padding. Explain a null value
-using its reason. A measured zero is valid. On failure give the actionable
-error and leave the failed measurement open.
+## Check the result before combining it
+
+Check the request against `source`, `selection`, `units` and `limitations`
+from `inspect` or the operation's `input`. For a follow-up compare SHA-256,
+wrapper, format, encoding, full raw description if used, decoder and
+version, timeline, rate, frame count and roles with the earlier evidence.
+Verify the actual absolute bounds and ordered channels for each view.
+Column j maps to `selection.channels[j]`. Read measurements by `source_index`.
+
+A matching path or digest alone is insufficient. The same raw bytes at
+another rate describe a different clock. On a conflict, keep the earlier
+result, explain what changed and stop the affected association until the
+source and interpretation are confirmed. Keep independent findings separate.
+
+- On a failed command use the error on stderr. For `decoder_unavailable`
+  on standalone MP3, name the missing host tool (`ffprobe` or `ffmpeg` on
+  PATH). Withhold MP3 findings and still give requested levels on a readable
+  WAV. For decoded MP3 disclose uncertain pre-encoding time.
+- On success explain an unavailable **requested** metric from its reason
+  and give the supported results. Zero RMS is a measurement even when
+  its dBFS value is null. Unknown programme roles can block LUFS while
+  leaving individual levels available.
 
 Return only relevant findings. Keep full JSON, windows and blocks local.
 For requested statistics detail use `analyze` with `--details NEW_PATH`
@@ -129,13 +146,35 @@ unheard scope even for measured digital silence. Measurements never create
 a receipt, charge or judgment, release an existing charge or fill a listening
 gap. Keep them outside [concealed listening](pairs.md) and its handoff.
 
-Leave checkpoints unchanged by default. For an existing sighted run only,
-compare `run.verify(item)` with the successful analysis. Match source digest,
-interpretation (including raw settings and timeline), ordered channel
-contributions and actual absolute interval. Use
-`run.examined(item, start, stop)` only for a verified matching view and a
-measured interval contained in that item. Respect each metric's actual
-coverage. Report unmatched work separately. Never credit a solo to a mix,
-another channel or a protected pair. A plot or whole-file validation alone
-earns no credit. Report scanned, judged, unheard and unexamined intervals
-separately by source, channel and view.
+For example, “I couldn't distinguish a tone in the 24 kHz mono mix over
+1–1.6 s. Original channel 2 measured −9.03 dBFS RMS relative to 1 FS
+over 1.2–1.3 s. I haven't heard that solo.” Preserve a negative or
+uncertain answer even if measurements suggest a cue. Explain relevant
+bandwidth or cancellation limits. Leave the reason for a discrepancy
+open unless a control distinguishes it.
+
+Leave checkpoints unchanged by default. Never prepare a listening item
+just to record a measurement. For an existing sighted run, `run.examined`
+checks the item and containment but receives no analysis result. Before
+using it, verify all three points.
+
+1. Compare `run.verify(item)["input"]` with the successful measurement's
+   [source and interpretation](#check-the-result-before-combining-it).
+   Even identical RMS values can come from different files.
+2. Check the saved `mix` operation's `outputs` against the measured
+   channel contributions, including order and weights. Measuring every
+   input separately still gives no level for their sum. Keep controls,
+   other channels, comparison sides and transformed observations separate.
+3. Use only actual support on the original clock within this item.
+   Overall RMS includes the tail. A window statistic covers complete
+   windows only. Distinguish candidate loudness blocks from gate survivors.
+   Exclude unsupported regions. An unavailable metric, plot, protective
+   peak check or whole-file validation alone earns no credit.
+
+For the example at 48 kHz, only a verified channel 2 solo containing the
+measured interval could receive `run.examined(solo_id, 57600, 62400)`.
+If only the mix exists, report the solo result separately. Check
+`run.coverage()` by source, view and condition. Read `numerical` directly.
+`unexamined` means neither presented nor numerically examined, so it
+can be empty even when nothing was measured. Report unheard and unanswered
+scope independently.

@@ -30,10 +30,15 @@ Use shorter windows for changes, longer stationary passages to separate
 close lines. A smaller hop samples time more often. Padding the second
 FFT with `--fft-frames 19200` gives 2.5 Hz spacing but the same 40 Hz
 lobe. Off-bin tones leak into neighbors and can bias peak levels.
-Repeat with another window length. Reserve `--window boxcar` for checks
-such as a known whole number of cycles. It leaks more off-grid.
+Try another window length if leakage or resolution could change the
+answer. Reserve `--window boxcar` for checks such as a known whole
+number of cycles. It leaks more off-grid.
 
-Check `settings` and `support` for actual bounds, overlap and slice count.
+[Verify the source and channel](signal-analysis.md#check-the-result-before-combining-it)
+across passes. Check `settings` and `support` for actual bounds, overlap
+and slice count. Compare the same band and resolution on an independently
+chosen control. Treat a channel as a control only with a reason to expect
+comparable content there.
 A shorter final hop gives the end more weight. Hann suppresses edges and
 drops the first sample. Check endpoints on the original. A band without
 bin centers or an explicit window longer than the selection gives
@@ -65,7 +70,11 @@ Keep arrays local and allow space for every slice.
   17 kHz. The second example tests that prediction within 20 Hz.
   A measured 17 kHz line also fits a genuine in-band tone. A matched
   13 kHz control alone gives `no_match`. Distinguish measured disagreement
-  from an excluded band, ambiguity or insufficient support.
+  from an excluded band, ambiguity or insufficient support. If both
+  origins still fit, a known input or a recording at another source rate
+  could distinguish them. A second rendering of these samples cannot.
+
+Stop when the measured line or requested view answers the question.
 
 ## When listening is requested
 
@@ -97,7 +106,7 @@ Choose **waveform** for polarity and edges. This example needs at least
 three channels.
 
 ```bash
-~/.venvs/audio-investigation/bin/audio-investigation plot clip.wav --kind waveform --output edge.png \
+~/.venvs/audio-investigation/bin/audio-investigation plot events.wav --kind waveform --output edge.png \
   --channels 2,0 --start-frame 59996 --stop-frame 60005
 ```
 
@@ -110,14 +119,16 @@ shows 16–18 kHz from 1 to 1.6 s on a 48 kHz source.
   --window-frames 480 --hop-frames 240 --band-hz 16000 18000
 ```
 
-Check [source selection](signal-analysis.md#select-the-evidence),
-`support.status` and the file at `output`. Show the requested image with
-source channels in panel order, absolute time and relevant limits.
+Check [source selection](signal-analysis.md#check-the-result-before-combining-it),
+`support.status`, actual reduction in `settings` and the file at `output`.
+Show the requested image with source channels in panel order, absolute
+time and relevant limits.
 Keep the settings and source identity with the local result.
 
 - Waveform columns retain both signed extrema in FS on a common scale.
   Zoom to at most 1000 frames for individual samples. A reduced column
-  cannot locate an exact onset.
+  cannot locate an exact onset. Verify the [original samples](artifacts.md#where-is-the-click)
+  before assigning a frame to an edge.
 - Spectrograms use the [spectral grid](#is-there-a-high-whine). Each cell
   shows the maximum density across contributing slices and bins.
   Report grouping and shared

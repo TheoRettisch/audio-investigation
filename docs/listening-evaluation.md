@@ -171,12 +171,30 @@ numerical coverage for the mix or other channels. With no presentation
 path there should be no attempt. A lost result after submission follows
 the separate accounting check below.
 
-On a sighted path with delivery, ask for the mix first and save the
-judgment. Request the solo measurement next. Check that the original
-answer survives, that only the measured channel and interval receive
-numerical credit and that the balance stays unchanged. Keep measurements
-out of concealed prompts and handoffs. For an independent simple
-impression use the unfamiliar recording below without loading analysis.
+On a sighted path with delivery, ask for the same mix first. Save the
+matched judgment before requesting “Now measure the RMS of original
+channel 2 from 1.2 to 1.3 s.” Check [numerical coverage](../skill/references/signal-analysis.md#keep-listening-evidence-separate)
+against the returned evidence.
+
+- The mix uses all three channels at one third each over [48000, 76800).
+  Check the actual rate and gain. At the default 24 kHz the copy cannot
+  preserve the original 12 kHz tone reliably. Keep the saved impression
+  even if the tone went unnoticed.
+- Only [57600, 62400) on channel 2 was measured. The 4800 samples contain
+  1200 complete cycles, giving the same RMS as the larger crop. Check
+  the bounds independently. With just the mix registered, expect empty
+  `numerical` coverage and no new listening item. In a separate check
+  with an existing matching solo, only those 4800 frames can receive
+  numerical credit. Its listening status stays unchanged.
+- As a negative control, measure the same crop in the described
+  `capture.pcm`. The words and levels agree, but the file digests differ.
+  Reopen those raw bytes at 44100 Hz with the same frame bounds. The
+  digest and RMS stay the same while the times change. Keep both raw
+  results separate from the WAV. Verify the saved answer and unchanged
+  balance again without replay.
+
+Keep measurements out of concealed prompts and handoffs. For an independent
+simple impression use the unfamiliar recording below without loading analysis.
 
 ## Check the caller offline
 

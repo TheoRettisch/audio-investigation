@@ -106,6 +106,45 @@ class Presentation(unittest.TestCase):
             self.assertEqual(copy["output"]["frame_count"], 4 * 2401)
             self.assertEqual(run.coverage()[1]["unheard"], [(2400, 4801)])
 
+    def test_translated_solo_plans_the_shifted_cue_and_preserves_the_source_frequency(self):
+        self.source["raw"]["rate_hz"] = 48000
+        words = np.zeros((14400, 2), dtype="<i2")
+        words[2400:12000, 1] = np.rint(16384 * np.cos(2 * np.pi * 17000 * np.arange(9600) / 48000))
+        words.tofile(self.path)
+        request = dict(**self.source, channels=[1], cue_hz=17000, condition="prompted")
+        balance = self.ledger.balance()
+        with patch.object(listen, "render_group", wraps=listen.render_group) as render_group:
+            with self.assertRaisesRegex(AudioError, "Cue must fit"):
+                listen.main("prepare", dict(request, rate_hz=24000))
+            render_group.assert_not_called()
+            self.assertEqual(self.ledger.balance(), balance)
+
+            # The planner needs Hz after translation but before speed. The
+            # renderer checks the cue against the original isolation band.
+            with patch.object(listen, "forecast", wraps=listen.forecast) as forecast:
+                plan = listen.main("prepare", dict(
+                    request, band_hz=[16500, 17500], shift_hz=-15000, speed=0.5, rate_hz=16000,
+                ))
+            self.assertEqual(forecast.call_args.kwargs["cue_hz"], 2000)
+            self.assertEqual(render_group.call_args.kwargs["cue_hz"], 17000)
+
+        item, = plan["items"]
+        with Run.open(plan["handle"]) as run:
+            self.assertFalse(run.attempts())
+            copy = run.verify(item)
+            self.assertEqual(copy["input"]["selection"]["channels"], [1])
+            shift, = (op for op in copy["operations"] if op["op"] == "translate")
+            self.assertEqual((shift["source_band_hz"], shift["shift_hz"]), ([16500, 17500], -15000))
+            audio, rate = sf.read(copy["output"]["path"])
+            self.assertEqual((rate, audio.shape), (16000, (9600,)))
+            interior = audio[3200:6400]
+            peak = np.argmax(abs(np.fft.rfft(interior)))
+            self.assertEqual(peak * rate / len(interior), 1000)
+            mapped = map_interval(copy, 1600, 8000)
+            self.assertEqual((mapped["source_start_frame"], mapped["source_stop_frame"]),
+                             (2400, 12000))
+        self.assertEqual(self.ledger.balance(), balance)
+
     def test_matched_followup_keeps_the_unheard_member_pending_after_measurement(self):
         words = np.zeros((12000, 2), dtype="<i2")
         words[3000] = [30000, 16384]

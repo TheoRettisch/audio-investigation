@@ -2,7 +2,8 @@
 
 Treat a reported time as a search hint. Confirm the [source clock, frame
 bounds and channel numbering](signal-analysis.md#select-the-evidence).
-Scan the requested channels separately. Opposite impulses can disappear
+Keep the requested channels together in one scan. The detector checks
+each separately and ranks across them. Opposite impulses can disappear
 in a mix. Include context on both sides within the authorized interval.
 For a combined request save the [initial impression](presentation.md)
 first where feasible. Keep all locations and plots out of concealed work.
@@ -17,35 +18,52 @@ tool=~/.venvs/audio-investigation/bin/audio-investigation
 "$tool" events events.wav --channels 2,0 --start-frame 48000 --stop-frame 76800 --limit 1
 ```
 
-1. Check `support` for eligible anchors, full context and unused tails.
-   Check `findings.total`, `by_channel`, `by_category` and `omitted`.
-   Ranking favors certain classes, including active-flanked gaps, then
-   strength within class. Intentional mutes can fill the default ten places.
-   Rank gives review order only.
-2. If the hint is missing, raise `--limit` on the same scan or check
-   requested `--details NEW.json` locally. Its `records` include all hits
-   in detection order. Filter by `source_index` and interval overlap.
-   Changing the crop can change the baseline and cell grid. Keep each
-   result with its own summary.
-3. Check the original samples around the hint even if nothing qualified.
-   Compare nearby attacks and a comparable passage chosen independently
-   of the rankings. Check unflagged material too. Use the installed
-   `~/.venvs/audio-investigation/bin/python -IB` for small crops.
+1. [Check the input](signal-analysis.md#check-the-result-before-combining-it)
+   and `support` for the relevant detector's eligible anchors, context
+   and unused tails. Compare `findings.total` with `by_channel`,
+   `by_category` and `omitted`. The default ten places span all channels.
+   Revision 1 prioritizes classes before strength within class. Intentional
+   gaps can occupy all ten. Rank sets review order only.
+2. If omissions matter, include `--details NEW.json` in private temporary
+   space or raise `--limit`. Preserve the original crop, channel
+   order and detector settings. A new crop can change the baseline and grid.
+   Verify `findings.scan_id` across runs. The detail file contains
+   `summary` and all `records` in detection order. Check that the record
+   count equals `total` and exceeds the shortlist length by `omitted`.
+   Filter by `source_index` and overlap with the hint region. Keep the
+   chosen `hit` with its own `summary`. Use `scan_id` and event `key` together.
+3. Distinguish a detected but omitted event, a searched region with no
+   qualifying hit and an unsupported region. Check the original samples
+   in all three cases. Use `~/.venvs/audio-investigation/bin/python -IB`
+   for small crops.
 
 ```python
 from audio_investigation import open_audio
 
 with open_audio("events.wav") as source:
     view = source.select(59999, 60002, channels=[2, 0])
-    samples = view.samples
-print(view.channels, samples[:, 0])  # original channel 2
+    words, samples = view.native, view.samples
+    original = view.summary()
+print(original["selection"], samples[:, 0])  # original channel 2, linear FS
+if words is not None:
+    print(words[:, 0])  # stored precision
 ```
+
+Verify the reopened source against the scan. Use a matched, unaffected
+control when available. Check correspondence first, then compare the same
+source region and both flanks on the relevant channels. Report the jump
+between adjacent samples separately from the difference against the control.
+For MP3 only decoded values are available. For a requested
+[waveform](spectra.md#choose-a-view) plot a tight interval around the
+edge, preserving the original scan for ranking.
 
 For example, a stronger jump at 61920 can hide an impulse at 60000.
 If channel 2 reads 0.125, 0.375, 0.125 FS, report the +0.25 FS jump
 and return, with the excursion at [60000, 60001), starting at 1.250 s.
-That identifies a candidate. If competing attacks fit the hint, leave
-the perceived click's onset unresolved.
+That precision comes from the samples. If similar attacks also occur
+in independently chosen, unflagged material, give the plausible regions
+and consider intentional attacks. Ask for a narrower cue if it could
+distinguish them. Otherwise stop with perception and cause unresolved.
 
 ## Choose the evidence
 
@@ -76,9 +94,11 @@ measurement interval. Revision 1 uses roughly 1 ms cells.
 ```
 
 Check each flank's activity and RMS, observed edges and the same interval
-on other requested channels. Count consecutive zeros. An aggregate count
-cannot locate them. A `gap` has active flanks. A `zero_run` may follow a fade
-or continue beyond the crop. Check `--min-gap-frames` for shorter mutes.
+on other requested channels and any corresponding control. Verify the
+consecutive zeros and their neighbors directly. Report any missing flank.
+An aggregate count cannot locate a run. A `gap` has active flanks.
+A `zero_run` may follow a fade or continue beyond the crop. Check
+`--min-gap-frames` for shorter mutes.
 For nonzero `attenuation` give the contrast against the quieter flank,
 estimated edges and cell uncertainty. The default `--drop-db 20` screen
 needs 2–20 low cells and 20 complete cells on each side.
@@ -96,7 +116,9 @@ channel from the counter alone.
 
 ## Follow up by ear
 
-If useful, offer a [contextual or slowed solo](diagnostics.md#follow-a-detected-event)
+Stop once the file question is answered. For a requested listening check
+or a remaining perceptual question, prepare a
+[contextual or slowed solo](diagnostics.md#follow-a-detected-event)
 using the chosen record and parent summary. Label it prompted. Report
 missing margins and check mapped positions against the original.
 If audio never arrives, identify the unheard view and interval and follow

@@ -10,7 +10,7 @@ Keep this procedure and its results outside [concealed listening](pairs.md).
 ## Measure the originals
 
 Use the installed command from any directory. Each side defaults to the
-full file. Prefix [raw and selection options](signal-analysis.md) with
+full file. Prefix [raw and selection options](signal-analysis.md#select-the-evidence) with
 `--a-` or `--b-`. Use absolute half-open source frames on each clock.
 Repeat `--pair I J` for one-to-one mappings by stored channel number.
 Only two solos imply a pair. Check roles, conflicts and unpaired channels.
@@ -21,12 +21,18 @@ Only two solos imply a pair. Check roles, conflicts and unpaired channels.
   --b-start-frame 96000 --b-stop-frame 144000 --b-channels 0 --pair 2 0
 ```
 
-Read `views.original.full` for each selection's levels including DC,
-limits and zeros. Read `views.original.pairs` for shared support at
-elapsed zero. The level difference in dB and sample residual in FS are
-A minus B. Trace a signed extremum to both source intervals. Check paired
-counts, unmatched ends and limits on decoded timing. A zero residual
-alone cannot prove bit identity. Give only the requested findings.
+[Check both sources](signal-analysis.md#check-the-result-before-combining-it)
+in `inputs.a.input` and `inputs.b.input`, then `settings.pairs`. Each
+selection starts its own elapsed clock at zero. Keep `views.original`
+alongside any requested conversion, timing or gain adjustment.
+
+- `full` includes levels, DC, limits and zeros over each native selection,
+  even where the other recording has no counterpart.
+- `pairs` compares the shared duration at zero shift when the rates agree.
+  The level difference in dB and signed residual in FS are A minus B.
+  Trace an extremum to both source intervals. Check paired counts,
+  unmatched ends and decoded timing limits. A zero residual alone cannot
+  prove bit identity.
 
 ## Did an edit move?
 
@@ -37,30 +43,41 @@ and an authorized unaffected lead-in, append
 --align --max-lag-frames 480 --reference 1 24000 48000 1 72080 96000 --events
 ```
 
-The reference triples are channel, first frame and exclusive stop.
-Choose a plausible search radius in grid frames. Use `--estimate` in
-place of `--align` for a search alone. A supplied `--lag-frames D`
-replaces the search and remains conditional. For different rates retain
-native summaries. Only request `--resample` when needed for a common grid.
-Check the lower rate, bandwidth, discarded filter edges and fractional
-source positions. A filtered peak can move.
+The reference triples are channel, absolute first frame and exclusive
+stop. Search relative to the **target** starts. Positive delay D pairs
+A row k with B row k+D. Use one fixed delay for all pairs. Fitting the
+cut itself can hide the move. Label a requested target fit exploratory.
 
-Report the signed score, alternatives, support, timing status and
-resolution. Positive delay pairs A row k with B row k+D. For example,
-landmarks at 60000 and 108144 differ by +144 relative to these starts.
-A supported +120 on the lead-in leaves B +24 frames later (0.5 ms).
-Give both absolute positions and distinguish the remaining move from
-the file offset. Assume stable clocks only conditionally. Neither proves
-device latency. Avoid fitting the cut itself or shifting channels
-independently when testing their relative timing.
+| Timing request | What to use |
+| --- | --- |
+| Search only | `--estimate --max-lag-frames N` searches ±N grid frames and applies nothing. |
+| Apply if supported | `--align --max-lag-frames N` needs a supported estimate. Check `timing.applied_lag_frames` before using `views.aligned`. |
+| Assume a supplied offset | `--lag-frames D` replaces the search. Keep the result conditional on D. |
 
-Check target similarity separately. Even a strong common pilot can
-accompany different takes. For weak, ambiguous, boundary or inconsistent
-evidence explain the failed checks. Keep supported descriptive findings,
-withhold correspondence and seek a distinctive shared marker or unaffected
-passage. Never retry silently on the suspected difference. Label any
-requested fit on the target as exploratory. The screening criteria are
-provisional and correlation scores are not probabilities.
+If rates differ and a common grid is needed, request `--resample` at
+the lower rate. Retain its zero-shift view. Check bandwidth, discarded
+filter edges and fractional source positions. A filtered peak can move.
+
+Check `timing.status`, reasons, signed peak score, competing lags and
+reference support. The screening criteria are provisional. A best peak
+can exist even with weak correlation or tied, boundary or inconsistent
+estimates. Withhold an automatic shift and dependent exports in those
+cases. Give native levels, durations and both origins. Seek an independent
+landmark if it could resolve correspondence. Never refit silently on the
+suspected difference. Scores are not probabilities.
+
+For example, A 60000 and B 108144 are 250 and 253 ms into the crops.
+The original difference is +144 frames. Suppose the channel 1 lead-in
+supports +120 frames (2.5 ms) at one-frame resolution. The corresponding
+file times differ by 1.0025 s. If that timing transfers to the target
+channels and clocks stay stable, A 60000 predicts B 108120. The observed
+B marker is still 24 frames later (0.5 ms).
+
+Check `timing.support` for the fit and `views.aligned.support` for the
+targets. Here 47880 frames pair, leaving B [96000, 96120) and A
+[95880, 96000) unmatched. Inspect `timing.targets` separately. A common
+lead-in can accompany weak target similarity. Keep the move conditional
+on the markers corresponding. Neither offset establishes device latency.
 
 ## Choose further checks
 
@@ -71,9 +88,11 @@ provisional and correlation scores are not probabilities.
   support. A fit can conceal changes inside its reference.
 - Compare [spectra](spectra.md) with `--spectrum`, a common `--band-hz`
   and `--window-ms`. Check resolution, usable bandwidth and like coverage.
-  For [candidates](artifacts.md) use `--events`. Check both anchors,
-  scope, competing matches, tolerance and omissions. A missing detection
-  can reflect limited search support. A match alone cannot identify cause.
+  For [candidates](artifacts.md) use `--events`. In `events.bases` check
+  both anchors, scope, competing matches, tolerance and omissions. At
+  1 ms tolerance the example impulses are unmatched originally and match
+  after alignment despite the 0.5 ms difference. A missing detection can
+  reflect limited support. A match alone cannot identify cause.
 
 Separate measurements, any saved impressions, possible explanations
 (including edits, padding and filtering), contrary evidence and unexamined
@@ -84,8 +103,9 @@ Leave mechanism, audibility and preference open without independent evidence.
 
 Even without audio delivery, append one requested export to `compare`.
 Use fresh paths and give `--view-pair I J` for multiple pairs. Choose
-`--basis original` (default), `common_rate` or `aligned` with the corresponding
-comparison settings. The `gain_matched` basis applies to plots only.
+`--basis original` (default) for the selection starts, `common_rate` for
+conversion at zero shift or `aligned` for the applied delay. Only plots
+support `gain_matched`, on the numerical fit's timing basis.
 
 - For a PNG add `--plot waveform --output NEW.png` or use `spectrogram`.
 - For two PCM16 solos add `--excerpts NEW_A.wav NEW_B.wav --excerpt-frames FIRST STOP`.
@@ -93,10 +113,18 @@ comparison settings. The `gain_matched` basis applies to plots only.
   for actual bounds and lost margins. Both copies share a protective gain
   independent of any numerical fit.
 
-Require `export.status` of `completed` and check the file at `export.output`
-or both `output.path` values under `export.renders` before reporting
-success. A successful command can return `unavailable`. Give the reason
-and withhold that output without substituting another basis.
+Match `export.comparison_id`, `basis` and `view_pair` to the request.
+For `completed` check the file at `export.output` or both `output.path`
+values under `export.renders`. Exit zero can still give an `export.status`
+of `unavailable`. Report `export.reason` and the missing output. Never
+substitute an unshifted plot, zero delay or another pair.
+
+For a plot inspect both `export.panels`. Original panels include unmatched
+ends. Derived panels show paired rows. Map each panel's grid frame k to
+`grid_origin_frame + k × source_frames_per_grid_frame` using the returned
+ratios. Check reductions and actual source support. The aligned peaks at
+250 and 250.5 ms can occupy the same image column. Use the peak records
+and original samples for exact positions.
 
 ## Prepare a sighted listening follow-up
 
@@ -125,13 +153,17 @@ checks its identity before rendering. Keep this request and the returned
 }'
 ```
 
-Specify `view_pair` for multiple mappings. Choose `original`, `common_rate`
-or `aligned`. The two normal-speed solos come from the originals. Check
-`passage` for actual source bounds and lost margins. Check `members` by
-opaque ID for side, partner and output map. Long copies split into
-overlapping pairs on the same timing basis. One protective gain applies
-across the batch, independent of any numerical fit. Check applied gain
-in `coverage`. If unavailable, report the reason and leave listening open.
+Specify `view_pair` for multiple mappings. Require `status` of `completed`
+and the intended comparison ID, basis and pair. On `unavailable` report
+the reason and leave listening open. On an identity mismatch stop reuse.
+
+Check `comparison.passage` for actual bounds and lost margins. Match
+`comparison.members` by ID to the verified side, partner and
+[output map](diagnostics.md#map-a-rough-location). Here the two normal-speed
+solos cover A [57600, 62400) and B [105720, 110520). Output frame 1200
+maps to A 60000 and B 108120. B's marker stays at output frame 1212.
+Long copies split into overlapping pairs on that same basis. Check the
+common protective gain in `coverage`. It is independent of any numerical fit.
 
 Present each item separately under the shared ledger. Save each receipt
 and response before proceeding. Require matching judgments for **both**

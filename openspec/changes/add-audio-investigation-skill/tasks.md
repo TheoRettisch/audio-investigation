@@ -15,11 +15,11 @@ unavailable required checks open and continue independent work.
 
 ## 2. Connect methods and interpret the evidence
 
-- [ ] 2.1 Give the installed guides one neutral selection convention and clear handling of ambiguous inputs, missing decoders and unavailable metrics. Exercise metadata, the [known RMS crop](../../../docs/listening-evaluation.md#measure-a-known-selection), incomplete raw input and missing programme roles. Check the actual bounds, ordered indices, units and supported partial answers with no listening state.
-- [ ] 2.2 Connect event, spectral and diagnostic guidance to source verification, controls, proportional follow-up and stopping. Walk the omitted impulse from full detail to original words, waveform and bound solo. Verify the same scan, channel, margins and mapping, and that changed evidence stops reuse.
-- [ ] 2.3 Document and check the measured high-band route through skill preparation. Use a focused caller check for the original cue, signed shift before speed, solo selection, output rate and mapped burst. Verify the unsuitable direct rate is refused without an attempt. Reuse existing renderer checks for filter rejection and image tolerances.
-- [ ] 2.4 Connect comparison guidance to explicit timing bases, mapped views, matched listening and unavailable exports. Exercise a weak or tied fit with no substitute file and the independent lead-in with a remaining discrepancy. Check both source maps and the preserved original against the [comparison examples](../../../docs/listening-evaluation.md#compare-two-recordings).
-- [ ] 2.5 Update combined-answer examples and guidance on numerical coverage. Inspect a successful mix followed by a narrower solo measurement and a mismatched source or view. Verify the initial answer survives, only actual matching support can receive numerical credit and absent or conflicting evidence stays unresolved.
+- [x] 2.1 Give the installed guides one neutral selection convention and clear handling of ambiguous inputs, missing decoders and unavailable metrics. Exercise metadata, the [known RMS crop](../../../docs/listening-evaluation.md#measure-a-known-selection), incomplete raw input and missing programme roles. Check the actual bounds, ordered indices, units and supported partial answers with no listening state.
+- [x] 2.2 Connect event, spectral and diagnostic guidance to source verification, controls, proportional follow-up and stopping. Walk the omitted impulse from full detail to original words, waveform and bound solo. Verify the same scan, channel, margins and mapping, and that changed evidence stops reuse.
+- [x] 2.3 Document and check the measured high-band route through skill preparation. Use a focused caller check for the original cue, signed shift before speed, solo selection, output rate and mapped burst. Verify the unsuitable direct rate is refused without an attempt. Reuse existing renderer checks for filter rejection and image tolerances.
+- [x] 2.4 Connect comparison guidance to explicit timing bases, mapped views, matched listening and unavailable exports. Exercise a weak or tied fit with no substitute file and the independent lead-in with a remaining discrepancy. Check both source maps and the preserved original against the [comparison examples](../../../docs/listening-evaluation.md#compare-two-recordings).
+- [x] 2.5 Update combined-answer examples and guidance on numerical coverage. Inspect a successful mix followed by a narrower solo measurement and a mismatched source or view. Verify the initial answer survives, only actual matching support can receive numerical credit and absent or conflicting evidence stays unresolved.
 
 ## 3. Preserve prompted work across interruptions
 
@@ -70,3 +70,41 @@ with libsndfile 1.2.2, Matplotlib 3.11.2, Zstandard 0.26.0 and Node
 
 Fresh-session discovery, unfamiliar listening and live isolated continuation
 remain separate checks in section 4.
+
+## Section 2 checks on 13 December 2026
+
+Base `36b5b8f` with these guide and caller test edits. Used the section 1
+WSL environment, FFmpeg and ffprobe 8.0.1-3ubuntu2 and OpenSpec 2.2.0.
+Checked generated recordings outside the checkout with the installed
+toolkit and linked skill. Eight focused caller, renderer and coverage
+tests passed.
+
+- **File work.** Confirmed 48 kHz, three channels and −9.0309 dBFS RMS
+  for channel 2 over [48000, 76800). Raw channels 2, 0 kept their order
+  and levels with LUFS unavailable. Omitting the raw rate and hiding the
+  MP3 tools gave distinct errors. WAV analysis still worked. File traces
+  showed no run or ledger access.
+- **Event.** Revision 1 returned ten channel 3 gaps and omitted 138 of
+  148 detections. The full record, stored samples and waveform located
+  the channel 0 impulse at frame 54611, +0.5 FS against the control.
+  Verified the same scan, 960 and 959 frames of context and the solo map.
+  Replaced bytes and a different scan ID each blocked reuse.
+- **Translation.** Checked the spectrogram and measured 17 kHz on
+  channel 1. Direct 24 kHz preparation failed before rendering. The
+  −15 kHz shift then half speed produced 1 kHz at 16 kHz output.
+  Verified the 13 kHz control, filter edges and [1600, 8000) mapping
+  back to [2400, 12000). This was an offline preparation check.
+- **Comparison.** Weak correlation yielded no shift, aligned PNG, copies
+  or listening items. The independent lead-in supported +120 frames
+  over 23880 reference pairs. The original +144 and remaining +24 frames
+  agreed with both plots' source maps and matched copies. Timing transfer
+  remains conditional, with weak target similarity.
+- **Sighted mix.** A known generated mix reached the model via `audio()`.
+  The saved judgment survived the narrower channel 2 measurement. The
+  mix earned no numerical credit. A separate offline solo check credited
+  only [57600, 62400) and left the solo unheard. Checked mismatched bytes
+  and raw clocks. After cleanup the ledger retained 57600 estimated bytes
+  and no reservations.
+
+These checks use known fixtures. Live prompted translation, unfamiliar
+material and isolated continuation remain in section 4.

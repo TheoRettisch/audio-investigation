@@ -47,23 +47,30 @@ normal speed needs just its path.
 
 ### Limit the selection
 
-For a specified passage or solo include only the requested bounds and
-channels. This example selects zero-based channel 1.
+Use the same source coordinates for listening and file work. Resolve
+ambiguous numbering and time origins first. Omitted bounds extend to the
+corresponding file ends. Omitted channels select all in stored order.
+
+- Use absolute zero-based frames [start, stop) and distinct zero-based
+  original channel indices in the requested order. Keep the selection
+  within the source. Never silently trim it or substitute a channel.
+- For seconds, check that the exact decimals increase **before** rounding.
+  Multiply each by the source rate, floor the start and ceil the exclusive
+  stop. Do this separately on each recording's clock. MP3 starts at the
+  first decoded frame. Encoder delay and padding make pre-encoding
+  times uncertain.
+
+For `prepare`, give `start_frame`, `stop_frame` or both, or let the helper
+convert two decimal strings in `seconds`. This example selects original
+channel 1 over [48000, 76800) at 48 kHz.
 
 ```bash
 "${listen[@]}" prepare '{"path":"clip.wav","channels":[1],"seconds":["1.00001","1.59999"]}'
 ```
 
-Use distinct original indices in the requested order. Give zero-based
-absolute `start_frame`, exclusive `stop_frame` or both. Alternatively supply
-two increasing decimal strings in `seconds`. The helper multiplies exact
-times by the source rate, rounding the start down and the stop up. At
-48 kHz the example covers [48000, 76800). MP3 uses decoded frames with
-uncertain encoder delay and padding.
-
 For headerless PCM confirm rate, count, sample type, width, byte order
-and interleaving in stored order. For 48 kHz packed signed little-endian
-24-bit interleaved stereo include
+and interleaving in stored order. Ask for missing fields before preparation.
+For 48 kHz packed signed little-endian 24-bit interleaved stereo include
 `"raw":{"rate_hz":48000,"channels":2,"format":"s24le","layout":"interleaved"}`.
 
 Check the returned selection and save the handle and item IDs. Defaults

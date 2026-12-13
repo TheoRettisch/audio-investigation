@@ -89,9 +89,15 @@ speaker positions. Per-channel levels remain available with unknown roles.
 By default analysis writes no report. Ask for [local JSON detail](toolkit/README.md#save-local-detail)
 at a new path to keep individual windows and loudness blocks.
 
-For a combined request, try “Listen to the mono mix over that interval
-and measure channel 2.” Without audio delivery, the mix remains unheard.
-The RMS describes only the original channel 2.
+For a [combined request](docs/listening-evaluation.md#check-listening-and-measurement-together),
+try “Listen to the mono mix over that interval, then measure the RMS
+of original channel 2 from 1.2 to 1.3 s.” The skill saves the mix
+impression first when possible. On a text-only interface the same
+example would give a partial answer.
+
+> Audio delivery was unavailable, so I couldn't hear the 1–1.6 s mix.
+> From 1.2 to 1.3 s, channel 2 alone measured −9.0309 dBFS RMS relative
+> to 1 FS.
 
 ## Request a view or save a copy
 
@@ -210,14 +216,16 @@ interleaved left then right, no header.”
 
 ## What the evidence supports
 
-For a quick impression, a sentence or two may be enough. Here’s how the
-skill might report a suspected dropout if independent sample measurements
-are available.
+For a quick impression, a sentence or two may be enough. A measurement
+can add detail even when a listener missed a cue. For example, a
+[check against a control](docs/listening-evaluation.md#check-a-short-interruption)
+could give this answer.
 
-- **Heard** — The music cuts out briefly just before the chorus in the original excerpt.
-- **Measured** — Both channels contain 480 consecutive zero samples at 48 kHz. That’s 10 ms of digital silence.
-- **Inferred** — The matching gaps suggest a mute affecting both channels.
-- **Unresolved** — The recording alone can’t tell us whether the player inserted the silence or it was already in the source.
+> I didn't notice a break in the channel 1 solo from 2.1 to 2.3 s.
+> The original has 480 consecutive zeros from 2.20 to 2.21 s at 48 kHz,
+> with activity on both sides. The control has nonzero RMS in that
+> interval. Those 10 ms of recorded silence could be an intentional
+> mute. They don't establish missing frames or a playback fault.
 
 Codex can only listen if it receives audio. If a clip fails to arrive, the
 skill identifies the unheard passage and separates any measurements. It
