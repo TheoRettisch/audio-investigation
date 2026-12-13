@@ -1,19 +1,24 @@
 # Concealed listening
 
-For pair preparation and for review of either trial type, the coordinator
-uses [the separate procedure](coordinator.md). Skip that file when listening.
+Keep listening separate from coordination. If the role or trial structure
+is missing, ask whether to judge single clips or pairs, prepare a block
+or review results. Never open a key to find out.
 
 ## Listener
 
-Use just the neutral prompt, opaque handle and [presentation](presentation.md)
-steps. Resume as in [recovery](recovery.md). Never inspect paths, scripts,
-payload text, trial mappings, coverage, prior answers or results. Leave
-all measurements to separate review, even if presentation fails. If you have
-seen clues, say the pass is sighted or offer a user-initiated clean handoff.
-Random labels cannot undo prior knowledge.
+Start with the neutral prompt, trial structure and opaque handle. Follow
+[recovery](recovery.md) to get eligible IDs against the destination
+balance, then use the [native call](presentation.md#native-call) for
+one item at a time. Return here for the response. Skip all preparation,
+file comparisons and coordinator guidance. Never inspect paths, script
+contents, payload text, trial mappings, coverage, prior answers or results.
+Leave all measurements to separate review, even if presentation fails.
+If you have seen clues, say the pass is sighted or offer a user-initiated
+clean handoff. Random labels cannot undo prior knowledge.
 
-Present each remaining item singly and follow the requested trial structure.
-If the request does not identify the structure, clarify before presenting.
+Check for `judged: true` after saving each matched answer. On failure
+stop and follow [recovery](recovery.md). Report only progress on the
+offered items. Leave overall completion to separate review.
 
 ### Single clips
 
@@ -27,8 +32,7 @@ your own choice of present, absent or uncertain, description, confidence
 
 Use `"evidence":"missing"` for absent audio or `"ambiguous"` for an
 incomplete or uncertain receipt. Omit the answer in either case. Save each
-response before continuing. Report completion or remaining work only.
-Stop here during the listening pass.
+response before continuing. Stop here during the listening pass.
 
 ### Pairs
 
@@ -44,5 +48,9 @@ description and judgment before moving on.
 Choose same, different or uncertain. Confidence is low, medium or high.
 Use approximate seconds from the start of the entire presentation or null.
 If either section is incomplete use `"evidence":"ambiguous"` with no answer.
-For absent audio use `"missing"`. Report completion or remaining work only.
-Stop here during the listening pass.
+For absent audio use `"missing"`. Stop here during the listening pass.
+
+## Coordinator only
+
+For pair preparation or review of either trial type in a separate context,
+use [the coordinator procedure](coordinator.md).

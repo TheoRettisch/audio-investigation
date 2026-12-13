@@ -19,33 +19,51 @@ are later capabilities. The [roadmap](roadmap.md) defines the first release.
 | Shared integration interfaces | Describe capabilities, requests and results independently of a specific system. |
 | Project-owned adapters | Bind operations to actual devices, existing control owners, evidence workflows and qualification tools. |
 
-Put essential constraints and method selection in the future `SKILL.md`.
-Load specialist guidance for listening, signal analysis, acoustics,
-psychoacoustics, tuning, experiment design, hardware sessions, observation,
-delegation, memory or tool use only as needed. Run reusable tools without
-routinely reading their implementation. Bring selected excerpts, relevant
-views and short summaries into the conversation. Leave arrays, full event
-lists and logs in the appropriate workspace.
+**WSL installation.** The [personal skill](../README.md#install-the-personal-skill-in-wsl)
+links `~/.codex/skills/audio-investigation` to this checkout's `skill/`.
+Invoke `$audio-investigation` explicitly. [SKILL.md](../skill/SKILL.md)
+selects the method and links to [specialist procedures](../skill/references/)
+as needed. The installed [helpers](../skill/scripts/) coordinate preparation
+and recovery in `listen.py` and native delivery in `present.js`.
+Use tools without loading their implementation as guidance. Bring selected
+excerpts, relevant views and short summaries into the conversation. Leave
+arrays, full event lists and logs in the appropriate workspace.
 
-**Proposed layout.** Use `skill/`, `toolkit/`, `apps/listening/`,
-`apps/observation/` and `integrations/` for reusable components. Install the
-skill under `~/.codex/skills/audio-investigation/`. Aim for 500–1,000 tokens
-in the dispatcher as a guideline. Add references, scripts and tests for
-concrete needs. Paths, inventory, module names and CLI syntax remain open.
+**Design guidance.** Aim for 500–1,000 tokens in the dispatcher as a
+guideline. Add references, scripts and tests for concrete needs.
+`apps/listening/`, `apps/observation/` and `integrations/` remain proposed
+locations for later components.
 
 ## Offline analysis
 
-A supplied file enters the Python toolkit directly or through the CLI. The
-skill can request measurements, prepare a listening copy and present it to
-the model, or select a view. Numerical analysis requires no device, adapter,
-running application or presentation service. Follow the [listening and
-recovery procedure](research/native-listening.md) for audio attempts. Missing
-presentation affects what can be claimed as heard.
+The [editable install](../toolkit/README.md#install-in-wsl) exposes
+`toolkit/src/audio_investigation` as `audio_investigation` and installs
+`~/.venvs/audio-investigation/bin/audio-investigation`. The CLI calls the
+same Python operations and returns JSON. Use either interface from any
+directory without a project, device, service or Codex session. Put recurring,
+error-prone operations in reusable Python functions. Use libraries directly
+or temporary scripts for one-off checks.
 
-Choose composable Python functions for recurring, error-prone operations.
-Use libraries directly for straightforward work and temporary scripts to
-explore one-off hypotheses. Have the thin CLI call the same Python functions
-so both interfaces return consistent measurements and provenance.
+| CLI and examples | Python operation |
+| --- | --- |
+| [`inspect`](../toolkit/README.md#inspect-a-recording-from-the-command-line) | `open_audio` and [source selection](../toolkit/README.md#select-frames-and-channels) |
+| [`analyze`](../toolkit/README.md#measure-a-selection-from-the-command-line-or-python) | `analyze` |
+| [`events`](../toolkit/README.md#locate-event-candidates) | `detect_events` |
+| [`spectrum`](../toolkit/README.md#measure-spectra-over-time) | `spectrum` |
+| [`plot`](../toolkit/README.md#plot-waveforms-and-spectrograms) | `plot` |
+| [`render`](../toolkit/README.md#render-a-listening-copy) | `render` or `render_group` for shared gain |
+| [`compare`](../toolkit/README.md#compare-two-recordings-from-the-command-line) | [`compare`](../toolkit/README.md#compare-two-recordings-in-python), [`plot_comparison`](../toolkit/README.md#plot-a-mapped-pair) and [`render_comparison`](../toolkit/README.md#prepare-matched-listening-copies) |
+
+Use the [supported WAV and FLAC encodings](../toolkit/README.md#open-a-lossless-recording)
+or [explicitly described interleaved raw PCM](../toolkit/README.md#describe-raw-pcm).
+Each can be enclosed in **one Zstandard frame**. [Standalone MP3](../toolkit/README.md#open-compressed-recordings)
+supports mono or stereo on the decoder's emitted frame grid. Encoder delay
+and padding leave the pre-encoding time uncertain.
+
+File inspection, measurements and requested PNG or WAV exports need no
+listening state. For a listening claim follow [presentation](../skill/references/presentation.md)
+and [recovery](../skill/references/recovery.md). Require identifiable audio
+at the model and a matching saved answer.
 
 ### Source coordinates and comparisons
 
@@ -56,10 +74,11 @@ so both interfaces return consistent measurements and provenance.
   Record units, reference levels, channel operations, timing and transform
   history, including gain, rate, speed, translation, padding and filter delay
   as applicable. Report relevant uncertainty.
-- Keep the original comparison available. Make alignment, gain matching,
-  drift correction and transfer-function compensation explicit, separate
-  and traceable. Estimate corrections on independent material where possible.
-  Report ambiguous alignment and its consequences.
+- Keep the original comparison available. Release 0.1 supports one fixed
+  integer delay on the comparison grid. Keep rate conversion, alignment
+  and gain matching explicit and traceable. Estimate corrections on
+  independent material where possible. Report ambiguous alignment and its
+  consequences. Drift correction and transfer-function compensation come later.
 - Choose a reference that preserves what is being tested. An independent
   lead-in can establish timing for a cut. Independently shifting driver
   responses can erase the relative delay at a crossover.
@@ -90,11 +109,13 @@ a candidate and reading device state behind the project boundary.
 Use the persistent WSL environment at `~/.venvs/audio-investigation` on the
 development computer. Activate it when a tool resolves SoX via `PATH`, or
 use the executables in its `bin/` directly. Its README covers headless
-plotting and local caches. It provides NumPy, SciPy, SoundFile, Matplotlib,
-librosa, pyloudnorm, SoXR, Zstandard and local SoX/SoXi. FFmpeg, FFprobe
-and zstd come from the host. Python requirements are unpinned for new
-recordings. Record actual versions for reproducible experiments. Project
-qualification uses the project's own tools and requirements.
+plotting and local caches. The [toolkit requirements](../toolkit/README.md#install-in-wsl)
+are a subset of this environment. It also provides librosa, pyloudnorm,
+SoXR and local SoX/SoXi. Only MP3 input needs host FFmpeg and FFprobe.
+Zstandard decoding uses the Python package even when the host `zstd`
+command is available. Python requirements are unpinned for new recordings.
+Record actual versions for reproducible experiments. Project qualification
+uses the project's own tools and requirements.
 
 Keep the full scientific environment available on the development computer,
 where heavy offline processing can run. Select lightweight playback, capture
@@ -116,15 +137,17 @@ Follow each project's existing evidence workflow. There is no central
 evidence archive, skill-wide retention policy or automatic publication to
 CarmillaKnowledge.
 
-**Proposed listening state for 0.1.** Keep two records outside the repository
-and skill installation.
+**Temporary listening state in WSL.** The toolkit keeps ledgers and
+checkpoints in separate private SQLite databases outside the repository
+and installation. Temporary storage can disappear.
 
-- The **conversation** owns one temporary [audio ledger](research/native-listening.md#plan-a-conversation-budget)
-  across all investigations, including standalone requests. Keep only the
+- The **conversation** owns one [audio ledger](../toolkit/README.md#reserve-and-settle-in-the-current-conversation)
+  under `/tmp/audio-investigation-<uid>/` across investigations. Keep only the
   opaque references, costs and status needed for accounting. Switching projects
   or compacting the conversation leaves its balance unchanged.
-- Each **investigation** owns its [recovery checkpoint](research/native-listening.md#account-for-attempts-and-recover)
-  in the project experiment workspace or a temporary standalone workspace.
+- Each **investigation** owns its [recovery checkpoint](../toolkit/README.md#checkpoint-an-investigation)
+  under `/tmp/audio-investigation-runs-<uid>/<handle>/` by default or in an
+  authorized external experiment workspace.
   Link its attempts to the relevant ledger by ID. Completed judgments and
   outstanding work follow the investigation across conversations. The
   destination conversation supplies the allowance.

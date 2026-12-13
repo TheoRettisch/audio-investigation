@@ -25,7 +25,7 @@ Use the raw example only for confirmed headerless, interleaved three-channel
 48 kHz signed 16-bit little-endian PCM. Supply all four raw options to
 the chosen operation. Stored order alone gives no speaker assignments.
 
-For seconds, use the [diagnostic convention](diagnostics.md#limit-the-selection).
+For seconds, use the same [covering interval](presentation.md#limit-the-selection).
 Check that start precedes stop before rounding. Multiply exact decimal
 fractions by the source rate, floor the start and ceil the exclusive stop.
 Let the toolkit validate the bounds. Never trim or substitute a channel.

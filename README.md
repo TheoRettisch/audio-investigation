@@ -15,21 +15,45 @@ remains open.
 
 ## Install the personal skill in WSL
 
-[Install the editable toolkit](toolkit/README.md#install-in-wsl) in
-`~/.venvs/audio-investigation`. From this checkout link the skill once.
-The link follows edits and refuses to replace an existing installation.
+Use one trusted checkout for the skill and the editable toolkit. From
+the repository root, check where the personal skill points before setup
+or refresh.
+
+```bash
+skill=~/.codex/skills/audio-investigation
+realpath -e skill
+if [[ -e "$skill" || -L "$skill" ]]; then
+  ls -ld "$skill"
+  realpath -e "$skill"
+fi
+```
+
+Reuse a link if both paths match. For a broken link, a different target
+or an existing file or directory, leave it in place and identify the
+intended checkout before changing either installation.
+
+[Check or install the editable toolkit](toolkit/README.md#install-in-wsl)
+in `~/.venvs/audio-investigation`. If the skill path was unused, create
+the link from the repository root. This command refuses to overwrite it.
 
 ```bash
 mkdir -p ~/.codex/skills
-ln -sT "$PWD/skill" ~/.codex/skills/audio-investigation
+ln -sT "$(realpath -e skill)" ~/.codex/skills/audio-investigation
 ```
 
-The skill requires explicit invocation. Open a new Codex session in any
-directory, select `$audio-investigation` and ask “What do you hear in
-/absolute/path/clip.wav?”
+The link follows edits to [SKILL.md](skill/SKILL.md), its relative
+[references](skill/references/) and both [helpers](skill/scripts/).
+Keep the directory together. After setup or refresh, repeat the target
+and toolkit checks, then open a **new Codex session** in an unrelated
+directory. Select `$audio-investigation` explicitly and ask “What rate and
+channel count does /absolute/path/clip.wav have?” Use a readable WAV.
+If the skill is missing, check the link and readability of `SKILL.md`,
+`agents/openai.yaml`, `references/`, `scripts/listen.py` and
+`scripts/present.js` through the installed path. A working CLI alone
+cannot confirm skill discovery.
 
-Native listening requires a model-facing audio result. See the
-[installed skill checks](docs/listening-evaluation.md) for repeatable
+For “What do you hear?”, native listening also requires audio to reach
+the model. See the [installed skill checks](docs/listening-evaluation.md) for repeatable
 measurement and listening examples, including a concealed trial.
 The [detector calibration protocol](docs/research/artifact-calibration.md)
 and [excerpt placement study](docs/listening-evaluation.md#compare-event-positions)
@@ -68,6 +92,31 @@ at a new path to keep individual windows and loudness blocks.
 For a combined request, try “Listen to the mono mix over that interval
 and measure channel 2.” Without audio delivery, the mix remains unheard.
 The RMS describes only the original channel 2.
+
+## Request a view or save a copy
+
+Try either request with a 48 kHz stereo `clip.wav` at least 1.6 seconds
+long. Choose a new filename in your working directory. Both requests
+work on a text-only interface without starting a listening run.
+
+```text
+$audio-investigation Show a spectrogram of zero-based channel 1 in clip.wav
+from 1 to 1.6 s, covering 16–18 kHz. Use 10 ms Hann windows with a 5 ms
+hop and save it as band.png.
+```
+
+The [spectrogram](toolkit/README.md#plot-waveforms-and-spectrograms)
+covers original frames [48000, 76800) in 119 windows with 100 Hz bin
+spacing. Each window spans 10 ms even though the centers are 5 ms apart.
+
+```text
+$audio-investigation Save zero-based channel 1 of clip.wav from 1 to 1.6 s
+at half speed as slow.wav, mono PCM16 at 24 kHz.
+```
+
+The [saved copy](toolkit/README.md#render-a-listening-copy) uses the same
+source frames. It lasts 1.2 seconds with pitch lowered one octave.
+Each request writes only the named file and leaves the original intact.
 
 ## Compare two recordings
 
@@ -142,8 +191,11 @@ for frame, (left, right) in enumerate(struct.iter_unpack("<hh", samples)):
 Attach a file or give Codex a path it can read. A rough timestamp, a channel
 or a phrase like “just after the last chord” helps narrow the search.
 
-Use **WAV**, **FLAC**, a supported compressed audio file or **raw PCM**.
-For raw PCM, include the format and channel layout. A complete description
+Use [WAV, FLAC or raw PCM](toolkit/README.md#open-a-lossless-recording),
+optionally in one Zstandard frame. [Standalone MP3](toolkit/README.md#open-compressed-recordings)
+also works, with timing relative to the decoded audio.
+For [raw PCM](toolkit/README.md#describe-raw-pcm), include the format
+and channel layout. A complete description
 might be “48 kHz, signed 24-bit little-endian, three bytes per sample,
 interleaved left then right, no header.”
 

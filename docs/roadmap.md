@@ -1,9 +1,9 @@
 # Roadmap
 
-The [decision record](decisions.md) sets direction. Release 0.1 is agreed.
-The breakdown into changes and all subsequent milestone numbers are planning
-proposals. Use the [spec-driven workspace](../openspec/config.yaml) to track
-actual change scope and status.
+The [decision record](decisions.md) sets direction. The scope of 0.1 is
+agreed. Release verification is still in progress. Use the [OpenSpec
+workspace](../openspec/changes/) for actual changes and status. Roadmap
+names and later milestone numbers are planning proposals.
 
 ## Release 0.1 — complete offline analyst
 
@@ -16,12 +16,12 @@ presentation as distinct cases.
 
 | Agreed capability | What the user can do |
 | --- | --- |
-| Input and provenance | Read WAV, FLAC, explicitly described raw PCM and supported compressed evidence. Preserve originals and map every derivative to source frames, channels and transformations. |
+| Input and provenance | Read [WAV, FLAC and described raw PCM](../toolkit/README.md#open-a-lossless-recording), optionally in one Zstandard frame, and [standalone MP3](../toolkit/README.md#open-compressed-recordings) on the decoded timeline. Preserve originals and map derivatives to source frames, channels and transformations. |
 | Native listening | Ask for a direct impression or investigate a sound with excerpts, individual channels, speed changes or frequency translation. |
 | Context and recovery | Bound batches, account for every presentation attempt, checkpoint receipts and judgments, and resume without losing completed work. |
 | Numerical inspection | Examine peak, RMS, DC, clipping, silence, loudness and channel statistics. |
 | Events and spectra | Locate likely clicks, discontinuities, gaps, impulses and ringing. Examine frequency content, harmonics and noise. |
-| Visualization | Request waveforms and spectrograms when useful. |
+| Views and exports | Request a waveform, spectrogram or saved WAV [without listening](../README.md#request-a-view-or-save-a-copy). |
 | Comparison | Compare two recordings with basic alignment and channel analysis. Preserve the unmodified comparison and disclose uncertainty. |
 | Interpretation | Distinguish heard, measured, inferred and unresolved findings. Load specialist guidance only as needed and keep simple answers short. |
 
@@ -32,59 +32,56 @@ releases. Temporary listening checkpoints are part of 0.1.
 
 ## Recommended OpenSpec sequence
 
-Plan each increment separately. The sequence follows the planning review.
-Step 4 gives a proposed name to the previously unnamed second increment
-of signal analysis. Introduce the skill early and exercise it as tools
-arrive. Keep the final change focused on integration and release verification.
+The planning review proposed six increments. **As of 13 December 2026**,
+the [archive](../openspec/changes/archive/) contains the first five and
+a separate detector calibration change. Step 6 brings the tools together.
+Earlier checks describe their respective builds. Repeat the relevant
+checks on the [installed workflow](listening-evaluation.md) for release.
 
 1. **Foundation** — `establish-audio-investigation-foundation`
 
-   Establish packaging and use of the [existing WSL environment](architecture.md#development-and-target-hosts).
-   Decide input support, including which compressed formats are supported,
-   how raw PCM is described and how unsupported or ambiguous input is handled.
-   Define the shared audio representation, source coordinates, units and
-   Python/CLI boundaries. Verify sample and channel integrity and that a
-   selection can be traced to the original. Every later tool needs this
-   common reference.
+   The [WSL installation](../toolkit/README.md#install-in-wsl) provides
+   `audio_investigation` and the `audio-investigation` CLI. [`inspect`](../toolkit/README.md#inspect-a-recording-from-the-command-line)
+   and Python share input validation, [sample units, frame bounds and
+   channel order](../toolkit/README.md#select-frames-and-channels).
 
 2. **Native listening** — `add-native-audio-listening`
 
-   Introduce a usable skill entry point, presentation and excerpt preparation
-   with channel selection, speed changes and frequency translation. Include
-   [accounting, receipts and recovery](research/native-listening.md#account-for-attempts-and-recover)
-   in the same increment. Exercise a direct impression, transformed source
-   mapping and an item too large for a fresh conversation. Check rejection
-   before presentation, uncertain or partial delivery and bounded retries.
-   Verify that two investigations share one conversation budget and that
-   resuming after interruption in an isolated conversation preserves
-   completed judgments with a fresh allowance.
+   The [personal skill](../README.md#install-the-personal-skill-in-wsl)
+   adds presentation, receipts and [recovery](../skill/references/recovery.md).
+   [`render`](../toolkit/README.md#render-a-listening-copy) prepares copies
+   offline. Check transformed mappings, oversized items, pre-call rejection,
+   uncertain or partial delivery and bounded retries. Verify that runs
+   share one conversation budget. On continuation, keep earlier answers
+   and charges with their original attempts. Check the destination balance
+   before new calls.
 
 3. **Numerical inspection** — `add-offline-signal-analysis`
 
-   Expose signal statistics and channel inspection through Python and the
-   thin CLI. Surface results through the skill independently of listening.
-   Check values and units on known signals and confirm that the CLI and
-   skill analyze the requested channels and report the results correctly.
+   [`analyze`](../toolkit/README.md#measure-a-selection-from-the-command-line-or-python)
+   provides signal and channel statistics independently of listening.
+   Check requested selections, units and results against known signals.
 
 4. **Artifact investigation** — `add-audio-artifact-analysis`
 
-   Extend signal analysis with event candidates, spectra, harmonics, noise
-   and on-demand waveform and spectrogram views. Connect candidate channels
-   and source frames to excerpt preparation. Check known event positions
-   against clean controls. Extend specialist guidance alongside the tools.
+   [`events`](../toolkit/README.md#locate-event-candidates),
+   [`spectrum`](../toolkit/README.md#measure-spectra-over-time) and
+   [`plot`](../toolkit/README.md#plot-waveforms-and-spectrograms) support
+   source checks and targeted listening. Trace candidate channels and
+   frames into excerpts. Check known positions against clean controls.
 
 5. **Recording comparison** — `add-recording-comparison`
 
-   Use the shared coordinates and channel tools for two-recording comparison.
-   Provide basic alignment, original and aligned views of the comparison
-   and explicit uncertainty. Exercise a known offset and an ambiguous case
-   where claiming a unique alignment would mislead.
+   [`compare`](../toolkit/README.md#compare-two-recordings-from-the-command-line)
+   preserves the original alongside optional fixed alignment. Exercise
+   a known offset and an ambiguous case where claiming a unique alignment
+   would mislead. The alignment checks remain provisional.
 
 6. **Skill integration and release verification** — `add-audio-investigation-skill`
 
-   Complete routing, progressive disclosure and end-to-end evaluation of the
-   skill introduced in step 2. Verify proportionate answers, truthful reporting
-   of evidence and limitations, and recovery across the release scenarios.
+   Complete routing, progressive disclosure and end-to-end evaluation.
+   Verify proportionate answers, truthful reporting of evidence and limits,
+   and recovery across the release scenarios before declaring readiness.
 
 ## Verification strategy
 

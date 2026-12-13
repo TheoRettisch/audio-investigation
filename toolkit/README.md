@@ -2,26 +2,61 @@
 
 ## Install in WSL
 
-From the repository root, activate the existing environment and install the
-toolkit in editable mode. Repeat these steps for an earlier installation
-to include Matplotlib for plots and SciPy for filtering and resampling.
+Use the existing WSL environment. From the repository root, check the
+target before installing or refreshing. If you also use the
+[personal skill](../README.md#install-the-personal-skill-in-wsl), check
+its link first. Python and the CLI work without Codex.
 
 ```bash
 source ~/.venvs/audio-investigation/bin/activate
-python -m pip install -e ./toolkit
-python -m pip check
+command -v python
+realpath -e toolkit
+python -m pip show audio-investigation
 ```
 
-In a new shell, activate the same environment again. From any directory,
-check which checkout Python imports.
+Expect `~/.venvs/audio-investigation/bin/python`. A missing package is
+normal on first install. For an installed package, **Editable project
+location** should match the printed toolkit path. If the interpreter is
+wrong or that field is missing or different, preserve the installation.
+Check activation and locate the intended checkout before proceeding.
+Avoid masking a mismatch with `PYTHONPATH`.
+
+For first setup or a refresh of this checkout, run
 
 ```bash
-python -c 'import audio_investigation as audio, matplotlib, scipy; print(audio.__file__, matplotlib.__version__, scipy.__version__)'
+python -m pip install -e ./toolkit
 ```
 
-The path should end in `toolkit/src/audio_investigation/__init__.py`.
-Edits to Python source take effect in new Python processes. Repeat the
-editable install after changing dependencies or entry points.
+New Python processes pick up source edits directly. Repeat the editable
+install for changed dependencies, package metadata or CLI entry points.
+The [package](pyproject.toml) requires NumPy, SciPy, SoundFile, Zstandard
+and Matplotlib. Only [standalone MP3](#open-compressed-recordings) also
+requires host `ffprobe` and `ffmpeg` on `PATH`. Check those separately
+with `ffprobe -version` and `ffmpeg -version`.
+
+Verify from outside the checkout. In a new shell activate the same
+environment first, or call its `bin/python` and `bin/audio-investigation`
+directly.
+
+```bash
+(
+  set -e
+  cd /
+  unset PYTHONPATH
+  python -m pip check
+  python -IB -c 'import audio_investigation as audio; print(audio.__file__)'
+  command -v audio-investigation
+  audio-investigation --help
+)
+```
+
+Expect no broken requirements, this checkout's
+`toolkit/src/audio_investigation/__init__.py`, the environment's
+`bin/audio-investigation` and the command list. If the import or command
+comes from elsewhere, check activation and the editable target again
+before using it. Try [a selected passage](#measure-a-selection-from-the-command-line-or-python)
+with both interfaces. These checks cover offline access only.
+
 Only plotting loads Matplotlib during toolkit use. It renders PNGs with
 the headless Agg canvas. The WSL environment uses a private temporary
 Matplotlib cache. No display server or viewer is needed.

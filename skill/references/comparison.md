@@ -2,8 +2,9 @@
 
 For sighted work, identify the question, A and B, their original channel
 numbers, and whether times refer to files or crop starts. Clarify only
-ambiguities that would change the answer. Preserve the originals. For a
-numerical question skip preparation, presentation, ledgers and runs.
+ambiguities that would change the answer. Preserve the originals. For
+measurements or [exports](#export-a-view-or-matched-copies) alone skip
+listening preparation, presentation, ledgers and runs.
 Keep this procedure and its results outside [concealed listening](pairs.md).
 
 ## Measure the originals
@@ -73,25 +74,38 @@ provisional and correlation scores are not probabilities.
   For [candidates](artifacts.md) use `--events`. Check both anchors,
   scope, competing matches, tolerance and omissions. A missing detection
   can reflect limited search support. A match alone cannot identify cause.
-- On request add `--plot waveform --output NEW.png` or use `spectrogram`.
-  Name the `--view-pair I J` for multiple pairs. Select `--basis original`,
-  `common_rate`, `aligned` or `gain_matched`. Check `export.status` before
-  reporting a path. Explain unavailable views without substituting others.
 
 Separate measurements, any saved impressions, possible explanations
 (including edits, padding and filtering), contrary evidence and unexamined
 regions. Suggest a clean control when it could distinguish alternatives.
 Leave mechanism, audibility and preference open without independent evidence.
 
+## Export a view or matched copies
+
+Even without audio delivery, append one requested export to `compare`.
+Use fresh paths and give `--view-pair I J` for multiple pairs. Choose
+`--basis original` (default), `common_rate` or `aligned` with the corresponding
+comparison settings. The `gain_matched` basis applies to plots only.
+
+- For a PNG add `--plot waveform --output NEW.png` or use `spectrogram`.
+- For two PCM16 solos add `--excerpts NEW_A.wav NEW_B.wav --excerpt-frames FIRST STOP`.
+  Give absolute half-open A frames. Check `export.passage` on both sources
+  for actual bounds and lost margins. Both copies share a protective gain
+  independent of any numerical fit.
+
+Require `export.status` of `completed` and check the file at `export.output`
+or both `output.path` values under `export.renders` before reporting
+success. A successful command can return `unavailable`. Give the reason
+and withhold that output without substituting another basis.
+
 ## Prepare a sighted listening follow-up
 
 First check [presentation](presentation.md). If audio cannot reach the
-model, identify both unheard selections and continue the requested
-measurements separately. Start no automatic preparation, run, reservation
+model, identify the unheard selections and continue requested measurements
+and exports separately. Start no automatic preparation, run, reservation
 or attempt. If delivery is available, save initial impressions before
 diagnostic clues where feasible. Disclose any prior clues and label this
-follow-up as prompted. For a requested file export alone, use the CLI
-with `--excerpts NEW_A.wav NEW_B.wav --excerpt-frames FIRST STOP`.
+follow-up as prompted.
 
 For sighted listening, use the `listen` array from presentation. Replace
 the paths, handle and comparison ID below. Omit `handle` for a new run.

@@ -5,18 +5,22 @@ audio. Report the last confirmed item and any uncertain delivery or save.
 Keep the handle. Private temporary storage can disappear. Never reconstruct
 a judgment from labels, order or counts.
 
-1. Once no call is in flight, establish the destination balance as in
-   [presentation](presentation.md). Preserve its existing usage. Compaction
-   uses the same ledger. A changed thread hint alone proves no isolation.
+1. Once no call is in flight, check the presentation path and establish the
+   [destination balance](presentation.md#before-presenting). Preserve its
+   existing usage. Compaction uses the same ledger. A changed thread hint
+   alone proves no isolation.
 2. With the common shell array, run
    `"${listen[@]}" resume '{"handle":"RUN","ledger":"LEDGER"}'`.
    This reconciles interrupted attempts against their original ledgers,
    verifies pending sources and copies and returns only eligible IDs.
-   Investigate mismatches privately. If a previous ledger is inaccessible,
+   Stop on mismatches and resolve them privately. A [concealed listener](pairs.md#listener)
+   leaves this to separate review. If a previous ledger is inaccessible,
    only a verified isolated destination can use `"verified_isolated":true`
    on resume and in the presentation request. Earlier obligations remain.
-3. Present pending items individually with new attempts. One retry per
-   item persists across resumptions. Stop earlier when progress is blocked.
+3. Use only returned IDs for [individual calls](presentation.md#native-call)
+   with fresh attempts. Return to the [protected response](pairs.md#listener)
+   for concealed trials. One retry per item persists across resumptions.
+   Stop earlier when progress is blocked.
    Only verified pre-call rejection releases cost. Possible calls retain
    their full charge. Let the caller handle settlement. Never edit SQLite.
 4. For ordinary work, check `coverage` for half-open source frame unions

@@ -1,30 +1,40 @@
 # Investigate a passage
 
-For file work alone choose [levels and counts](signal-analysis.md),
-[event candidates](artifacts.md) or [spectra and views](spectra.md).
-For listening use the shell array and steps in [presentation](presentation.md).
-Keep the initial answer before inspecting markers or measurements when
-possible. Record prior clues even if they came from the user. If the user
-asks only for a particular view, go directly to it.
+## Save a copy
 
-## Limit the selection
+For a requested WAV use `render` directly, even without audio delivery.
+Choose a new path in an existing directory. Use the same [source selection
+and raw options](signal-analysis.md#select-the-evidence) as `inspect`.
+For example, save a half-speed solo from 1 to 1.6 s of a 48 kHz source.
 
 ```bash
-"${listen[@]}" prepare '{"path":"clip.wav","channels":[1],"seconds":["1.00001","1.59999"]}'
+~/.venvs/audio-investigation/bin/audio-investigation render clip.wav \
+  --channels 1 --start-frame 48000 --stop-frame 76800 \
+  --speed 0.5 --rate-hz 24000 --output slow.wav
 ```
 
-Indices start at zero. Confirm ambiguous numbering and speaker assignments.
-Use decimal strings to preserve the requested times. The helper rounds the
-start down and exclusive stop up on the source frame grid, then validates
-the whole interval. At 48 kHz report channel 1, frames [48000, 76800), or
-1.000–1.600 s. Alternatively specify `start_frame` and/or `stop_frame`.
-MP3 starts on the decoder's emitted grid with uncertain encoder delay and
-padding. Raw timing depends on the supplied clock.
+Select one index for a solo. By default `render` averages the selected
+channels at the source rate and normal speed. Use `--mix keep` to retain
+separate channels in order. Check `input.selection`, mix, speed, rate,
+applied gain and any other `operations` against the request. Verify the
+WAV at `output.path` and use `mapping` for source times. Here 28,800
+mono PCM16 frames last 1.2 s and the pitch halves.
+
+Return the path, actual source scope and changes. For [matched copies](comparison.md#export-a-view-or-matched-copies)
+use `compare`. Exports alone need no `prepare`, run, ledger or presentation
+and support no listening claim. Keep requested files separate from temporary
+run data.
 
 ## Prompted passes
 
-Use the original path and the earlier run handle. Each preparation adds
-new items, retaining earlier answers. Choose a meaningful condition.
+For listening check [presentation](presentation.md) first. Use its shell
+array only when audio can reach the model. Preserve any initial answer
+before inspecting markers or measurements where feasible. Disclose prior
+clues. For a requested transformation alone go directly to that condition.
+
+Use the [original selection](presentation.md#limit-the-selection) and
+the earlier run handle after reconciliation. Each preparation adds new
+items, retaining earlier answers. Omit `handle` for a new request.
 
 For a suspected late event, try placing its center **0.75 s into a
 prompted copy** with real context afterward. This is provisional. At

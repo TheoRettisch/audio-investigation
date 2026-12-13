@@ -8,10 +8,10 @@ unavailable required checks open and continue independent work.
 
 ## 1. Complete personal installation and objective routing
 
-- [ ] 1.1 Check the editable toolkit in `~/.venvs/audio-investigation`, the target of `~/.codex/skills/audio-investigation`, relative references and helper paths. Update the README and toolkit installation instructions for setup, refresh and mismatches. Verify `python -m pip check`, the imported checkout and installed CLI from an unrelated directory. Preserve any different installation.
-- [ ] 1.2 Refine `skill/SKILL.md` and the reference links using the [routing decisions](design.md#1-keep-one-dispatcher-and-put-each-procedure-in-one-place). Preserve explicit invocation. Walk a direct impression, a limited solo and a concealed resume from the installed layout. Verify the common path needs no diagnostic examples and the listener never opens coordinator guidance.
-- [ ] 1.3 Separate preparation for listening from explicit offline exports in the presentation, diagnostics and comparison guides. Add user examples for a requested view and saved copy. With audio unavailable, verify the plot and export routes each create only the requested file with correct selection and no run or reservation.
-- [ ] 1.4 Reconcile outdated planning language in the architecture, decisions and roadmap with the installed paths, supported formats and commands. Check links to the authoritative toolkit examples and keep proposed defaults, dated observations and later milestones distinct.
+- [x] 1.1 Check the editable toolkit in `~/.venvs/audio-investigation`, the target of `~/.codex/skills/audio-investigation`, relative references and helper paths. Update the README and toolkit installation instructions for setup, refresh and mismatches. Verify `python -m pip check`, the imported checkout and installed CLI from an unrelated directory. Preserve any different installation.
+- [x] 1.2 Refine `skill/SKILL.md` and the reference links using the [routing decisions](design.md#1-keep-one-dispatcher-and-put-each-procedure-in-one-place). Preserve explicit invocation. Walk a direct impression, a limited solo and a concealed resume from the installed layout. Verify the common path needs no diagnostic examples and the listener never opens coordinator guidance.
+- [x] 1.3 Separate preparation for listening from explicit offline exports in the presentation, diagnostics and comparison guides. Add user examples for a requested view and saved copy. With audio unavailable, verify the plot and export routes each create only the requested file with correct selection and no run or reservation.
+- [x] 1.4 Reconcile outdated planning language in the architecture, decisions and roadmap with the installed paths, supported formats and commands. Check links to the authoritative toolkit examples and keep proposed defaults, dated observations and later milestones distinct.
 
 ## 2. Connect methods and interpret the evidence
 
@@ -41,3 +41,32 @@ unavailable required checks open and continue independent work.
 
 - [ ] 5.1 Run `python -B -m unittest discover -s toolkit/tests` and the [installed caller checks](../../../docs/listening-evaluation.md#check-the-caller-offline) once for final integration in WSL. Run `openspec validate add-audio-investigation-skill --strict`. Record versions, results and skips, and resolve failures affecting required behavior.
 - [ ] 5.2 Check the working tree and installation for stray evidence. Record a nonprivate summary for each gate and objective with the reviewed revision, evidence type, limitations, blockers and next check for any outstanding item. Report both calibration decisions separately and general shortlist quality as unresolved. Confirm all required gates passed before declaring readiness. Leave versioning and publication untouched.
+
+## Section 1 checks on 13 December 2026
+
+Base `17f1237` with these guide edits. WSL2 on Ubuntu 26.04, Python
+3.14.4, toolkit 0.1.0.dev0, NumPy 2.5.5, SciPy 1.18.1, SoundFile 0.14.0
+with libsndfile 1.2.2, Matplotlib 3.11.2, Zstandard 0.26.0 and Node
+24.18.0. Used generated files in private temporary directories.
+
+- **Installation.** The personal link, helpers and editable import resolved
+  to this checkout. `pip check` passed. Python and the installed CLI agreed
+  on a two-frame crop in channel order 1, 0 outside the checkout. Checked
+  relative links and toolkit example anchors.
+- **Sighted listening.** Followed the installed presentation guide for
+  a full two-second mix and a separate channel 1 solo over [48000, 76800)
+  at 48 kHz. Both arrived through `functions.exec` and `audio()` with
+  matching saved answers. The shared ledger retained 249,600 estimated
+  bytes and no reservations after cleanup. The fixture was known.
+- **Simulated concealed resume.** After one saved pair response, the
+  listener used the entry point, pairs, recovery and presentation guides.
+  Only the two remaining pairs were offered. No coordinator guide or
+  private review was needed.
+- **File work with presentation disabled.** The documented spectrogram
+  and half-speed solo each created only the named file. Checked the PNG,
+  119 windows, all 28,800 PCM16 words and unchanged source hashes. File
+  traces showed no run or ledger access. Seven focused CLI and installed
+  caller tests passed.
+
+Fresh-session discovery, unfamiliar listening and live isolated continuation
+remain separate checks in section 4.

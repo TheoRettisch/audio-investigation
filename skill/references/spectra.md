@@ -69,7 +69,8 @@ Keep arrays local and allow space for every slice.
 
 ## When listening is requested
 
-If presentation is unavailable, skip preparation, reservation and attempts.
+If presentation is unavailable, skip listening preparation, reservation
+and attempts. Continue requested file work separately.
 Give the measurements and identify the unheard view, for example “Channel
 1 has a 17 kHz line over [4800, 9600). The requested mix over [0, 14400)
 remains unheard because audio delivery was unavailable.” After a lost
@@ -87,23 +88,30 @@ audibility. [Keep coverage separate](signal-analysis.md#keep-listening-evidence-
 
 ## Choose a view
 
-For a requested image run `plot` directly. Choose **waveform** for the
-polarity and edges of an attack or gap, **spectrogram** for a changing
-line or decaying tail. Use a new PNG in a temporary directory outside
-the installation unless the user requests retention. Run only the
-chosen command. Omit bounds and channels for the full recording.
+For a requested image run `plot` directly, without a separate scan,
+listening run or ledger. Use the requested fresh PNG path or a temporary
+directory outside the installation for a preview. Omit bounds and channels
+for the full recording.
+
+Choose **waveform** for polarity and edges. This example needs at least
+three channels.
 
 ```bash
-tool=~/.venvs/audio-investigation/bin/audio-investigation
-"$tool" plot clip.wav --kind waveform --output edge.png \
+~/.venvs/audio-investigation/bin/audio-investigation plot clip.wav --kind waveform --output edge.png \
   --channels 2,0 --start-frame 59996 --stop-frame 60005
-"$tool" plot clip.wav --kind spectrogram --output band.png \
-  --channels 1 --start-frame 0 --stop-frame 14400 \
+```
+
+Choose **spectrogram** for a changing line or decaying tail. This example
+shows 16–18 kHz from 1 to 1.6 s on a 48 kHz source.
+
+```bash
+~/.venvs/audio-investigation/bin/audio-investigation plot clip.wav --kind spectrogram --output band.png \
+  --channels 1 --start-frame 48000 --stop-frame 76800 \
   --window-frames 480 --hop-frames 240 --band-hz 16000 18000
 ```
 
 Check [source selection](signal-analysis.md#select-the-evidence),
-`support` and the returned `output`. Show the requested image with
+`support.status` and the file at `output`. Show the requested image with
 source channels in panel order, absolute time and relevant limits.
 Keep the settings and source identity with the local result.
 
