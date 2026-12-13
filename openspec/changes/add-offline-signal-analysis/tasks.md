@@ -144,5 +144,43 @@ the full normal-speed mean mix without analysis.
 
 ## 6. Integrated verification
 
-- [ ] 6.1 Run `python -m unittest discover -s toolkit/tests` and the documented skill checks once in the WSL environment. Confirm existing inspection, rendering, coverage and listening checks still pass. Record versions, results, any skipped checks and unresolved limitations.
-- [ ] 6.2 From an unrelated directory exercise the installed API, command and skill on the same fresh recording without a project, hardware, service or presentation path. Verify source identity, actual measured scope, numerical agreement, evidence boundaries and cleanup. Record any unavailable live skill check as outstanding.
+- [x] 6.1 Run `python -m unittest discover -s toolkit/tests` and the documented skill checks once in the WSL environment. Confirm existing inspection, rendering, coverage and listening checks still pass. Record versions, results, any skipped checks and unresolved limitations.
+- [x] 6.2 From an unrelated directory exercise the installed API, command and skill on the same fresh recording without a project, hardware, service or presentation path. Verify source identity, actual measured scope, numerical agreement, evidence boundaries and cleanup. Record any unavailable live skill check as outstanding.
+
+### Section 6 verification, 13 December 2026
+
+Used Ubuntu 26.04 on WSL2 with the editable toolkit and versions in
+section 3, zstandard 0.26.0, FFmpeg and FFprobe 8.0.1-3ubuntu2 and Node
+24.18.0. `pip check` found no broken requirements.
+
+All 97 toolkit tests passed, including MP3 input, inspection, rendering,
+coverage, accounting and recovery. All eight [installed caller checks](../../../docs/listening-evaluation.md#check-the-caller-offline)
+passed from outside the checkout. Neither suite skipped any tests. The
+caller checks used real temporary ledgers and checkpoints with simulated
+transport and audio delivery.
+
+Generated the [known selection](../../../docs/listening-evaluation.md#measure-a-known-selection)
+in an empty directory under `/tmp` with `PYTHONPATH` unset. No project,
+device or service was needed. With presentation withheld for the combined
+request, the mono mix over [48000, 76800) remained unheard and unmeasured.
+There was no attempt, receipt, judgment or charge.
+
+- `inspect` identified 76801 frames at 48 kHz across three channels.
+  Traced the installed skill's time example to `analyze` on original
+  channel 2 alone over [48000, 76800). The skill example, installed CLI
+  and Python result after source close returned identical summaries.
+  All matched the WAV SHA-256 and the expected 28800 frames. Half were
+  zero and half had magnitude 0.5 FS, giving RMS including DC of
+  0.5/√2 FS (−9.0309 dBFS relative to 1 FS).
+- Across the full solo, one positive endpoint and no negative hits left
+  prior clipping and audible impact unresolved. Raw tracks 2 and 0 matched
+  independent PCM sums of squares at −13.2884 and −2.4988 dBFS RMS.
+  Both lacked programme assignments, so LUFS remained unavailable.
+- Both input hashes stayed unchanged. Only explicit export added
+  `crop.json`, with six consecutive 4800-frame windows from frame 48000
+  and no loudness blocks. Verified removal of the temporary directory.
+
+[Live checks](../../../docs/listening-evaluation.md#exercise-live-presentation)
+remain outstanding for independent clean-session routing, actual receipt
+and follow-up, concealed listening, transport loss and cross-conversation
+recovery. This was a sighted offline walkthrough in the current session.
