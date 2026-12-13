@@ -2,7 +2,9 @@
 
 The [decision record](decisions.md) sets direction. The installed build
 at `e126a9c` [passed the 0.1 readiness review](listening-evaluation.md#release-review-on-13-december-2026).
-Versioning and publication remain separate. Use the [OpenSpec
+The [0.1.0 packaging checks](listening-evaluation.md#version-010-packaging-checks-on-13-december-2026)
+cover the subsequent fixes offline. See the [release notes](releases/v0.1.0.md)
+for setup and limitations. Use the [OpenSpec
 workspace](../openspec/changes/) for actual changes and status. Roadmap
 names and later milestone numbers are planning proposals.
 

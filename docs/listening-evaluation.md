@@ -637,6 +637,31 @@ delivery and attributable judgments. General perceptual accuracy and
 human audibility remain open. Repeat affected checks when the interface,
 model or installation changes.
 
+### Version 0.1.0 packaging checks on 13 December 2026
+
+The [0.1.0 package](releases/v0.1.0.md) uses the code at `66f5f0c`.
+Since the live review, `7e09885` corrected source mapping for paired
+excerpts and `66f5f0c` tightened recording checks and retry eligibility.
+The following checks were offline. Fresh-session skill discovery, live
+delivery and isolated continuation were last witnessed at `e126a9c`.
+
+- All 177 toolkit tests and 16 installed caller tests passed without
+  skips. These covered paired review, changed recordings and recovery
+  with limited remaining budget. The caller tests simulated delivery.
+  All 17 OpenSpec specifications passed strict validation.
+- The refreshed editable install passed `pip check`. Outside the checkout,
+  both that install and a separately installed wheel using the same
+  dependencies reported `0.1.0`. The [Python and CLI crop checks](#check-the-installed-tools-independently)
+  matched the stored PCM words on both installs.
+- The editable install rejected a missing raw rate and recovered with
+  the rate supplied. The six RMS windows, spectrogram and half-speed
+  WAV matched the [known selection](#measure-a-known-selection).
+  Both input hashes were unchanged.
+
+The WSL environment used Python 3.14.4, NumPy 2.5.5, SciPy 1.18.1,
+SoundFile 0.14.0, libsndfile 1.2.2, Matplotlib 3.11.2, Zstandard 0.26.0,
+FFmpeg and FFprobe 8.0.1, Node 24.18.0 and OpenSpec 2.2.0.
+
 ## Compare event positions
 
 **Coordinator procedure.** Keep this section, the generator, keys, measurements

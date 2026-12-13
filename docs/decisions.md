@@ -133,7 +133,7 @@ inconsistent responses. Algorithm selection remains open.
 
 ## Offline implementation on 13 December 2026
 
-The 0.1 development build uses the [explicit personal skill](../README.md#install-the-personal-skill-in-wsl)
+Version 0.1.0 uses the [explicit personal skill](../README.md#install-the-personal-skill-in-wsl)
 at `~/.codex/skills/audio-investigation` and the [editable toolkit](../toolkit/README.md#install-in-wsl)
 in `~/.venvs/audio-investigation`. The [command and Python examples](architecture.md#offline-analysis)
 cover the installed operations. [WAV, FLAC and described raw PCM](../toolkit/README.md#open-a-lossless-recording)
