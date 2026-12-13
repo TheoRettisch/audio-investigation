@@ -31,10 +31,40 @@ and its reserved material separate.
 
 ## 4. Compare spectra and events on the originals
 
-- [ ] 4.1 Add [spectral comparisons](design.md#5-compare-the-original-spectral-and-event-evidence) with physical apertures, common bandwidth, line evidence and qualified band-power differences. Verify the two-rate 1 kHz example and retain single-side findings when a compatible delta lacks support. Document the settings and limitations with that example.
-- [ ] 4.2 Expose the complete scored detector stream internally without changing the existing scan. Implement bounded candidate association with original IDs, support and elapsed-time tolerance. Run existing event checks and verify that changing the display limit cannot hide a valid counterpart from the comparison counts.
-- [ ] 4.3 Exercise ambiguous attacks, a controlled one-sided event, an unsupported region and an event beyond overlap. Check both anchors and the signed time remaining after the reference shift. Document how to trace an omitted candidate and why unmatched detections leave the cause open.
-- [ ] 4.4 Check a long generated scan once with fixed settings and a late residual peak. Record resource use separately from decoder storage. Verify complete counts, bounded summaries, index cleanup and explicit failure without truncation on a simulated storage error.
+- [x] 4.1 Add [spectral comparisons](design.md#5-compare-the-original-spectral-and-event-evidence) with physical apertures, common bandwidth, line evidence and qualified band-power differences. Verify the two-rate 1 kHz example and retain single-side findings when a compatible delta lacks support. Document the settings and limitations with that example.
+- [x] 4.2 Expose the complete scored detector stream internally without changing the existing scan. Implement bounded candidate association with original IDs, support and elapsed-time tolerance. Run existing event checks and verify that changing the display limit cannot hide a valid counterpart from the comparison counts.
+- [x] 4.3 Exercise ambiguous attacks, a controlled one-sided event, an unsupported region and an event beyond overlap. Check both anchors and the signed time remaining after the reference shift. Document how to trace an omitted candidate and why unmatched detections leave the cause open.
+- [x] 4.4 Check a long generated scan once with fixed settings and a late residual peak. Record resource use separately from decoder storage. Verify complete counts, bounded summaries, index cleanup and explicit failure without truncation on a simulated storage error.
+
+### Section 4 verification, 13 December 2026
+
+Used fresh WSL2 processes outside the checkout with Python 3.14.4,
+editable toolkit 0.1.0.dev0, NumPy 2.5.5, SciPy 1.18.1, SoundFile 0.14.0,
+libsndfile 1.2.2, SQLite 3.46.1 and one OpenBLAS thread. Compared two
+mono 48 kHz s16le inputs at zero shift. Set each sample to +4096
+except for +12288 impulses every 480 frames starting at frame 241.
+Changed B's last impulse to +20480. Used 100 ms Hann windows in 900–1100 Hz,
+the default revision 1 scans, 1 ms tolerance and a display limit of five.
+
+| Observation | 5 s | 300 s |
+| --- | ---: | ---: |
+| Peak process RSS through input validation, KiB | 40,664 | 40,844 |
+| Peak process RSS through comparison, KiB | 51,428 | 51,480 |
+| Comparison time, seconds | 0.37 | 18.52 |
+| Temporary index bytes at close | 827,392 | 49,172,480 |
+| Serialized summary bytes | 44,182 | 44,413 |
+| Complete windows per side | 99 | 5,999 |
+| Unique matches / omitted examples | 500 / 495 | 30,000 / 29,995 |
+
+Both raw inputs used direct reads with no decoder scratch files.
+Compressed input storage remains separate. These process high-water
+marks include Python and the decoder. The index used a 2 MiB page cache
+and held all 60,000 long-scan hits on disk. Both summaries kept five
+chronological matches. The long scan measured −0.25 FS at frame
+14,399,761 on both sides and RMS 0.25/√14,400,000 FS. Checked input
+hashes and index directory removal. A separate three-page SQLite limit
+forced `SQLITE_FULL` during B's scan. The comparison returned `io_error`,
+removed its index and produced no partial result.
 
 ## 5. Produce requested views and matched excerpts
 

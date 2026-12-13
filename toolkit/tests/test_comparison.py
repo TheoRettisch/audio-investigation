@@ -2,6 +2,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -9,7 +10,7 @@ from unittest.mock import patch
 import numpy as np
 import soundfile as sf
 
-from audio_investigation import AudioError, RawPCM, compare, open_audio
+from audio_investigation import AudioError, RawPCM, compare, detect_events, open_audio
 
 
 class RecordingComparison(unittest.TestCase):
@@ -278,7 +279,7 @@ class RecordingComparison(unittest.TestCase):
             right = y.select(96000, 144120, [0, 2, 3])
             options = dict(pairs=[(2, 0), (0, 2), (3, 3)], timing="align", max_lag_frames=480)
             summary = compare(left, right, reference=((1, 24000, 48000), (1, 72080, 96000)),
-                              **options).summary()
+                              events=True, **options).summary()
             # A different explicit reference is silent, despite a perfect target pair.
             failed = compare(left, right, reference=((1, 0, 24000), (1, 48000, 72000)),
                              **options).summary()
@@ -292,6 +293,15 @@ class RecordingComparison(unittest.TestCase):
         self.assertEqual(moved["residual"]["extremum"], {
             "signed_fs": -0.5, "a_frames": [60024, 60025], "b_frames": [108144, 108145],
         })
+        events = summary["events"]["bases"]
+        before = events["original"]["pairs"][0]["by_category"]["impulse"]
+        self.assertEqual(before, {"a": {"unmatched": 1}, "b": {"unmatched": 1}})
+        after = events["aligned"]["pairs"][0]
+        match, = [e for e in after["examples"] if e["category"] == "impulse"]
+        self.assertEqual((match["a"]["key"], match["b"]["key"]),
+                         ("2/impulse/60000/60001", "0/impulse/108144/108145"))
+        self.assertEqual((match["a"]["anchor_frame"], match["b"]["anchor_frame"]), (60000, 108144))
+        self.assertEqual(match["difference_seconds_ratio"], [1, 2000])  # +24 frames
         self.assertEqual(clean["residual"]["rms_fs"], 0)
         self.assertEqual(unrelated["similarity"], "weak")
         self.assertIsNone(unrelated["polarity"])
@@ -524,6 +534,161 @@ class RecordingComparison(unittest.TestCase):
         self.assertIsNone(views["common_rate"])
         self.assertEqual(views["common_rate_reason"], "unsupported_rate_ratio")
         self.assertEqual(views["aligned_reason"], "unsupported_rate_ratio")
+
+    def test_spectra_use_native_apertures_and_shared_elapsed_boundaries(self):
+        x = 0.5 * np.sin(2 * np.pi * 1000 * np.arange(44100) / 44100)
+        t = np.arange(48000) / 48000
+        y = 0.25 * np.sin(2 * np.pi * 1000 * t) + 0.5 * np.sin(2 * np.pi * 23000 * t)
+        sf.write(self.a, np.r_[np.ones(7), x], 44100, subtype="DOUBLE")
+        self.b.write_bytes(np.r_[np.ones(13), y].astype("<f8").tobytes())
+        raw = RawPCM(48000, 1, "f64le", "interleaved")
+        with open_audio(self.a) as left, open_audio(self.b, raw=raw) as right:
+            a, b = left.select(7), right.select(13)
+            opts = dict(spectrum=True, band_hz=(900, 1100), resample=True, lag_frames=1)
+            spectra = compare(a, b, **opts).summary()["spectrum"]
+            common = compare(a, b, spectrum=True).summary()["spectrum"]
+            with self.assertRaisesRegex(AudioError, "band_hz"):
+                compare(a, b, spectrum=True, band_hz=(0, 23000))
+
+        self.assertEqual(common["full"]["b"]["unexamined_bands_hz"], [[22050, 24000]])
+        self.assertEqual(common["bases"]["original"]["pairs"][0]["band_power_difference_db_reason"],
+                         "unequal_bin_coverage")  # Nyquist on A alone
+        for side, length in (("a", 4410), ("b", 4800)):
+            self.assertEqual(spectra["full"][side]["settings"]["window_frames"], length)
+        pair, = spectra["bases"]["original"]["pairs"]
+        self.assertAlmostEqual(pair["a"]["band_power_fs2"], 0.125)
+        self.assertAlmostEqual(pair["b"]["band_power_fs2"], 0.03125)
+        self.assertAlmostEqual(pair["band_power_difference_db"], 6.0206, delta=0.01)
+        line, = pair["lines"]["matches"]
+        self.assertEqual((line["a_hz"], line["b_hz"]), (1000, 1000))
+        self.assertAlmostEqual(line["peak_difference_db"], 6.0206, delta=0.01)
+        # Inside the filtered timing support, simultaneous boundaries occur
+        # at A offsets 147k - 1 and B offsets 160k, for k = 1 ... 299.
+        aligned = spectra["bases"]["aligned"]
+        self.assertEqual(aligned["a"]["frames"], [7 + 146, 7 + 43952])
+        self.assertEqual(aligned["b"]["frames"], [13 + 160, 13 + 47840])
+        self.assertAlmostEqual(aligned["pairs"][0]["band_power_difference_db"], 6.0206, delta=0.01)
+
+    def test_only_shared_spectral_support_contributes_and_line_ties_stay_unresolved(self):
+        # A 100 ms Hann rounds to 1103 frames here. Both B peaks lie
+        # exactly one first-null radius from A on a non-integral Hz grid.
+        phase = 2 * np.pi * np.arange(1103) / 1103
+        samples = np.zeros((2206, 4))
+        samples[:1103, 0] = samples[:1103, 1] = 0.5 * np.sin(101 * phase)
+        samples[:1103, 2] = 0.25 * (np.sin(99 * phase) + np.sin(103 * phase))
+        samples[1103:, 2] = 0.9 * np.sin(101 * phase)  # Louder unmatched tail.
+        samples[:1103, 3] = sum(0.03 * np.sin(k * phase) for k in range(50, 551, 50))
+        sf.write(self.a, samples, 11025, subtype="DOUBLE")
+        with open_audio(self.a) as source:
+            spectra = compare(source.select(0, 1103, [1, 0]), source.select(channels=[3, 2]),
+                              pairs=[(0, 2), (1, 3)], spectrum=True).summary()["spectrum"]
+        tied, crowded = spectra["bases"]["original"]["pairs"]
+        self.assertAlmostEqual(tied["b"]["band_power_fs2"], 0.0625)
+        self.assertGreater(spectra["full"]["b"]["findings"][1]["band_power_fs2"], 0.125)
+        self.assertEqual(tied["lines"]["status"], "ambiguous")
+        self.assertEqual(tied["lines"]["matches"], [])
+        self.assertEqual(crowded["lines"]["matches_reason"], "omitted_lines")
+
+    def test_spectra_retain_one_sided_and_incompatible_observations(self):
+        sf.write(self.a, np.full(4410, 0.25), 44100)
+        self.b.write_bytes(bytes.fromhex("0010") * 4800)
+        raw = RawPCM(48000, 1, "s16le", "interleaved")
+        with open_audio(self.a) as left, open_audio(self.b, raw=raw) as right:
+            a, b = left.select(), right.select()
+            short = compare(a, right.select(0, 4799), spectrum=True).summary()["spectrum"]
+            for ms, reason in ((5, "unequal_apertures"), (10, "unequal_averaging")):
+                result = compare(a, b, spectrum=True, window_ms=ms).summary()
+                pair, = result["spectrum"]["bases"]["original"]["pairs"]
+                self.assertEqual(pair["band_power_difference_db_reason"], reason)
+                self.assertAlmostEqual(pair["b"]["band_power_fs2"], 0.125**2)
+                if ms == 5:
+                    self.assertEqual(result["settings"]["window_frames"]["a"], 221)
+            for options in (dict(window_ms=5), dict(spectrum=True, window_ms=True),
+                            dict(spectrum=True, window_ms=0.07)):
+                with self.assertRaisesRegex(AudioError, "window_ms"):
+                    compare(a, b, **options)
+
+        self.assertAlmostEqual(short["full"]["a"]["findings"][0]["band_power_fs2"], 0.25**2)
+        self.assertEqual(short["full"]["b"]["support"]["status"], "insufficient_frames")
+        pair, = short["bases"]["original"]["pairs"]
+        self.assertEqual(pair["band_power_difference_db_reason"], "insufficient_frames")
+
+    def test_event_association_uses_every_hit_and_exact_elapsed_tolerance(self):
+        a = np.full(7 + 13230, 4096, dtype=np.int16)
+        b = np.full(13 + 14400, 4096, dtype="<i2")
+        # A at 250 ms, B at 251 ms. Earlier gaps outrank the impulse on B.
+        a[7 + 11025] = b[13 + 12048] = 16384
+        for start in range(1200, 10000, 800):
+            b[13 + start:13 + start + 96] = 0
+        sf.write(self.a, a, 44100, subtype="PCM_16")
+        self.b.write_bytes(b.tobytes())
+        raw = RawPCM(48000, 1, "s16le", "interleaved")
+        with open_audio(self.a) as left, open_audio(self.b, raw=raw) as right:
+            x, y = left.select(7), right.select(13)
+            parent = detect_events(y, limit=1).summary()
+            limited = compare(x, y, events=True, limit=1).summary()["events"]
+            more = compare(x, y, events=True, limit=50).summary()["events"]
+            exact = compare(x, y, events=True, event_tolerance_ms=0).summary()["events"]
+        self.assertEqual(limited["scans"]["b"], parent)
+        self.assertEqual(parent["findings"]["candidates"][0]["category"], "gap")
+        first, = limited["bases"]["original"]["pairs"]
+        all_hits, = more["bases"]["original"]["pairs"]
+        self.assertEqual(first["by_category"], all_hits["by_category"])
+        self.assertEqual(first["by_category"]["impulse"], {"a": {"matched": 1}, "b": {"matched": 1}})
+        self.assertEqual(first["omitted"], all_hits["total"] - 1)
+        self.assertEqual(first["examples"], all_hits["examples"][:1])
+        match, = [e for e in all_hits["examples"] if e["status"] == "matched"]
+        self.assertEqual(match["b"]["scan_id"], parent["findings"]["scan_id"])
+        self.assertEqual(match["b"]["key"], "0/impulse/12061/12062")
+        self.assertEqual(match["difference_seconds_ratio"], [1, 1000])
+        self.assertEqual(exact["bases"]["original"]["pairs"][0]["counts"]["a"]["unmatched"], 1)
+
+    def test_competing_impulses_and_coverage_are_distinct_from_a_missing_detection(self):
+        samples = np.full((7200, 2), 0.125)
+        samples[[32, 1500, 3000, 4799, 4800, 5500], 0] = 0.5
+        samples[[32, 1480, 1520], 1] = 0.5
+        sf.write(self.a, samples, 48000)
+        with open_audio(self.a) as source:
+            a = source.select(channels=[0])
+            events = compare(a, source.select(0, 4800, [1]), events=True).summary()["events"]
+            short = compare(a, source.select(0, 80, [1]), events=True).summary()["events"]
+        pair, = events["bases"]["original"]["pairs"]
+        # A cropped scan of the overlap would lose the return at 4801.
+        self.assertEqual([(e["status"], (e.get("a") or e["b"])["anchor_frame"])
+                          for e in pair["examples"]], [
+            ("matched", 32), ("ambiguous", 1480), ("ambiguous", 1500), ("ambiguous", 1520),
+            ("unmatched", 3000), ("truncated", 4799), ("out_of_overlap", 5500),
+        ])
+        self.assertEqual(pair["counts"]["b"]["ambiguous"], 2)
+        # Both recordings still have the sample at 32, but the short B
+        # scan lacks either guarded flank for testing the join.
+        limited, = short["bases"]["original"]["pairs"]
+        self.assertEqual(limited["examples"][0]["status"], "unsupported")
+        self.assertEqual(limited["examples"][0]["a"]["anchor_frame"], 32)
+        self.assertEqual(limited["counts"]["a"]["unmatched"], 0)
+
+    def test_full_event_index_aborts_instead_of_returning_a_partial_scan(self):
+        samples = np.full((4800, 2), 0.125)
+        samples[240, 0] = 0.5
+        samples[240::96, 1] = 0.5
+        sf.write(self.a, samples, 48000)
+        connect = sqlite3.connect
+        indexes = []
+
+        def small_index(path):
+            indexes.append(Path(path))
+            db = connect(path)
+            # Allow the first side to finish but deny growth on the second.
+            db.execute("PRAGMA page_size = 4096")
+            db.execute("PRAGMA max_page_count = 3")
+            return db
+
+        with open_audio(self.a) as source, patch.object(sqlite3, "connect", small_index):
+            with self.assertRaisesRegex(AudioError, "B: .*event index") as error:
+                compare(source.select(channels=[0]), source.select(channels=[1]), events=True, limit=1)
+        self.assertEqual(error.exception.code, "io_error")
+        self.assertEqual(error.exception.__cause__.sqlite_errorcode, sqlite3.SQLITE_FULL)
+        self.assertFalse(indexes[0].parent.exists())
 
     def test_pairs_require_selected_one_to_one_endpoints(self):
         sf.write(self.a, np.zeros((2, 3)), 48000)

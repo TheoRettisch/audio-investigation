@@ -1,8 +1,10 @@
 """Selection-relative comparison rows and their absolute source coordinates."""
 
 from contextlib import contextmanager
+from dataclasses import dataclass
 from fractions import Fraction
 import math
+from numbers import Real
 
 import numpy as np
 
@@ -19,6 +21,68 @@ def on_side(name):
         raise AudioError(exc.code, f"{name}: {exc.message}") from exc
     except ArithmeticError as exc:
         raise AudioError("analysis_failed", f"{name}: cannot represent measurements: {exc}") from exc
+
+
+def milliseconds_setting(value, name, *, allow_zero=False):
+    if isinstance(value, Real) and not isinstance(value, bool):
+        try:
+            ms = float(value)
+            if math.isfinite(ms) and (ms > 0 or (allow_zero and ms == 0)):
+                return ms
+        except OverflowError:
+            pass
+    sign = "nonnegative" if allow_zero else "positive"
+    raise AudioError("invalid_analysis", f"{name} must be finite and {sign} in milliseconds")
+
+
+@dataclass(frozen=True)
+class NativeInterval:
+    """Paired elapsed seconds on A. Add delay to read B on its own clock."""
+
+    start: Fraction
+    stop: Fraction
+    delay: Fraction
+    timing: str
+
+    def summary(self):
+        return {
+            "timing": self.timing, "lag_seconds_ratio": self.delay.as_integer_ratio(),
+            "a_start_seconds_ratio": self.start.as_integer_ratio(),
+            "a_stop_seconds_ratio": self.stop.as_integer_ratio(),
+        }
+
+    def shared_frames(self, a, b):
+        """Round inward to simultaneous native boundaries without stepping a grid."""
+        fa, fb = a.metadata.rate_hz, b.metadata.rate_hz
+        # The delay is integral on the lower clock. On the higher clock
+        # the elapsed position must be a multiple of 1/gcd(Fa, Fb).
+        frequency = math.gcd(fa, fb)
+        offset = self.delay if fb > fa else 0
+        first = math.ceil((self.start + offset) * frequency)
+        end = math.floor((self.stop + offset) * frequency)
+        if first >= end:
+            return None
+        times = [Fraction(k, frequency) - offset for k in (first, end)]
+        return {
+            "a": [a.start_frame + int(t * fa) for t in times],
+            "b": [b.start_frame + int((t + self.delay) * fb) for t in times],
+            "rounded_inward": times != [self.start, self.stop],
+        }
+
+
+def native_intervals(views):
+    """Conversion and gain alone do not introduce new timing hypotheses."""
+    duration = Fraction(*views["original"]["support"]["shared_duration_seconds_ratio"])
+    yield "original", NativeInterval(Fraction(0), duration, Fraction(0), "selection_starts")
+    aligned = views.get("aligned")
+    if aligned and aligned["pairs"]:
+        support = aligned["support"]
+        first, stop = support["a"]["paired_grid_frames"]
+        rate = support["grid_rate_hz"]
+        yield "aligned", NativeInterval(
+            Fraction(first, rate), Fraction(stop, rate), Fraction(support["lag_frames"], rate),
+            aligned["operations"][0]["basis"],
+        )
 
 
 class Grid:

@@ -21,6 +21,9 @@ from ._transients import Transients, chunks, milliseconds
 
 
 _REVISION = 1
+_TRANSIENT_DB = 18
+_DROP_DB = 20
+_REPEAT_FRAMES = (64, 128, 256)
 _ORDER = {"counter": 0, "gap": 1, "repeat": 2, "impulse": 3, "step": 3,
           "attenuation": 4, "ringing": 5, "burst": 6, "zero_run": 7}
 
@@ -42,7 +45,10 @@ def _range(first, end):
 
 
 class Scan:
-    def __init__(self, view, *, transient_db, drop_db, min_gap_frames, repeat_frames, counter_channel):
+    def __init__(
+        self, view, *, transient_db=_TRANSIENT_DB, drop_db=_DROP_DB, min_gap_frames=None,
+        repeat_frames=_REPEAT_FRAMES, counter_channel=None,
+    ):
         if not isinstance(view, Selection):
             raise AudioError("invalid_selection", "Supply a selection from source.select()")
         view._source._check_open()
@@ -304,19 +310,26 @@ def _rank(scan, limit, details):
 
 @memory_guard("event detection")
 def detect_events(
-    selection, *, limit=10, transient_db=18, drop_db=20, min_gap_frames=None,
-    repeat_frames=(64, 128, 256), counter_channel=None, details=None,
+    selection, *, limit=10, transient_db=_TRANSIENT_DB, drop_db=_DROP_DB, min_gap_frames=None,
+    repeat_frames=_REPEAT_FRAMES, counter_channel=None, details=None,
 ):
     """Rank local candidates on an open selection and optionally stream every finding."""
     limit = integer_setting(limit, "limit")
     if details is not None and not isinstance(details, LocalOutput):
         raise AudioError("invalid_analysis", "Supply an open local_output for event details")
+    return scan_events(
+        selection, limit=limit, records=details, output=details, transient_db=transient_db,
+        drop_db=drop_db, min_gap_frames=min_gap_frames, repeat_frames=repeat_frames,
+        counter_channel=counter_channel,
+    )
+
+
+def scan_events(selection, *, limit, records, output=None, **options):
+    """Send every scored candidate to records before reducing the review list."""
     try:
         with np.errstate(over="raise", invalid="raise", divide="raise", under="ignore"):
-            scan = Scan(selection, transient_db=transient_db, drop_db=drop_db,
-                        min_gap_frames=min_gap_frames, repeat_frames=repeat_frames,
-                        counter_channel=counter_channel)
-            findings = _rank(scan, limit, details)
+            scan = Scan(selection, **options)
+            findings = _rank(scan, limit, records)
     except ArithmeticError as exc:
         raise AudioError("analysis_failed", f"Cannot represent event measurements: {exc}") from exc
     return investigation_result(
@@ -335,5 +348,5 @@ def detect_events(
             "Only specified adjacent lengths are checked. Equal samples do not prove duplication. "
             "Missing values depend on a correct counter assumption and imply no loss on other channels.",
         ],
-        output=details,
+        output=output,
     )

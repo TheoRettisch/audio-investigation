@@ -9,8 +9,10 @@ import json
 import numpy as np
 
 from ._alignment import MIN_STRENGTH, estimate, paired_correlation
+from ._comparison_events import compare_events, event_settings
 from ._comparison_gain import fit_gain
 from ._comparison_grid import Grid, on_side, overlap, paired_blocks
+from ._comparison_spectrum import compare_spectra, spectrum_settings
 from ._formats import AudioError
 from ._levels import Power, _level, _missing
 from ._processing import MAX_RATE_FACTOR
@@ -451,6 +453,7 @@ def _comparison_id(inputs, settings, method):
 def compare(
     a: Selection, b: Selection, *, pairs=None, timing="none", max_lag_frames=None,
     reference=None, lag_frames=None, resample=False, match_gain=None,
+    spectrum=False, band_hz=None, window_ms=None, events=False, event_tolerance_ms=None, limit=None,
 ) -> Investigation:
     """Compare open selections using ordered (A, B) source channel indices.
 
@@ -461,6 +464,10 @@ def compare(
     Set resample=True to compare unlike rates on the lower nominal clock.
     match_gain=(i, j, first, stop) fits one positive B multiplier on that
     mapped pair and absolute A interval for a separate numerical view.
+    Set spectrum=True for native spectra in a common band_hz with a
+    physical window_ms (default 100 ms).
+    Set events=True to associate native detections within event_tolerance_ms
+    (default 1 ms). The display limit never restricts the search.
     """
     inputs = {}
     for side, view in (("a", a), ("b", b)):
@@ -477,13 +484,17 @@ def compare(
         **_timing_settings(a, b, mapping["pairs"], timing, max_lag_frames, reference, lag_frames),
         "resample": resample,
         **_gain_settings(a, mapping["pairs"], match_gain),
+        **spectrum_settings(a, b, spectrum, band_hz, window_ms),
+        **event_settings(events, event_tolerance_ms, limit),
     }
-    method = {"name": "compare", **method_versions(3), "minimum_strong_correlation": MIN_STRENGTH}
+    method = {"name": "compare", **method_versions(4), "minimum_strong_correlation": MIN_STRENGTH}
     try:
         with np.errstate(over="raise", invalid="raise", divide="raise", under="ignore"):
             views, grids, parent = _base_views(a, b, settings)
             timing_result = _timing(views, grids, parent, settings)
             gain_result = _match_gain(views, grids, parent, settings)
+            spectral_result = compare_spectra(a, b, views, settings)
+            event_result = compare_events(a, b, views, settings)
     except ArithmeticError as exc:
         raise AudioError("analysis_failed", f"Cannot represent A/B measurements: {exc}") from exc
     limitations = []
@@ -509,6 +520,8 @@ def compare(
         },
         "timing": timing_result,
         "gain": gain_result,
+        "spectrum": spectral_result,
+        "events": event_result,
         "views": views,
         "limitations": [
             "Selection starts define elapsed zero. Synchrony and common content are unverified.",

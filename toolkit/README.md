@@ -714,6 +714,105 @@ passage itself would hide that difference there. The numerical
 balance, sign and its parent's support. Inspect `original` and the
 unscaled parent alongside it.
 
+### Compare native spectra
+
+Use `spectrum=True` to measure both originals. For example, take one second
+of a 1 kHz sine at 0.5 FS peak in a 44.1 kHz mono file and 0.25 FS peak
+in a 48 kHz mono file.
+
+```python
+from audio_investigation import compare, open_audio
+
+with open_audio("a44100.wav") as left, open_audio("b48000.wav") as right:
+    result = compare(left.select(), right.select(), spectrum=True,
+                     window_ms=100, band_hz=(900, 1100))
+
+spectra = result.summary()["spectrum"]
+pair = spectra["bases"]["original"]["pairs"][0]
+print(pair["a"]["band_power_fs2"], pair["b"]["band_power_fs2"])
+print(pair["band_power_difference_db"], pair["lines"])
+```
+
+Expect 0.125 and 0.03125 FS², or about **+6.0206 dB** from
+`10 log10(PA/PB)`. Both lines land at 1000 Hz. The default 100 ms
+periodic Hann spans 4410 and 4800 native frames, giving 10 Hz bins
+and a 20 Hz matching tolerance. Durations round to nearest frames
+with ties up and need at least four frames. The natural FFT uses a
+half-window hop rounded down, with a shorter final hop if needed.
+
+The default band runs from DC through the lower Nyquist frequency.
+Here B above 22050 Hz is unexamined. Both inclusive band edges must
+fit both recordings. Check `full.a` and `full.b` for the individual
+settings, resolution, exclusions and findings, even when only one
+selection fits a complete window. The paired measurements use the
+shared duration at original timing and, when applied, the aligned
+coverage rounded inward to simultaneous native frame boundaries.
+Neither filtering nor gain matching changes the samples measured here.
+
+Read `band_power_difference_db_reason` when the difference is null.
+Zero power, insufficient support, unequal physical windows, different
+averaging schedules or unequal bin coverage prevent a ratio. Including
+Nyquist on only one side gives that endpoint different weighting.
+Line matching uses the larger main-lobe half-width. Competing peaks,
+limited context or omitted lines can leave correspondence unresolved.
+Leakage can bias both frequency and level. These measurements cannot
+establish that a component is absent or identify a transfer function.
+
+### Relate original event candidates
+
+Set `events=True` to run the [revision 1 detector](#choose-sensitivity-and-check-support)
+once per original selection. For the [lead-in example](#estimate-a-delay-without-fitting-away-the-change),
+keep the same crops and reference. Suppose A channel 2 has an impulse
+at frame 60000 and B channel 0 has one at 108144.
+
+```python
+from audio_investigation import compare, open_audio
+
+with open_audio("a.wav") as left, open_audio("b.wav") as right:
+    a = left.select(48000, 96000, [2])
+    b = right.select(96000, 144120, [0])
+    result = compare(a, b, timing="align", max_lag_frames=480,
+                     reference=((1, 24000, 48000), (1, 72080, 96000)),
+                     events=True, event_tolerance_ms=1, limit=10)
+
+events = result.summary()["events"]
+for name, basis in events["bases"].items():
+    pair = basis["pairs"][0]
+    print(name, pair["counts"], pair["by_category"].get("impulse"), pair["omitted"])
+    for item in pair["examples"]:
+        if item["status"] == "matched":
+            print(item["a"]["key"], item["b"]["key"], item["difference_seconds"])
+```
+
+The original separation of +144 frames exceeds the default inclusive
+1 ms tolerance. After the +120-frame reference shift, B is still
+**+24 frames (+0.0005 s) later**. The anchors stay at 60000 and 108144.
+Positive differences mean later in B. Times use each source rate and
+crop origin. Zero tolerance requires exact coincidence. The tolerance
+is independent of detector precision and alignment uncertainty.
+
+Each match requires exactly one same-category candidate in range in
+both directions on the mapped channels. Competing endpoints remain
+`ambiguous`. An event outside paired coverage is `out_of_overlap`.
+One that crosses a boundary or has an unobserved zero-run edge is
+`truncated`. With no eligible search location on the other side the
+result is `unsupported`. Even a searched but `unmatched` detection may
+reflect different flanks, thresholds, masking or timing. Coincidence
+cannot establish a shared cause, and a missing detection cannot prove
+a lost sound or a defect.
+
+`scans.a` and `scans.b` retain the original ranked summaries. All
+detections participate before display limits. Each pair reports counts
+per side, with a match counted once in `total`, and the earliest `limit`
+examples (default ten) plus `omitted`. To trace a candidate outside
+either list, rerun `detect_events` on that **same selection**, including
+channel order, with [full local detail](#locate-event-candidates).
+Check its `findings.scan_id` against the corresponding scan, then look
+up the record by key or source channel, category and absolute bounds.
+Cropping to the event changes detector context and the scan ID.
+Comparison uses a private temporary SQLite index whose disk usage
+grows with detections. An index failure stops the comparison.
+
 ## Stream local investigation outputs
 
 Compute investigation results on an **open selection**. After a successful
