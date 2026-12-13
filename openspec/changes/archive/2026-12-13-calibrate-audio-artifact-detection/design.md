@@ -3,8 +3,8 @@
 ## Context
 
 The [proposal](proposal.md) follows the synthetic study of 13 December 2026.
-The [generator](../../../evaluation/calibration.py) and
-[protocol](../../../docs/research/artifact-calibration.md) are in the
+The [generator](../../../../evaluation/calibration.py) and
+[protocol](../../../../docs/research/artifact-calibration.md) are in the
 repository. The study's `measure.py` and `score.py` were temporary. The
 following observations explain the trials and give a way to check a replay.
 
@@ -37,7 +37,7 @@ These observations set no release thresholds.
 
 Add a runner and scorer beside the generator. Recreate the useful parts
 of the temporary scripts from the protocol if the originals expire.
-Pin the [revision 1 settings](../../../toolkit/README.md#choose-sensitivity-and-check-support)
+Pin the [revision 1 settings](../../../../toolkit/README.md#choose-sensitivity-and-check-support)
 and baseline code (`543520b`) explicitly. Recording only
 the installed package version would allow a later editable install to
 change the reference. Retain a reproducible way to run that revision
@@ -114,7 +114,7 @@ combination separately before considering it for release.
 
 ### 4. Score two stages against one key
 
-Use the [family matching rules](../../../docs/research/artifact-calibration.md#score-the-search-and-shortlist-separately).
+Use the [family matching rules](../../../../docs/research/artifact-calibration.md#score-the-search-and-shortlist-separately).
 Derive frame tolerances from source rate and frequency tolerance from
 reported resolution. Match exact impulse and step anchors, exact zero
 runs, both repeat intervals, both attenuation edges within 2 ms, ringing

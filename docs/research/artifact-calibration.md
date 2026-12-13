@@ -465,7 +465,7 @@ burst, repeat, ringing and step as missing.
 
 Full assignments and demotions stayed identical. Family first surfaced
 one repeat, attenuation, ringing tail and burst per seed. The percentile
-order surfaced a burst and an impulse. The [earlier study](../../openspec/changes/calibrate-audio-artifact-detection/design.md#context)
+order surfaced a burst and an impulse. The [earlier study](../../openspec/changes/archive/2026-12-13-calibrate-audio-artifact-detection/design.md#context)
 reported one percentile match on the first seed. Its exact reference
 and tie convention were unspecified. The figures here use the frozen
 reference and midranks above. Both general reports replayed byte for

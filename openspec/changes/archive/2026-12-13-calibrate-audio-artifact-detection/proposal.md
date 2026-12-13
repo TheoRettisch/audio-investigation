@@ -11,7 +11,7 @@ budget.
 ## What Changes
 
 - Turn the temporary measurement and scoring scripts into reusable offline
-  evaluation tools alongside [the generator](../../../evaluation/calibration.py).
+  evaluation tools alongside [the generator](../../../../evaluation/calibration.py).
   Preserve revision 1 as a reproducible baseline.
 - Compare shortlist policies first. Give different event families a chance
   to appear within the same ten places across all channels. Score questions
@@ -43,14 +43,14 @@ alternative review orders and screening settings.
 
 ## Impact
 
-Schedule this [0.1 increment](../../../docs/roadmap.md#recommended-openspec-sequence)
+Schedule this [0.1 increment](../../../../docs/roadmap.md#recommended-openspec-sequence)
 after `add-audio-artifact-analysis`. Leave its sections 4–7 intact and use
 the resulting waveforms, spectrograms and contextual excerpts to inspect
 misses. Start before `add-recording-comparison`, which can proceed in
 parallel, and report the outcome to final skill integration and release
 verification.
 
-Extend `evaluation/` and the [calibration protocol](../../../docs/research/artifact-calibration.md).
+Extend `evaluation/` and the [calibration protocol](../../../../docs/research/artifact-calibration.md).
 Keep recordings, keys, scan details and results outside the checkout.
 Any adopted policy updates the toolkit method revision, documentation
 and skill guidance. Ordinary offline scans require no corpus or service.

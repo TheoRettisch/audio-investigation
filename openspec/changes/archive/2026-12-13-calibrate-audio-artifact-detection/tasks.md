@@ -10,7 +10,7 @@ the wider trials outside CI and all study data outside the checkout.
 - [x] 1.1 Add an offline runner beside `evaluation/calibration.py` for matched control and marked scans. Pin revision 1, save the manifest, full detail, timings and peak memory, and verify that replay recovers the exact summary keys and omissions. Reject incomplete or misbound detail.
 - [x] 1.2 Implement family-specific matching and control checks. Use a small independent example with competing matches to verify maximum count, minimum error, duplicate attribution and withheld control credit. Check original indices and rate-derived tolerances on a reordered crop.
 - [x] 1.3 Derive eligibility and negative exposure from each scan's settings and support. Report full and top-ten recall, misses, exclusions, omissions, timing, duplicates and alarm rates by recording and family. Check the four-mark example and unavailable rates at zero exposure.
-- [x] 1.4 Document the replay commands in the [protocol](../../../docs/research/artifact-calibration.md). Run both development seeds in fresh temporary directories and reconcile any differences from the [study](design.md#context), including the six unsupported marks and zero default top-ten matches. Record versions and keep historical scores out of regression assertions.
+- [x] 1.4 Document the replay commands in the [protocol](../../../../docs/research/artifact-calibration.md). Run both development seeds in fresh temporary directories and reconcile any differences from the [study](design.md#context), including the six unsupported marks and zero default top-ten matches. Record versions and keep historical scores out of regression assertions.
 
 ## 2. Reserve recordings and prepare independent controls
 
@@ -36,14 +36,14 @@ the wider trials outside CI and all study data outside the checkout.
 
 - [x] 5.1 Freeze the [acceptance criteria](design.md#5-measure-review-and-decide-before-release) in a dated trial plan before opening the holdout. Specify numeric gains, coverage minima, family tolerances, review and resource budgets. Check that a failed family limit or missing required time prevents adoption.
 - [x] 5.2 Run the frozen paired comparison once on authorized unseen recordings with verified copies and timed reviews. Report paired differences and counts per recording, session and family. If required evidence is unavailable, identify the shortfall and leave validation outstanding.
-  - [Insufficient evidence](../../../docs/research/artifact-calibration.md#holdout-status-on-13-december-2026) on 13 December 2026. The 12 reserved sessions remain unopened. Both holdout comparisons are outstanding.
-- [x] 5.3 Record each decision against the frozen limits, including the general shortlist result. Update the release verification guidance and [open questions](../../../docs/open-questions.md#artifact-analysis) with the outcome and limits, keeping private evidence local. Verify that mixed or insufficient evidence retains revision 1 and that any retuning uses a new holdout.
+  - [Insufficient evidence](../../../../docs/research/artifact-calibration.md#holdout-status-on-13-december-2026) on 13 December 2026. The 12 reserved sessions remain unopened. Both holdout comparisons are outstanding.
+- [x] 5.3 Record each decision against the frozen limits, including the general shortlist result. Update the release verification guidance and [open questions](../../../../docs/open-questions.md#artifact-analysis) with the outcome and limits, keeping private evidence local. Verify that mixed or insufficient evidence retains revision 1 and that any retuning uses a new holdout.
 - [x] 5.4 For a qualified change, implement the frozen policy with bounded storage, update method metadata, toolkit examples and skill guidance, and check installed Python and CLI against the validated order. Extend existing event or caller tests only for uncovered regressions. Otherwise verify unchanged defaults and document the reason.
 - [x] 5.5 Exercise the installed result on a dense mixed recording from outside the checkout. Check stable limits, exact omissions, full detail and source-bound excerpt lookup. Confirm bounded working storage at fixed settings and run the affected toolkit and installed skill checks. Record versions and remaining release limitations.
 
 ### Section 5 verification, 13 December 2026
 
-**5.3 — Decisions.** [Both proposals lack held-out evidence](../../../docs/research/artifact-calibration.md#release-decisions-on-13-december-2026).
+**5.3 — Decisions.** [Both proposals lack held-out evidence](../../../../docs/research/artifact-calibration.md#release-decisions-on-13-december-2026).
 Simulated reports with a five-point overall gain and a five-point gap
 loss met both recall limits. One losing session still forced retention.
 Missing reviews or a previously seen session gave insufficient evidence.
@@ -52,7 +52,7 @@ or digest. A fresh independent group passed the inventory check.
 
 **5.4 — Unchanged defaults.** With neither proposal qualified, kept the
 revision 1 implementation, method metadata, examples and skill guidance.
-Compared installed Python and CLI defaults with [the pinned scanner](../../../docs/research/artifact-calibration.md#replay-revision-1)
+Compared installed Python and CLI defaults with [the pinned scanner](../../../../docs/research/artifact-calibration.md#replay-revision-1)
 on both copies of a fresh development fixture (`--seed 20261223 --sensitivity`).
 Summaries agreed apart from detail paths and every detail record matched.
 At 48 kHz the margins were 18 and 20 dB, minimum zero run 48 frames,
@@ -95,10 +95,10 @@ With the correct binding the solo spanned [286609, 286993). At quarter
 speed and 24 kHz with 240 leading silent frames, the decoded peak at 624
 mapped from [624, 626) to [286801, 286802). Padding mapped to no source
 and the original digest stayed unchanged. Also checked the [installed
-shortlist exercise](../../../docs/listening-evaluation.md#find-an-event-outside-the-top-ten)
+shortlist exercise](../../../../docs/listening-evaluation.md#find-an-event-outside-the-top-ten)
 against its generated control.
 
-All 21 evaluation, 139 toolkit and 12 [installed caller checks](../../../docs/listening-evaluation.md#check-the-caller-offline)
+All 21 evaluation, 139 toolkit and 12 [installed caller checks](../../../../docs/listening-evaluation.md#check-the-caller-offline)
 passed without skips. `pip check` found no broken requirements. The caller
 checks simulate delivery. No listening occurred. These generated checks
 leave real-world recall, alarm rates and timed holdout review unresolved.
