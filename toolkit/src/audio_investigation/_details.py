@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack
 import json
+import logging
 import os
 import tempfile
 
@@ -19,6 +20,7 @@ def publish_details(path, summary, windows, blocks, sections):
     if os.path.lexists(path):
         raise AudioError("invalid_analysis", f"Choose a new detail path. Already exists: {path}")
     summary["details"] = path
+    published = False
     try:
         with ExitStack() as cleanup:
             with tempfile.NamedTemporaryFile(
@@ -35,8 +37,16 @@ def publish_details(path, summary, windows, blocks, sections):
                 raise AudioError(
                     "invalid_analysis", f"Choose a new detail path. Already exists: {path}"
                 ) from exc
+            published = True
     except OSError as exc:
-        raise AudioError("io_error", f"Cannot write analysis details to {path}: {exc}") from exc
+        if not published:
+            raise AudioError("io_error", f"Cannot write analysis details to {path}: {exc}") from exc
+        # The destination already owns the complete file. Only the temporary name remains.
+        if not isinstance(exc, FileNotFoundError):
+            logging.getLogger(__name__).warning(
+                "Published analysis details to %r but could not remove temporary link %r: %s",
+                path, staged.name, exc,
+            )
     except ValueError as exc:
         raise AudioError("analysis_failed", f"Cannot encode analysis details: {exc}") from exc
     return summary

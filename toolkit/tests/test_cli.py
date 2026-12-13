@@ -152,6 +152,23 @@ class RecordingCommands(unittest.TestCase):
             message = self.assert_analysis_error("io_error")
         self.assertIn("storage failure", message)
 
+    def test_analyze_cleanup_failure_after_publication_keeps_success(self):
+        sf.write(self.path, [0.25], 48000, format="WAV")
+        output = self.path.with_suffix(".json")
+        with (
+            patch("os.unlink", side_effect=PermissionError("cleanup denied")),
+            self.assertLogs("audio_investigation", level="WARNING") as warnings,
+        ):
+            status = main(["analyze", str(self.path), "--details", str(output)])
+            self.assertEqual(status, 0, self.stderr.getvalue())
+
+        summary = json.loads(self.stdout.getvalue())
+        self.assertEqual(summary["details"], str(output))
+        self.assertEqual(json.loads(output.read_text())["summary"], summary)
+        leftover, = set(output.parent.iterdir()) - {self.path, output}
+        self.assertTrue(leftover.samefile(output))
+        self.assertIn(str(leftover), warnings.output[0])
+
     def test_invalid_channel_preserves_python_error(self):
         sf.write(self.path, [[0.0, 0.0]], 48000, format="WAV")
         with open_audio(self.path) as source:

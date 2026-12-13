@@ -448,7 +448,14 @@ The writer streams records into a private file in the destination directory,
 then flushes and closes it before publishing by hard link. Existing paths,
 including links to the source, are refused. A handled write or close failure
 removes the unfinished file. The Python result remains usable for another
-attempt. On [failure](#handle-failures) the command leaves stdout empty.
+attempt.
+
+Once the writer creates the destination link, the export is complete.
+If removing the temporary link fails, Python logs its path. The CLI shows the
+warning on stderr, prints the usual summary on stdout and exits 0. The
+published file is ready to use. No retry is needed.
+
+On [failure](#handle-failures) the command leaves stdout empty.
 Exit 1 gives JSON `code` and `message` on stderr. Exit 2 gives syntax help.
 
 ### Budget memory and disk
