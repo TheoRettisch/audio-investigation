@@ -11,7 +11,7 @@ from unittest.mock import patch
 import numpy as np
 import soundfile as sf
 
-from audio_investigation import AudioError, RawPCM, analyze, open_audio, render, spectrum
+from audio_investigation import AudioError, RawPCM, analyze, detect_events, open_audio, render, spectrum
 from audio_investigation._cli import main
 
 
@@ -107,6 +107,43 @@ class RecordingCommands(unittest.TestCase):
             expected = analyze(source.select(channels=[2, 0]), loudness_weights=[(0, 1), (2, 1.41)])
         self.assertEqual(summary, {**expected.summary(), "details": str(output)})
         self.assertEqual(json.loads(output.read_text())["summary"], summary)
+
+    def test_events_use_original_indices_and_forward_detection_settings(self):
+        samples = np.zeros((76801, 3), dtype="<i2")
+        samples[48000:76800, 0] = np.arange(28800)
+        samples[61000:76800, 0] += 3
+        samples[60000, 2] = 24576
+        samples[60100, 1] = samples[76800, 2] = 32767
+        self.path.write_bytes(samples.tobytes())
+        output = self.path.with_suffix(".json")
+        status = main([
+            "events", str(self.path), "--raw-rate-hz", "48000", "--raw-channels", "3",
+            "--raw-format", "s16le", "--raw-layout", "interleaved", "--channels", "2,0",
+            "--start-frame", "48000", "--stop-frame", "76800", "--counter-channel", "0",
+            "--limit", "1", "--drop-db", "25", "--transient-db", "21",
+            "--min-gap-frames", "80", "--repeat-frames", "32", "64", "--details", str(output),
+        ])
+        self.assertEqual(status, 0, self.stderr.getvalue())
+        summary = json.loads(self.stdout.getvalue())
+        skip, = summary["findings"]["candidates"]
+        self.assertEqual((skip["source_index"], skip["anchor_frame"], skip["evidence"]["missing_count"]),
+                         (0, 61000, 3))
+        detail = json.loads(output.read_text())
+        impulse, = [h for h in detail["records"] if h["category"] == "impulse"]
+        self.assertEqual((impulse["source_index"], impulse["anchor_frame"], impulse["evidence"]["peak_fs"]),
+                         (2, 60000, 0.75))
+        with open_audio(self.path, raw=RawPCM(48000, 3, "s16le", "interleaved")) as source:
+            expected = detect_events(
+                source.select(48000, 76800, [2, 0]), counter_channel=0, limit=1,
+                transient_db=21, drop_db=25, min_gap_frames=80, repeat_frames=[32, 64],
+            )
+        self.assertEqual(summary, {**expected.summary(), "details": str(output)})
+        self.assertEqual(set(output.parent.iterdir()), {self.path, output})
+
+    def test_events_reject_unselected_counter_even_on_one_frame(self):
+        sf.write(self.path, np.zeros((1, 3)), 48000, format="WAV", subtype="PCM_16")
+        self.assert_analysis_error("invalid_analysis", "--channels", "2,0", "--counter-channel", "1",
+                                   command="events")
 
     def test_spectrum_selects_a_high_band_and_streams_the_last_short_hop(self):
         time = np.arange(9650) / 48000

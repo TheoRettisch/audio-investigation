@@ -546,6 +546,103 @@ You own the published file. Choose a new path outside the checkout and
 allow disk space for all records, even those omitted from the summary.
 Short crops still incur [full validation and decoder storage](#open-compressed-recordings).
 
+## Locate event candidates
+
+Use `events` or `detect_events` on the original selection. The scanner
+works at source rate on each requested channel independently. The same
+raw description and crop options as `inspect` apply. A summary alone
+creates no files or listening state.
+
+Try this small three-channel fixture in a fresh temporary directory.
+Channel 1 and frame 76800 are outside the requested scope.
+
+```python
+import numpy as np
+
+words = np.full((80000, 3), 4096, dtype="<i2")
+words[60000, 2] = 12288
+words[61920, 2] = -20480
+words[60000, 1] = words[76800, 2] = 32767
+words.tofile("events.pcm")
+```
+
+```bash
+audio-investigation events events.pcm \
+  --raw-rate-hz 48000 --raw-channels 3 --raw-format s16le --raw-layout interleaved \
+  --start-frame 48000 --stop-frame 76800 --channels 2,0 --limit 1 --details scan.json
+```
+
+The larger jump at 61920 wins the one-place shortlist. Retrieve the
+earlier event from the local detail and check it against the Python scan.
+
+```python
+import json
+from pathlib import Path
+from audio_investigation import RawPCM, detect_events, open_audio
+
+raw = RawPCM(48000, 3, "s16le", "interleaved")
+with open_audio("events.pcm", raw=raw) as source:
+    result = detect_events(source.select(48000, 76800, [2, 0]), limit=1)
+
+summary = result.summary()
+found = summary["findings"]
+print(found["total"], found["omitted"], found["candidates"][0]["anchor_frame"])  # 2 1 61920
+detail = json.loads(Path("scan.json").read_text())
+assert detail["summary"] == {**summary, "details": "scan.json"}
+early, = [h for h in detail["records"] if h["anchor_frame"] == 60000]
+assert early["scan_id"] == found["scan_id"]
+print(early["key"], early["evidence"]["jump_fs"])  # 2/impulse/60000/60001 0.25
+```
+
+Keep the parent `input`, `method`, `settings` and `findings.scan_id` with
+the record. The scan ID binds the bytes, interpretation, selection and
+detector settings independently of output path and limit. Each key is
+local to that scan. Use `source_index`, `channel_role`, absolute
+`[start_frame, stop_frame)` and `anchor_frame` to locate it. Check
+`support_frames`, `edge_flags` and `evidence` for the wider measurement
+interval, missing context, signed values, references, thresholds and timing
+precision. On MP3 the clock and all comparisons refer to decoded samples.
+
+### Choose sensitivity and check support
+
+Revision 1 uses provisional screening settings. Python keywords replace
+hyphens with underscores. Use positive finite dB margins and positive
+integer lengths and limits. Durations round to frames, ties up, minimum
+one. Cells start at the selection origin and span about 1 ms. Read
+`support` for the searched channels, eligible anchor ranges, complete
+windows, unused tail and any insufficient support. A crop changes the
+available context. An empty search can still miss weak or masked events.
+
+| Evidence | Screening rule and limits |
+| --- | --- |
+| Impulse or step | `--transient-db 18` above the larger median absolute first difference from available 20 ms flanks, with a one-cell guard around the anchor cell. The floor is one signed PCM code or 1e−12 FS for floats. A prompt return within one cell belongs to the excursion. A step marks only its first changed frame. |
+| Exact zeros | `--min-gap-frames` defaults to one cell. A `gap` requires activity in both nearest cells and the median of up to 20 cells on each side. Other observed runs are `zero_run`. A cropped run can continue beyond the selection. |
+| Nonzero attenuation | `--drop-db 20` below the quieter flanking 20-cell median RMS for 2–20 complete cells. Interior RMS gives the contrast. Adjacent samples refine the edges, which remain estimates at cell resolution. |
+| Burst or ringing | Two cells must rise by the transient margin above the preceding floored median RMS. Bursts span 2–20 cells and clear both flanks. Ringing requires a consistent prominent line in eleven roughly 5 ms Hann windows, with at least seven falling hops and 6 dB decay over ten hops. The reported tail ends at the last measured window. A burst with the same onset is retained as corroboration. |
+| Adjacent repeats | `--repeat-frames 64 128 256` checks every offset for those distinct lengths. Compare native signed words or stored float bits where available. Inspect both intervals. The scanner groups successive matches, suppresses constant blocks and qualifies low diversity, sustained patterns and consecutive samples at full scale. Near matches and other lengths remain untested. |
+| Counter departure | Only declare `--counter-channel I` for a selected signed PCM channel expected to increment by one without wrap or reset. Audio heuristics skip that index. A forward skip gives conditional missing **values** between observed words. A duplicate or reversal contradicts the assumption. No frame is inserted or moved. |
+
+### Read the shortlist
+
+`--limit` defaults to ten across all channels. Check `findings.by_category`,
+`by_channel`, `total` and `omitted`. The complete scan prioritizes counter
+departures, active-flanked gaps, isolated repeats, abrupt changes, attenuation,
+ringing and bursts. Limited context lowers priority. Ambiguous repeats
+and zeros without sustained flanks come last. Within class, stronger
+events precede weaker ones. Ties favor earlier starts, then lower source
+indices and stable keys. The exact sort fields are in `settings.priority`.
+
+Long intentional silences can fill a shortlist. Check the full records or
+rescan the relevant interval. An attack or resonance can be intentional.
+Equal blocks and zero runs establish neither a device fault nor lost audio.
+Priority alone cannot establish audibility or probability.
+
+For full Python detail, pass `details=out` using the
+[outer output context](#stream-local-investigation-outputs). All candidates
+stream to `records` in detection order, including the shortlist. Allow
+space for dense signals. The scanner retains bounded context, lag history
+and the shortlist. Loading the entire JSON as above suits small files only.
+
 ## Measure spectra over time
 
 Use `spectrum` on the original recording. It accepts the same raw description,

@@ -5,7 +5,7 @@ from contextlib import nullcontext
 import json
 import sys
 
-from . import AudioError, RawPCM, analyze, local_output, open_audio, render, spectrum
+from . import AudioError, RawPCM, analyze, detect_events, local_output, open_audio, render, spectrum
 from ._results import memory_guard
 
 
@@ -64,6 +64,18 @@ def main(argv=None):
         help="Power weights by source index (0 for LFE, 1 or 1.41)",
     )
     analysis.add_argument("--details", metavar="PATH", help="Write windows and blocks to new JSON")
+    events = commands.add_parser(
+        "events", help="Rank source-rate event candidates and print JSON", allow_abbrev=False
+    )
+    _input_options(events)
+    events.add_argument("--limit", type=int, default=10, help="Global shortlist size (default 10)")
+    events.add_argument("--transient-db", type=float, default=18, help="Jump and attack margin")
+    events.add_argument("--drop-db", type=float, default=20, help="Minimum RMS attenuation")
+    events.add_argument("--min-gap-frames", type=int, help="Minimum exact zero run (default 1 ms)")
+    events.add_argument("--repeat-frames", type=int, nargs="+", action="extend",
+                        help="Adjacent block lengths (default 64 128 256)")
+    events.add_argument("--counter-channel", type=int, help="Selected signed PCM +1 counter index")
+    events.add_argument("--details", metavar="PATH", help="Stream all event candidates to new JSON")
     spectra = commands.add_parser(
         "spectrum", help="Measure source-rate spectra and print JSON", allow_abbrev=False
     )
@@ -93,7 +105,8 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     nonfinite = ("-inf", "-infinity", "-nan")
     for i in range(len(argv) - 2, 0, -1):
-        if argv[i] in ("--quiet-dbfs", "--fundamental-hz", "--test-alias-hz"):
+        if argv[i] in ("--quiet-dbfs", "--fundamental-hz", "--test-alias-hz",
+                       "--transient-db", "--drop-db"):
             if argv[i + 1].lower() in nonfinite:
                 argv[i:i + 2] = [f"{argv[i]}={argv[i + 1]}"]
         elif argv[0] == "spectrum" and argv[i] == "--band-hz":
@@ -106,7 +119,8 @@ def main(argv=None):
     fields = (args.raw_rate_hz, args.raw_channels, args.raw_format, args.raw_layout)
     description = RawPCM(*fields) if any(value is not None for value in fields) else None
     try:
-        stream = args.command == "spectrum" and args.details is not None
+        investigation = args.command in ("spectrum", "events")
+        stream = investigation and args.details is not None
         with (
             memory_guard("recording access"),
             local_output(args.details) if stream else nullcontext() as details,
@@ -121,6 +135,12 @@ def main(argv=None):
                 result = analyze(
                     window, quiet_dbfs=args.quiet_dbfs, loudness_weights=args.loudness_weights
                 )
+            elif args.command == "events":
+                payload = detect_events(
+                    window, limit=args.limit, transient_db=args.transient_db, drop_db=args.drop_db,
+                    min_gap_frames=args.min_gap_frames, repeat_frames=args.repeat_frames or (64, 128, 256),
+                    counter_channel=args.counter_channel, details=details,
+                ).payload
             elif args.command == "spectrum":
                 # The result is already serialized before either context exits.
                 payload = spectrum(
@@ -143,7 +163,7 @@ def main(argv=None):
                 summary = result.summary()
                 if export:
                     summary["details"] = args.details
-            if args.command != "spectrum":
+            if not investigation:
                 payload = json.dumps(summary, allow_nan=False)
         if export:
             result.write_details(args.details)

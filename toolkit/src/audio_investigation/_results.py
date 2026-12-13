@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib.metadata import version
 import json
+import operator
 from platform import python_version
 
 import numpy as np
@@ -22,6 +23,17 @@ def memory_guard(operation):
             "resource_exhausted",
             f"Insufficient memory for {operation}. Reduce the selection or free memory.",
         ) from exc
+
+
+def integer_setting(value, name, minimum=1):
+    if not isinstance(value, (bool, np.bool_)):
+        try:
+            count = operator.index(value)
+            if count >= minimum:
+                return count
+        except TypeError:
+            pass
+    raise AudioError("invalid_analysis", f"{name} must be an integer of at least {minimum}")
 
 
 def input_fields(selection):

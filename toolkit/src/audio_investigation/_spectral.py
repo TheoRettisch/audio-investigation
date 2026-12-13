@@ -3,24 +3,13 @@
 from bisect import bisect_left, bisect_right
 import math
 from numbers import Real
-import operator
 import sys
 
 import numpy as np
 
 from ._formats import AudioError
+from ._results import integer_setting
 from ._selection import Selection
-
-
-def _frames(value, name, minimum):
-    if not isinstance(value, (bool, np.bool_)):
-        try:
-            count = operator.index(value)
-            if count >= minimum:
-                return count
-        except TypeError:
-            pass
-    raise AudioError("invalid_analysis", f"{name} must be an integer of at least {minimum}")
 
 
 def frequency(value, name):
@@ -62,11 +51,11 @@ class SpectralGrid:
         if window_frames is None:
             self.length = max(4, min((self.rate + 5) // 10, available))
         else:
-            self.length = _frames(window_frames, "window_frames", 4)
-        self.hop = self.length // 2 if hop_frames is None else _frames(hop_frames, "hop_frames", 1)
+            self.length = integer_setting(window_frames, "window_frames", 4)
+        self.hop = self.length // 2 if hop_frames is None else integer_setting(hop_frames, "hop_frames")
         if self.hop > self.length:
             raise AudioError("invalid_analysis", "hop_frames cannot exceed window_frames")
-        self.fft = self.length if fft_frames is None else _frames(fft_frames, "fft_frames", self.length)
+        self.fft = self.length if fft_frames is None else integer_setting(fft_frames, "fft_frames", self.length)
         self.band = _band(band_hz, self.rate)
         if self.fft > sys.maxsize // (16 * len(selection.channels)):
             raise AudioError(
@@ -189,13 +178,13 @@ class SpectralGrid:
             factors[-1] = 1
         return factors
 
-    def spectra(self):
-        """Yield absolute starts and full one-sided peak and density rows per channel."""
+    def spectra(self, windows=None):
+        """Transform complete windows from the grid or a local attack buffer."""
         if not self.count:
             return
         weights = np.hanning(self.length + 1)[:-1] if self.window == "hann" else np.ones(self.length)
         g = self.factors()
-        for start, samples in self.windows():
+        for start, samples in self.windows() if windows is None else windows:
             # Scale each channel independently before the transform. Restore powers
             # only after normalization so intermediate squares need not fit.
             weighted = samples.T * weights

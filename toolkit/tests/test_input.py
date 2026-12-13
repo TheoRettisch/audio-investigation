@@ -15,7 +15,7 @@ import numpy as np
 import soundfile as sf
 import zstandard as zstd
 
-from audio_investigation import AudioError, RawPCM, analyze, open_audio, render
+from audio_investigation import AudioError, RawPCM, analyze, detect_events, open_audio, render
 
 
 def chunk(tag, data):
@@ -459,7 +459,9 @@ class RecordingInput(unittest.TestCase):
 
     @requires_mp3
     def test_mp3_window_uses_sequential_decode_without_xing(self):
-        data = mp3()
+        # Repeat a complete stream without a duration tag. After the first
+        # pass the decoder has the same history at each subsequent join.
+        data = mp3() * 3
         self.path.write_bytes(data)
         linear = subprocess.check_output([
             "ffmpeg", "-v", "error", "-i", self.path, "-f", "f64le", "pipe:1",
@@ -477,6 +479,16 @@ class RecordingInput(unittest.TestCase):
             summary = window.summary()
             self.assertEqual(copy["input"], summary)
             result = analyze(window)
+            length = len(expected) // 3
+            repeated = source.select(length)
+            scan = detect_events(repeated, repeat_frames=[length]).summary()
+            self.assertEqual(scan["input"], repeated.summary())
+            match, = [h for h in scan["findings"]["candidates"] if h["category"] == "repeat"]
+            self.assertEqual(match["anchor_frame"], 2 * length)
+            self.assertEqual(match["evidence"]["comparison"], "decoded_values_only")
+            with self.assertRaises(AudioError) as caught:
+                detect_events(window, counter_channel=0)
+            self.assertEqual(caught.exception.code, "invalid_analysis")
         self.assertTrue(created and all(file.closed for file in created))
         measured = result.summary()
         self.assertEqual(measured["input"], summary)
