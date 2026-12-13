@@ -4,8 +4,9 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from uuid import uuid4
 
-from audio_investigation import AudioError, RawPCM, open_audio, render
+from audio_investigation import AudioError, RawPCM, map_position, open_audio, render
 from audio_investigation.budget import Balance, Policy
 from audio_investigation.ledger import Ledger
 from audio_investigation.recovery import Run
@@ -255,6 +256,27 @@ class ListeningRecovery(unittest.TestCase):
                 self.assertEqual(request["items"][success], result)
                 self.assertIsNone(request["intended"])
                 self.assertIsNone(request["unregistered"])
+
+    def test_sighted_review_keeps_both_sections_of_one_pair(self):
+        with Run.create("Compare the passages") as run:
+            handle = run.handle
+            item = run.add_pair(
+                self.copy(run, 100, 160), self.copy(run, 130, 190), gap_frames=17,
+                item_id=uuid4().hex, batch_id=uuid4().hex,
+            )
+
+        with Run.open(handle) as run:
+            review = run.sighted_review()
+            self.assertEqual(review["pending"], {item: "eligible"})
+            first, second = review["requests"]
+            self.assertEqual(first["pair_frames"], (0, 60))
+            self.assertEqual(second["pair_frames"], (77, 137))
+            for section, start in ((first, 100), (second, 130)):
+                self.assertEqual(section["registered"], [(start, start + 60)])
+                self.assertEqual(map_position(section["items"][item], 0)["source_frame"], start)
+            # Only coverage combines the overlapping source passages.
+            view, = review["coverage"]
+            self.assertEqual(view["requested"], [(100, 190)])
 
     def test_source_coverage_separates_views_conditions_and_numerical_work(self):
         with Run.create("Describe") as run:

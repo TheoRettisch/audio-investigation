@@ -44,13 +44,28 @@ def _view(result, condition):
     return view
 
 
+def _sections(row, result, pair_frames=None):
+    """Keep the item ID and locate each source render in the joined WAV."""
+    if "segments" not in result:
+        yield row, pair_frames, result
+        return
+    offset = 0 if pair_frames is None else pair_frames[0]
+    for segment in result["segments"]:
+        frames = offset + segment["start"], offset + segment["stop"]
+        yield from _sections(row, segment["render"], frames)
+
+
+def _verified_sections(db, verify):
+    for row in db.execute("SELECT item_id, parent_id, condition FROM items ORDER BY rowid"):
+        yield from _sections(row, verify(row["item_id"]))
+
+
 def requests(db, verify):
     """Account for preparation per parent, even when two requests have the same view."""
     groups = {}
     identities = {}
-    for row in db.execute("SELECT item_id, parent_id, condition FROM items ORDER BY rowid"):
+    for row, pair_frames, result in _verified_sections(db, verify):
         item, parent, condition = row
-        result = verify(item)
         intended = result.get("requested_frames")
         # Matched members share a parent but use different source timelines.
         side = None
@@ -58,7 +73,7 @@ def requests(db, verify):
             comparison = result["comparison"]
             side = comparison["side"]
             intended = comparison["passage"][side]["actual_frames"]
-        key = (parent or item, side)
+        key = (parent or item, side, pair_frames)
         candidate = {k: v for k, v in result.get("candidate", {}).items()
                      if k != "intersection_frames"}
         identity = encode([intended, _view(result, condition), candidate])
@@ -67,6 +82,8 @@ def requests(db, verify):
         group = groups.setdefault(key, dict(
             parent_id=parent, condition=condition, intended=intended, registered=[], items={},
         ))
+        if pair_frames is not None:
+            group["pair_frames"] = pair_frames
         mapping = result["mapping"]
         start, stop = mapping["source_start_frame"], mapping["source_stop_frame"]
         if intended is not None and not intended[0] <= start < stop <= intended[1]:
@@ -82,24 +99,19 @@ def requests(db, verify):
     return list(groups.values())
 
 
-def _items(db):
+def _coverage_sections(db):
     for row in db.execute("""
         SELECT i.*, j.attempt_id IS NOT NULL AS judged,
                EXISTS(SELECT 1 FROM receipts r WHERE r.item_id=i.item_id
                       AND r.evidence='received') AS presented
         FROM items i LEFT JOIN judgments j USING(item_id) ORDER BY i.rowid
     """):
-        result = json.loads(row["render"])
-        if "segments" in result:
-            for segment in result["segments"]:
-                yield row, segment["render"]
-        else:
-            yield row, result
+        yield from _sections(row, json.loads(row["render"]))
 
 
 def coverage(db):
     groups = {}
-    for row, result in _items(db):
+    for row, _, result in _coverage_sections(db):
         view = _view(result, row["condition"])
         group = groups.setdefault(encode(view), dict(
             **view, requested=[], presented=[], judged=[], numerical=[]

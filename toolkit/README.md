@@ -1637,6 +1637,13 @@ The installed helper saves `requested_frames` with each prepared window
 and `candidate` for event solos. Without a saved extent, `intended` and
 `unregistered` are unknown. Keep any missing event association unverified.
 
+For a pair added with `run.add_pair()` in an unprotected run, `requests`
+lists the source sections in playback order. They share one item ID and
+attempt history. Each entry's `pair_frames` gives its half-open interval
+in the joined WAV.
+Subtract the interval start before using `map_position` on that entry's
+`items[item]` render. The gap between sections has no source frames.
+
 Record actual numerical inspection with `run.examined(item, start, stop)`
 in absolute source frames. `run.coverage()` returns half-open unions of
 registered work per source, channel contributions and listening condition.
