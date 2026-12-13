@@ -181,11 +181,28 @@ configuration and referenced coefficients together. Trace each input
 through mixing, gains, polarity, delays, IIR and FIR stages to its outputs.
 Use a separate impulse on each input to check the rendered routes and
 responses against the design, including outputs that should stay silent.
-Check channel isolation, stability, driver protection, headroom at intermediate
-sums and outputs, and total latency. Reject candidates with unsupported
-stages, missing kernels or coefficients for the wrong rate. Compare
-responses at the same frequencies in Hz and delays in seconds across rates.
-Verify live rate transitions separately under the owner's procedure.
+Check stability, driver protection and [end-to-end latency](acoustics.md#driver-alignment-and-end-to-end-latency).
+Reject candidates with unsupported stages, missing kernels or coefficients
+for the wrong rate. Compare responses at the same frequencies in Hz and
+delays in seconds across rates.
+
+At each rate also check identical L/R, opposite-polarity L/R and concurrent
+independent sources such as music and navigation. At each intermediate sum
+and output, derive the expected signal, cancellation and channel isolation
+from the declared routes and gains. Use the input bounds and correlation
+assumptions to bound the combined peak. Report headroom as the margin to
+that stage's limit. Independent sources can still peak together.
+
+For example, a hypothetical mono subwoofer mix $(L+R)/2$ preserves the
+level of identical inputs and cancels equal inputs of opposite polarity.
+With identical inputs, an unscaled $L+R$ would be 6.02 dB above either
+input before clipping.
+
+For linear time-invariant paths starting at rest, superposition of the
+filtered inputs suffices. For nonlinear or history-dependent behavior,
+check simultaneous inputs at different levels, in different sequences
+and from specified initial states. Flag behavior the offline model cannot
+establish. Verify live rate transitions separately under the owner's procedure.
 
 During an authorized session, keep the baseline, proposed graph, application
 result and observed state distinct. Bind each capture to the graph and

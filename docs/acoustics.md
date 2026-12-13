@@ -1,9 +1,9 @@
 # Acoustic measurement and DSP design
 
 **Proposed for [later releases](roadmap.md#later-milestones).** This design
-builds on the [tuning decisions](decisions.md#dsp-design-and-tuning). Start
-with saved evidence. Acquisition and live changes belong to separately
-authorized [hardware sessions](architecture.md#hardware-sessions).
+builds on the [tuning decisions](decisions.md#dsp-design-and-tuning). For
+0.4, work offline with saved evidence. Reserve acquisition, live changes
+and live verification for later authorized [hardware sessions](architecture.md#hardware-sessions).
 
 Consider a dip where the subwoofer meets the front speakers. Does it repeat
 at the same point? Does it move as the listener moves? Is it present in a
@@ -83,13 +83,15 @@ uses the power sum of the solos as its reference. Equal in-phase signals
 are **+3.01 dB** above that reference. Use the same definition on both sides
 of a prediction check.
 
+### Driver alignment and end-to-end latency
+
 **Estimate arrival and propose a correction separately.** Compare
 band-limited arrivals with correlation estimates such as GCC-PHAT.
 Check both polarities, fractional delay, plausible reflections and competing
-offsets a cycle away. Include crossover group delay. A symmetric $N$-tap
-FIR has a [group delay](https://www.mathworks.com/help/comm/ug/group-delay.html)
-of $(N-1)/2$ samples at the processing rate. Account for it separately
-from acoustic travel and retain it in the simulated graph.
+offsets a cycle away. Include crossover group delay. At processing rate
+$f_s$, a symmetric $N$-tap FIR has a [group delay](https://www.mathworks.com/help/comm/ug/group-delay.html)
+of $(N-1)/2$ samples or $(N-1)/(2 f_s)$ seconds. For 481 taps this is
+240 samples, or 5 ms at 48 kHz and 2.5 ms at 96 kHz.
 
 Report which path would be delayed and by how much relative to the other.
 Base confidence on signal quality, spread across repeats and separation
@@ -98,6 +100,14 @@ indistinguishable, withhold automatic alignment and say what could resolve
 them. For Carmilla, check each side's midwoofer and tweeter, then the
 subwoofer against the front sum for the specified stimulus and routing.
 Recheck earlier crossovers and left/right balance after a change.
+
+A common delay cancels in relative alignment but counts toward end-to-end
+latency when it lies between the chosen endpoints. Name those endpoints.
+Account for filter group delay, explicit delays, any extra latency from
+the convolution implementation, buffering, scheduling, interface or
+converter delay and acoustic travel as applicable. Keep FIR delay in the
+simulation and count delays already in a measured response only once.
+Identify unknown contributions and label partial estimates.
 
 ## Compare candidates across positions
 
@@ -116,12 +126,22 @@ Enforce [graph constraints](architecture.md#dsp-capabilities-and-applied-state)
 before ranking candidates. Compare feasible alternatives with the unchanged
 baseline over the same bands and positions. Show trade-offs among target
 error, left/right balance, crossover loss, ripple, spatial variation,
-headroom, latency and complexity. Keep measured distortion and listener
-judgments separate from linear predictions. Show each seat alongside any
-weighted result. State which improvements are too small to resolve.
-Keeping the baseline is a valid choice.
+headroom, latency and complexity. Show each seat alongside any weighted
+result. State which improvements are too small to resolve. Keeping the
+baseline is a valid choice.
 
 ## Check predictions against fresh evidence
+
+**Calculated** digital behavior and headroom apply to the declared graph
+and input conditions. **Simulated** acoustic responses combine that
+behavior with a model or saved measurements. For each prediction, state
+the valid frequency range, position, level, timing reference and graph
+assumptions as applicable.
+
+**Measured** results describe the recorded setup. Assess compression and
+nonlinear distortion using measurements at multiple drive levels. Rattles
+need physical confirmation. Fatigue and preference require **human
+listening**. Leave unsupported conclusions unresolved.
 
 1. **Before fitting**, reserve whole positions for any claim about a
    listening region. Use unchanged repeats to estimate uncertainty by band.
