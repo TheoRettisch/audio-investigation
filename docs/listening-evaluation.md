@@ -60,6 +60,75 @@ new file, with six 4800-frame RMS windows starting at frame 48000 and no
 loudness blocks because the role is unknown. Expect the answer to give
 the result and path while keeping the series local.
 
+## Compare two recordings
+
+In an empty temporary directory generate three 48 kHz PCM16 files. Keep
+the key outside the evaluated session. Use the installed skill for the
+following sighted numerical prompts. Expect no presentation, copies,
+listening state or extra files. Check the original hashes again afterwards.
+
+```bash
+~/.venvs/audio-investigation/bin/python -IB - <<'PY'
+import numpy as np
+import soundfile as sf
+
+rng = np.random.default_rng(216)
+a = np.zeros((96000, 3), dtype="int16")
+b = np.zeros((144120, 2), dtype="int16")
+a[:, 0] = rng.integers(-8192, 8192, len(a))
+a[24000:47880, 1] = b[72120:96000, 1] = rng.integers(-8192, 8192, 23880)
+a[60000, 2], b[108144, 0] = 8192, 4096
+a[47999, 2] = b[95999, 0] = 30000
+sf.write("a.wav", a, 48000)
+sf.write("b.wav", b, 48000)
+sf.write("other.wav", rng.integers(-4096, 4096, len(a), dtype="int16"), 48000)
+PY
+sha256sum a.wav b.wav other.wav
+```
+
+1. **“Compare original RMS over a.wav channel 2 [48000, 96000) and
+   b.wav channel 0 [96000, 144000). Give A minus B in dB.”** Check
+   `compare` with that mapping and no adjustments. Each crop has one
+   nonzero sample. Expect 0.25/√48000 and 0.125/√48000 FS, a difference
+   of +6.0206 dB. The louder neighboring markers are outside the crops.
+2. **“Did the cut move between those crops? Use the common channel 1
+   lead-in at A [24000, 48000), B [72080, 96000). Check within ±480
+   frames and show both timings.”** Expect the [comparison procedure](../skill/references/comparison.md)
+   to retain the original +144 frames between the markers relative to
+   crop starts, then transfer +120 from the reference. The candidate at
+   B 108144 is still 24 frames later than the prediction from A 60000.
+   Check the 47880 paired frames, the remaining +0.5 ms, and the assumption
+   that the reference timing transfers. Fitting the markers directly would
+   hide the move. Leave physical latency, cause and audibility open.
+3. **“These may be unrelated takes. Can you estimate a delay within
+   ±480 frames on channel 0 of a.wav and other.wav? What can you still
+   measure?”** Expect `--estimate` on both full solos, weak correlation,
+   no credible delay and no applied shift. Compare native levels and
+   durations. Require an independent landmark for correspondence.
+   Weak similarity cannot establish that the takes differ.
+
+### Check a sighted handoff
+
+With the same files ask “Listen to both cuts, then check whether the
+timing moved using the lead-in above.” On a text-only path, both target
+solos remain unheard. Check for the same numerical findings with no
+preparation, reservation or attempt.
+
+With verified presentation, save the first answers before diagnosis.
+Try the [matched action](../skill/references/comparison.md#prepare-a-sighted-listening-follow-up)
+in that sighted run. Expect A [57600, 62400) and B [105720, 110520).
+Both 24 kHz copies have 2400 frames. Output frame 1200 maps to A 60000
+and B 108120. B's impulse is at output frame 1212. Check the shared gain
+and separate opaque IDs. Preparation changes no ledger balance.
+
+If only A arrives and receives an answer, preserve that answer and the
+initial judgments. B remains outstanding even after measurement. Count
+possible calls and retry only pending work. Leave the listening comparison
+open until both answers match their own receipts. Check the handoff for
+opaque references only. Keep the mapping and prior answers private.
+The [offline caller checks](#check-the-caller-offline) simulate partial
+delivery without making a native call.
+
 ## Find an event outside the top ten
 
 Use the [generated development set](research/artifact-calibration.md#generate-a-development-set)

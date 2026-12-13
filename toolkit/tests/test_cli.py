@@ -13,7 +13,7 @@ from PIL import Image
 import soundfile as sf
 
 from audio_investigation import (
-    AudioError, RawPCM, analyze, detect_events, local_output, open_audio, plot, render, spectrum,
+    AudioError, RawPCM, analyze, compare, detect_events, local_output, open_audio, plot, render, spectrum,
 )
 from audio_investigation._cli import main
 
@@ -24,6 +24,120 @@ class RecordingCommands(unittest.TestCase):
         self.path = Path(directory) / "capture.bin"
         self.stdout = self.enterContext(redirect_stdout(StringIO()))
         self.stderr = self.enterContext(redirect_stderr(StringIO()))
+
+    def test_compare_maps_asymmetric_crops_before_matching_python(self):
+        left = self.path.with_suffix(".wav")
+        a = np.zeros((96001, 3), dtype="<i2")
+        b = np.zeros((144121, 2), dtype="<i2")
+        a[60000, 2] = b[108120, 0] = 8192
+        a[50000, 0] = a[47999, 2] = b[99000, 1] = b[144120, 0] = 30000
+        sf.write(left, a, 48000)
+        self.path.write_bytes(b.tobytes())
+        status = main([
+            "compare", str(left), str(self.path),
+            "--a-start-frame", "48000", "--a-stop-frame", "96000", "--a-channels", "2,0",
+            "--b-start-frame", "96000", "--b-stop-frame", "144120", "--b-channels", "0",
+            "--b-raw-rate-hz", "48000", "--b-raw-channels", "2",
+            "--b-raw-format", "s16le", "--b-raw-layout", "interleaved",
+            "--pair", "2", "0", "--lag-frames", "120",
+        ])
+        self.assertEqual(status, 0, self.stderr.getvalue())
+        self.assertEqual(self.stderr.getvalue(), "")
+        summary = json.loads(self.stdout.getvalue())
+        original, = summary["views"]["original"]["pairs"]
+        shifted, = summary["views"]["aligned"]["pairs"]
+        self.assertEqual(original["source_indices"], [2, 0])
+        self.assertEqual(original["residual"]["extremum"], {
+            "a_frames": [60000, 60001], "b_frames": [108000, 108001], "signed_fs": 0.25,
+        })
+        self.assertEqual(shifted["pair_count"], 48000)
+        self.assertEqual(shifted["residual"]["rms_fs"], 0)
+        raw = RawPCM(48000, 2, "s16le", "interleaved")
+        with open_audio(left) as first, open_audio(self.path, raw=raw) as second:
+            expected = compare(first.select(48000, 96000, [2, 0]), second.select(96000, 144120, [0]),
+                               pairs=[(2, 0)], lag_frames=120)
+        self.assertEqual(summary, expected.summary())
+        self.assertEqual(set(left.parent.iterdir()), {left, self.path})
+
+    def test_compare_uses_independent_reference_for_events_and_matched_export(self):
+        a = np.zeros((6000, 3), dtype="<i2")
+        b = np.zeros((8020, 2), dtype="<i2")
+        a[:2000, 1] = b[2020:4020, 1] = np.random.default_rng(42).integers(-8000, 8000, 2000)
+        a[3000, 2], b[5032, 0] = 8192, -4096
+        left, right = self.path.with_name("a.wav"), self.path.with_name("b.wav")
+        sf.write(left, a, 48000)
+        sf.write(right, b, 48000)
+        first, second = self.path.with_name("one.wav"), self.path.with_name("two.wav")
+        status = main([
+            "compare", str(left), str(right), "--a-start-frame", "2000", "--b-start-frame", "4000",
+            "--pair", "0", "1", "--pair", "2", "0", "--align", "--max-lag-frames", "40",
+            "--reference", "1", "0", "2000", "1", "2000", "4020",
+            "--match-gain", "2", "0", "2500", "3500", "--events", "--event-tolerance-ms", "0.5",
+            "--limit", "2", "--spectrum", "--band-hz", "600", "1200", "--window-ms", "25",
+            "--excerpts", str(first), str(second), "--excerpt-frames", "2800", "3200",
+            "--view-pair", "2", "0", "--basis", "aligned", "--rate-hz", "48000",
+            "--gain", "1.5", "--cue-hz", "17000",
+        ])
+        self.assertEqual(status, 0, self.stderr.getvalue())
+        summary = json.loads(self.stdout.getvalue())
+        self.assertEqual(summary["timing"]["applied_lag_frames"], 20)
+        self.assertEqual(summary["gain"]["factor"], 2)
+        self.assertEqual(summary["settings"]["window_frames"], {"a": 1200, "b": 1200})
+        self.assertEqual(summary["settings"]["band_hz"], [600, 1200])
+        self.assertEqual(summary["settings"]["limit"], 2)
+        self.assertEqual(summary["events"]["tolerance_seconds_ratio"], [1, 2000])
+        export = summary["export"]
+        self.assertEqual(export["comparison_id"], summary["comparison_id"])
+        self.assertEqual(export["passage"]["b"]["actual_frames"], [4820, 5220])
+        self.assertEqual(export["settings"]["cue_hz"], 17000)
+        self.assertEqual(set(left.parent.iterdir()), {left, right, first, second})
+        for path, index, value in ((first, 200, 12288), (second, 212, -6144)):
+            samples, rate = sf.read(path, dtype="int16")
+            self.assertEqual((rate, len(samples), samples[index]), (48000, 400, value))
+
+    def test_compare_withholds_ambiguous_aligned_plot(self):
+        sf.write(self.path, np.tile([0.25, 0., -0.25, 0.], 300), 48000, format="WAV")
+        out = self.path.with_suffix(".png")
+        status = main([
+            "compare", str(self.path), str(self.path), "--align", "--max-lag-frames", "12",
+            "--plot", "waveform", "--basis", "aligned", "--output", str(out),
+        ])
+        self.assertEqual(status, 0, self.stderr.getvalue())
+        summary = json.loads(self.stdout.getvalue())
+        self.assertEqual(summary["timing"]["status"], "ambiguous")
+        self.assertIsNone(summary["timing"]["applied_lag_frames"])
+        self.assertEqual(summary["views"]["original"]["pairs"][0]["pair_count"], 1200)
+        self.assertEqual(summary["export"]["status"], "unavailable")
+        self.assertEqual(summary["export"]["reason"], "tied_peak")
+        self.assertEqual(list(out.parent.iterdir()), [self.path])
+
+    def test_compare_rejects_repeated_mapping(self):
+        sf.write(self.path, [[0., 0.]], 48000, format="WAV")
+        status = main(["compare", str(self.path), str(self.path), "--pair", "1", "0", "--pair", "1", "1"])
+        self.assertEqual(status, 1)
+        self.assertEqual(self.stdout.getvalue(), "")
+        error = json.loads(self.stderr.getvalue())
+        self.assertEqual(error["code"], "invalid_analysis")
+        self.assertIn("A channel 1 is repeated", error["message"])
+
+    def test_compare_labels_invalid_b_beyond_crop(self):
+        left = self.path.with_suffix(".wav")
+        sf.write(left, [0.25], 48000)
+        sf.write(self.path, [0.25, math.nan], 48000, format="WAV", subtype="FLOAT")
+        status = main(["compare", str(left), str(self.path), "--b-stop-frame", "1"])
+        self.assertEqual(status, 1)
+        self.assertEqual(self.stdout.getvalue(), "")
+        error = json.loads(self.stderr.getvalue())
+        self.assertEqual(error["code"], "invalid_data")
+        self.assertTrue(error["message"].startswith("B: "))
+
+    def test_compare_incomplete_pair_is_a_usage_error(self):
+        with self.assertRaises(SystemExit) as caught:
+            main(["compare", "a", "b", "--pair", "1"])
+        self.assertEqual(caught.exception.code, 2)
+        self.assertEqual(self.stdout.getvalue(), "")
+        self.assertIn("usage:", self.stderr.getvalue())
+        self.assertIn("--pair", self.stderr.getvalue())
 
     def test_raw_selection_matches_python_summary(self):
         self.path.write_bytes(bytes(13 * 3 * 3))

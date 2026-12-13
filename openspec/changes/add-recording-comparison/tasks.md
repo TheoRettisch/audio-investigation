@@ -90,10 +90,26 @@ listening work was started.
 
 ## 6. Connect the CLI and personal skill
 
-- [ ] 6.1 Wire [the comparison command](specs/offline-signal-analysis/spec.md) to the public API. Extend CLI checks with the asymmetric raw crop and decoys. Verify the expected mapped values before JSON parity, and distinguish invalid options, a B input error and syntax errors by exit, stdout and stderr.
-- [ ] 6.2 Forward the timing, conversion, gain, spectrum, event and export controls. Exercise the documented lead-in command, a requested aligned image on ambiguous input and a matched export. Check actual settings, support, files and no substitute output. Verify the original commands still accept their existing flags.
-- [ ] 6.3 Add a concise skill route and specialist comparison reference. Update the root README and `docs/listening-evaluation.md` with numerical, moved-cut and unrelated-take prompts. Check the chosen sources, methods, assumptions and distinctions between observation and explanation without starting presentation.
-- [ ] 6.4 Add the sighted matched preparation action with verified source maps, shared gain and opaque item IDs. Extend caller checks for a transformed pair and incomplete delivery. Verify earlier answers, per-member coverage and outstanding work survive, no clues enter concealed work and measurements grant no listening credit. Document the handoff and unavailable-path behavior.
+- [x] 6.1 Wire [the comparison command](specs/offline-signal-analysis/spec.md) to the public API. Extend CLI checks with the asymmetric raw crop and decoys. Verify the expected mapped values before JSON parity, and distinguish invalid options, a B input error and syntax errors by exit, stdout and stderr.
+- [x] 6.2 Forward the timing, conversion, gain, spectrum, event and export controls. Exercise the documented lead-in command, a requested aligned image on ambiguous input and a matched export. Check actual settings, support, files and no substitute output. Verify the original commands still accept their existing flags.
+- [x] 6.3 Add a concise skill route and specialist comparison reference. Update the root README and `docs/listening-evaluation.md` with numerical, moved-cut and unrelated-take prompts. Check the chosen sources, methods, assumptions and distinctions between observation and explanation without starting presentation.
+- [x] 6.4 Add the sighted matched preparation action with verified source maps, shared gain and opaque item IDs. Extend caller checks for a transformed pair and incomplete delivery. Verify earlier answers, per-member coverage and outstanding work survive, no clues enter concealed work and measurements grant no listening credit. Document the handoff and unavailable-path behavior.
+
+### Section 6 verification, 13 December 2026
+
+Used the editable WSL toolkit 0.1.0.dev0 with Python 3.14.4, NumPy 2.5.5,
+SciPy 1.18.1, Matplotlib 3.11.2, SoundFile 0.14.0, libsndfile 1.2.2,
+SQLite 3.46.1 and Node 24.18.0. All 59 focused toolkit and seven caller
+checks passed. The installed CLI matched Python on the asymmetric raw
+crop outside the checkout. The lead-in recovered +120 frames and left
+the +24-frame move. The unrelated take gave unreliable timing.
+
+Checked the documented skill commands with generated inputs and isolated
+temporary state. Mixed-rate windows kept shared boundaries. An unavailable
+fit left no new run. Replacing B at close preserved prior work and added
+no items. Simulated partial delivery retained the first judgment and
+left the missing member pending and charged. No live presentation or
+independent listener evaluation took place.
 
 ## 7. Check the installed workflow
 

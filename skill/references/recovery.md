@@ -27,9 +27,12 @@ a judgment from labels, order or counts.
 
 ## Long requests
 
-Copies over 1 MiB of base64 are automatically split with overlap. To choose
-shorter windows use e.g. `"window_frames":96000,"overlap_frames":24000` on
-48 kHz input. Place suspect events around 0.5–1 s into a window when useful.
+Copies over 1 MiB of base64 are automatically split with overlap.
+[Matched comparisons](comparison.md#prepare-a-sighted-listening-follow-up)
+split both members at shared boundaries and keep one gain. For shorter
+windows on one 48 kHz recording, use e.g.
+`"window_frames":96000,"overlap_frames":24000`. Place suspect events
+around 0.5–1 s into a window when useful.
 Every overlapping frame costs again. The ledger admits only fitting attempts.
 Try smaller pending pieces first when space runs low. Use `finish:true` in
 the JS request only for declared members of an already charged batch.

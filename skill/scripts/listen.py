@@ -14,7 +14,7 @@ import shutil
 import sys
 from uuid import uuid4
 
-from audio_investigation import RawPCM, candidate_selection, render_group
+from audio_investigation import RawPCM, candidate_selection, compare, render_group
 from audio_investigation.budget import MIB, Size, forecast, split
 from audio_investigation.ledger import Ledger
 from audio_investigation.recovery import Run
@@ -83,6 +83,9 @@ def preparation(question, *, handle=None, protected=None):
             elif run.protected:
                 raise ValueError("Keep protected listening separate")
             yield run
+            if handle is None and not run.pending():
+                # An unavailable comparison has no work or handle to retain.
+                return
         rollback.pop_all()
 
 
@@ -145,6 +148,28 @@ def prepare(path, *, raw=None, start_frame=None, stop_frame=None, channels=None,
         return response
 
 
+def run_selection(run, spec):
+    fields = dict(spec)
+    raw = fields.pop("raw", None)
+    source = run.source(fields.pop("path"), raw=RawPCM(**raw) if raw is not None else None)
+    return select(source, **fields)
+
+
+def matched(a, b, *, comparison_id, excerpt_frames, comparison=None, handle=None,
+            question="What do you hear in each passage?", basis="original", view_pair=None,
+            rate_hz=None, gain=1, cue_hz=None):
+    """Reproduce the sighted comparison before preparing its two independent items."""
+    with preparation(question, handle=handle) as run:
+        left, right = run_selection(run, a), run_selection(run, b)
+        result = compare(left, right, **({} if comparison is None else comparison))
+        if result.summary()["comparison_id"] != comparison_id:
+            raise ValueError("Comparison changed. Check both sources, selections and settings")
+        return run.finish_matched(
+            left, right, result, max_transport_bytes=MAX_TRANSPORT, excerpt_frames=excerpt_frames,
+            basis=basis, view_pair=view_pair, rate_hz=rate_hz, gain=gain, cue_hz=cue_hz,
+        )
+
+
 def pairs(reference, candidate, positive, **options):
     """Shuffle trial and section order. The coordinator supplies a known obvious contrast."""
     seed = secrets.token_hex(32)
@@ -166,10 +191,7 @@ def pairs(reference, candidate, positive, **options):
         selections = {}
         for role, spec in zip(("reference", "candidate", "positive"),
                               (reference, candidate, positive)):
-            fields = dict(spec)
-            raw = fields.pop("raw", None)
-            source = run.source(fields.pop("path"), raw=RawPCM(**raw) if raw is not None else None)
-            selections[role] = select(source, **fields)
+            selections[role] = run_selection(run, spec)
         if len({(s.frame_count, s.metadata.rate_hz, len(s.channels))
                 for s in selections.values()}) != 1:
             raise ValueError("Match rate, duration and channel count across sections")
@@ -310,6 +332,8 @@ def observe(run, item, attempt, evidence, answer=None):
 
 
 def main(action, request):
+    if action == "matched":
+        return matched(**request)
     if action == "pairs":
         return pairs(**request)
     if action == "prepare":
@@ -354,7 +378,7 @@ if __name__ == "__main__":
     except Exception as exc:
         # Never pass paths, decoder details, trial labels or traceback data to a listener.
         message = "Action unconfirmed. Stop and reconcile privately."
-        if action in ("prepare", "initialize", "balance", "pairs"):
+        if action in ("prepare", "matched", "initialize", "balance", "pairs"):
             message = str(exc)
         print(json.dumps({"error": message}), file=sys.stderr)
         sys.exit(1)

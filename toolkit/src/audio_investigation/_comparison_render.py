@@ -1,15 +1,18 @@
 """Matched listening copies cropped from two independently verified originals."""
 
+from contextlib import contextmanager, ExitStack
 from fractions import Fraction
 import math
+from uuid import uuid4
 
 from ._comparison import _ordered
 from ._comparison_export import checked_view
 from ._comparison_grid import NativeInterval, on_side, paired_interval
 from ._formats import AudioError
 from ._processing import _check_cue, _conversion
-from ._render import PairedOutput, requested_gain
+from ._render import PairedOutput, _destinations, _stage_group, publishing, requested_gain
 from ._results import Investigation, integer_setting, memory_guard, strict_json
+from .budget import Size, split
 
 
 def _settings(a, b, frames, rate, gain, cue):
@@ -97,6 +100,64 @@ def _verify(solos, renders, settings):
     return duration, headroom
 
 
+def matched_passage(a, b, result, *, excerpt_frames, basis="original", view_pair=None,
+                    rate_hz=None, gain=1, cue_hz=None):
+    """Resolve both solos once, before any listening window subdivision."""
+    export = checked_view(a, b, result, basis, view_pair, method="render_comparison")
+    if basis == "gain_matched":
+        raise AudioError("invalid_analysis", "gain_matched is a numerical basis only")
+    export["settings"] = _settings(a, b, excerpt_frames, rate_hz, gain, cue_hz)
+    if export.get("status") == "unavailable":
+        return export, None
+    return export, _passage(a, b, export)
+
+
+def _windows(solos, rate, limit):
+    # Split on simultaneous native boundaries so every subpassage retains
+    # the same offset, even when one output frame spans fractional samples.
+    if type(limit) is not int or limit < 1:
+        raise AudioError("invalid_budget", "Supply a positive integer transport limit")
+    clock = math.gcd(*(s.metadata.rate_hz for s in solos))
+    count = solos[0].frame_count * clock // solos[0].metadata.rate_hz
+    # Each complete base64 quartet carries three bytes of a mono PCM16 WAV.
+    frames = (limit // 4 * 3 - 44) // 2
+    length = frames * clock // rate
+    if length >= count:
+        yield from solos
+        return
+    if length < 2:
+        raise AudioError("invalid_budget", "Cannot fit overlapping shared boundaries at this rate")
+    overlap = max(1, min(length // 4, clock // 2))
+    for window in split(uuid4().hex, 0, count, window_frames=length, overlap_frames=overlap):
+        for solo in solos:
+            step = solo.metadata.rate_hz // clock
+            yield solo._source.select(
+                solo.start_frame + window.start_frame * step,
+                solo.start_frame + window.stop_frame * step, solo.channels,
+            )
+
+
+@contextmanager
+def matched_copies(directory, solos, settings, limit):
+    """Stage alternating A/B windows at one gain. Keep only a saved batch."""
+    windows = list(_windows(solos, settings["rate_hz"], limit))
+    items = [uuid4().hex for _ in windows]
+    paths = _destinations(directory / f"{item}.wav" for item in items)
+    with ExitStack() as stack:
+        renders, files = _stage_group(
+            stack, windows, paths, requested=settings["gain"], rate_hz=settings["rate_hz"],
+            cue_hz=settings["cue_hz"],
+        )
+        for i in range(0, len(windows), 2):
+            _verify(windows[i:i + 2], renders[i:i + 2], settings)
+        for render in renders:
+            output = render["output"]
+            if Size(output["frame_count"], 1, output["file_bytes"]).transport_bytes > limit:
+                raise AudioError("invalid_budget", "Choose a shorter matched passage")
+        with publishing(files):
+            yield items, renders
+
+
 @memory_guard("matched excerpts")
 def render_comparison(
     a, b, result, *, outputs, excerpt_frames, basis="original", view_pair=None,
@@ -107,19 +168,17 @@ def render_comparison(
     Enter paired_output(path_a, path_b) before both open_audio contexts.
     excerpt_frames is an absolute half-open interval within selection A.
     """
-    export = checked_view(a, b, result, basis, view_pair, method="render_comparison")
-    if basis == "gain_matched":
-        raise AudioError("invalid_analysis", "gain_matched is a numerical basis only")
     if not isinstance(outputs, PairedOutput):
         raise AudioError("invalid_render", "Supply an open paired_output for both WAVs")
     outputs.require_empty()
-    settings = export["settings"] = _settings(a, b, excerpt_frames, rate_hz, gain, cue_hz)
-    if export.get("status") == "unavailable":
-        return Investigation(strict_json(export))
-    solos = _passage(a, b, export)
+    export, solos = matched_passage(
+        a, b, result, excerpt_frames=excerpt_frames, basis=basis, view_pair=view_pair,
+        rate_hz=rate_hz, gain=gain, cue_hz=cue_hz,
+    )
     if solos is None:
         return Investigation(strict_json(export))
 
+    settings = export["settings"]
     renders = outputs.stage(solos, settings)
     duration, headroom = _verify(solos, renders, settings)
     export.update(

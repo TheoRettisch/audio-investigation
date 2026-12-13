@@ -32,11 +32,16 @@ def _gaps(requested, covered):
 def _view(result, condition):
     stages = {op["op"]: op for op in result["operations"]}
     rate = stages["resample"]
-    return dict(
+    view = dict(
         source=result["input"]["source"], channels=verified_mix(result)["outputs"],
         condition=condition, rate_hz=rate["output_rate_hz"], speed=rate["speed"],
         translation=stages.get("translate"), gain=stages["gain"]["applied_linear"],
     )
+    if "comparison" in result:
+        # A and B can even reference the same source, track and interval.
+        view["comparison"] = {key: result["comparison"][key] for key in
+                              ("comparison_id", "basis", "view_pair", "side")}
+    return view
 
 
 def _items(db):

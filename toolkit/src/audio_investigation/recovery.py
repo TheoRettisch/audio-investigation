@@ -8,11 +8,13 @@ import sqlite3
 from uuid import uuid4
 
 from ._checkpoint import checkpoint, encode, hold, opaque, verified_mix
+from ._comparison_render import matched_copies, matched_passage
 from ._coverage import coverage
 from ._formats import AudioError, RawPCM
 from ._input import open_audio
 from ._mapping import time_map
 from ._pair import pair, verify_pair
+from ._results import memory_guard
 from .budget import Size
 from .ledger import Ledger, _check_history, _reconcile, _thread_hash
 
@@ -66,7 +68,7 @@ class Run:
         self._unavailable = set()
 
     def source(self, path, *, raw=None):
-        """Share one validated recording per path and interpretation until this run closes."""
+        """Share a validated recording until run close or matched batch finalization."""
         path = str(Path(path).absolute())
         # RawPCM equality alone treats invalid floats and booleans as integer fields.
         key = path, None if raw is None else encode(asdict(raw))
@@ -89,14 +91,7 @@ class Run:
                 "checkpoint_hold", "Checkpoint write unconfirmed. Stop and reconcile the attempt"
             ) from exc
 
-    def add(self, result, *, condition="initial", item_id=None, parent_id=None, batch_id=None):
-        """Bind one render permanently. Pass split window IDs to retain the plan."""
-        item = uuid4().hex if item_id is None else opaque(item_id)
-        batch = item if batch_id is None else opaque(batch_id)
-        if parent_id is not None:
-            opaque(parent_id)
-        if not isinstance(condition, str) or not condition.strip():
-            hold("Supply a listening condition")
+    def _checked_render(self, result):
         copy = json.loads(encode(result))
         try:
             for section in [copy, *(s["render"] for s in copy.get("segments", []))]:
@@ -108,10 +103,54 @@ class Run:
         except (KeyError, TypeError) as exc:
             raise AudioError("checkpoint_hold", "Supply the complete render result") from exc
         self._verify(copy)
+        return encode(copy)
+
+    def add(self, result, *, condition="initial", item_id=None, parent_id=None, batch_id=None):
+        """Bind one render permanently. Pass split window IDs to retain the plan."""
+        item = uuid4().hex if item_id is None else opaque(item_id)
+        batch = item if batch_id is None else opaque(batch_id)
+        if parent_id is not None:
+            opaque(parent_id)
+        if not isinstance(condition, str) or not condition.strip():
+            hold("Supply a listening condition")
+        copy = self._checked_render(result)
         with self._write() as db:
             db.execute("INSERT INTO items VALUES (?, ?, ?, ?, ?)",
-                       (item, batch, parent_id, condition, encode(copy)))
+                       (item, batch, parent_id, condition, copy))
         return item
+
+    @memory_guard("matched listening batch")
+    def finish_matched(self, a, b, result, *, max_transport_bytes, **options):
+        """Close run sources and checkpoint both sighted members as separate items."""
+        if self.protected:
+            hold("Keep protected listening separate")
+        export, solos = matched_passage(a, b, result, **options)
+        if solos is None:
+            return dict(status="unavailable", reason=export["reason"], items=[])
+
+        association = {k: export[k] for k in (
+            "comparison_id", "basis", "view_pair", "timing", "passage", "settings",
+        )}
+        batch = uuid4().hex
+        with matched_copies(self.directory, solos, export["settings"], max_transport_bytes) as copies:
+            items, renders = copies
+            members = {}
+            rows = []
+            for i, (item, render) in enumerate(zip(items, renders, strict=True)):
+                side = "ab"[i % 2]
+                partner = items[i + 1 if side == "a" else i - 1]
+                render["comparison"] = dict(association, side=side, partner=partner)
+                rows.append((item, batch, batch, "prompted", self._checked_render(render)))
+                members[item] = dict(side=side, partner=partner, mapping=render["mapping"])
+            response = dict(handle=self.handle, status="completed", items=items,
+                            comparison=dict(association, members=members))
+            # A late source check must still be able to roll back both links,
+            # including when appending to a run with earlier judgments.
+            self._sources.clear()
+            self._stack.close()
+            with self._write() as db:
+                db.executemany("INSERT INTO items VALUES (?, ?, ?, ?, ?)", rows)
+        return response
 
     def add_pair(self, first, second, gap_frames, *, item_id, batch_id):
         """Join two matched, group-rendered copies as a single listening attempt."""

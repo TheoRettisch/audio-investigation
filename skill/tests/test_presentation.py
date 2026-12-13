@@ -16,7 +16,7 @@ import numpy as np
 import soundfile as sf
 
 from audio_investigation import (
-    AudioError, RawPCM, _input, candidate_binding, detect_events, map_interval, map_position,
+    AudioError, RawPCM, _input, candidate_binding, compare, detect_events, map_interval, map_position,
     open_audio, render,
 )
 from audio_investigation.ledger import Ledger
@@ -105,6 +105,98 @@ class Presentation(unittest.TestCase):
             self.assertEqual(copy["input"]["selection"]["channels"], [1])
             self.assertEqual(copy["output"]["frame_count"], 4 * 2401)
             self.assertEqual(run.coverage()[1]["unheard"], [(2400, 4801)])
+
+    def test_matched_followup_keeps_the_unheard_member_pending_after_measurement(self):
+        words = np.zeros((12000, 2), dtype="<i2")
+        words[3000] = [30000, 16384]
+        words.tofile(self.path)
+        other = self.base / "other.wav"
+        b = np.zeros(16000)
+        b[5090] = -0.25
+        sf.write(other, b, 24000)
+        self.prepare()
+        initial, = self.present()["labels"]
+        listen.main("observe", dict(handle=self.handle, **initial, evidence="received", answer="soft"))
+        balance = self.ledger.balance()
+        settings = dict(lag_frames=90, match_gain=[1, 0, 2500, 3500])
+        with open_audio(self.path, raw=RawPCM(**self.source["raw"])) as x, open_audio(other) as y:
+            result = compare(x.select(1000, 9000, [1]), y.select(3000, 11090), **settings).summary()
+        request = dict(
+            handle=self.handle, comparison_id=result["comparison_id"], comparison=settings,
+            a=dict(**self.source, start_frame=1000, stop_frame=9000, channels=[1]),
+            b=dict(path=str(other), start_frame=3000, stop_frame=11090),
+            basis="aligned", excerpt_frames=[2400, 3600], rate_hz=12000, gain=8,
+        )
+        with self.assertRaisesRegex(ValueError, "Comparison changed"):
+            listen.matched(**dict(request, b=dict(request["b"], start_frame=3001)))
+        plan = listen.main("matched", json.loads(json.dumps(request)))
+        first, second = self.items = plan["items"]
+        self.assertEqual(self.ledger.balance(), balance)
+        with Run.open(self.handle) as run:
+            self.assertEqual(run.handoff(), dict(handle=self.handle, items=self.items))
+            gains, peaks = [], []
+            for item, side, frame in ((first, "a", 3000), (second, "b", 5090)):
+                copy = run.verify(item)
+                self.assertEqual(copy["comparison"]["side"], side)
+                self.assertEqual(copy["mapping"], plan["comparison"]["members"][item]["mapping"])
+                self.assertEqual(map_position(copy, 300)["source_frame"], frame)
+                gain, = (op for op in copy["operations"] if op["op"] == "gain")
+                gains.append(gain["applied_linear"])
+                samples, rate = sf.read(copy["output"]["path"], dtype="int16")
+                self.assertEqual((rate, len(samples)), (12000, 600))
+                peaks.append(int(samples[300]))
+            self.assertEqual(gains[0], gains[1])
+            self.assertLess(gains[0], 8)
+            self.assertGreater(peaks[0], 32000)
+            self.assertAlmostEqual(peaks[1], -peaks[0] / 2, delta=1)
+            self.assertEqual(len(run.attempts()), 1)
+            run.examined(second, 4490, 5690)
+
+        one, two = self.present(identified=True)["labels"]
+        self.assertEqual([one["item"], two["item"]], self.items)
+        self.assertEqual(set(one), {"item", "attempt"})
+        listen.main("observe", dict(handle=self.handle, **one, evidence="received", answer="tick"))
+        listen.main("observe", dict(handle=self.handle, **two, evidence="missing"))
+        self.assertEqual(self.ledger.balance().charged - balance.charged, 2 * 600 * 4)
+        with Run.resume(self.handle) as run:
+            self.assertEqual(run.handoff(), dict(handle=self.handle, items=[second]))
+            judgments = run.review()["judgments"]
+            self.assertEqual({k: v["answer"] for k, v in judgments.items()},
+                             {initial["item"]: "soft", first: "tick"})
+            _, left, right = run.coverage()
+            self.assertEqual(left["condition"], "prompted")
+            self.assertEqual(left["judged"], [(2400, 3600)])
+            self.assertEqual(right["numerical"], [(4490, 5690)])
+            self.assertEqual(right["presented"], [])
+            self.assertEqual(right["judged"], [])
+            self.assertEqual(right["unheard"], [(4490, 5690)])
+            self.assertEqual(right["outstanding"], [(4490, 5690)])
+
+    def test_matched_split_keeps_shared_gain_and_distinct_same_source_coverage(self):
+        data = np.zeros((12000, 2), dtype="<i2")
+        data[11000, 0] = 30000
+        data.tofile(self.path)
+        solo = dict(**self.source, channels=[0])
+        with open_audio(self.path, raw=RawPCM(**self.source["raw"])) as source:
+            view = source.select(channels=[0])
+            identity = compare(view, view).summary()["comparison_id"]
+        with patch.object(listen, "MAX_TRANSPORT", 22000):
+            plan = listen.matched(solo, solo, comparison_id=identity, excerpt_frames=[0, 12000], gain=2)
+        with Run.open(plan["handle"]) as run:
+            first, second, tail_a, tail_b = plan["items"]
+            copies = [run.verify(item) for item in (first, second, tail_a, tail_b)]
+            bounds = [c["input"]["selection"] for c in copies]
+            self.assertEqual(bounds[0], bounds[1])
+            self.assertEqual(bounds[2], bounds[3])
+            self.assertLess(bounds[2]["start_frame"], bounds[0]["stop_frame"])
+            self.assertEqual(bounds[2]["stop_frame"], 12000)
+            gains = {op["applied_linear"] for c in copies for op in c["operations"] if op["op"] == "gain"}
+            self.assertEqual(len(gains), 1)
+            self.assertLess(gains.pop(), 2)
+            left, right = run.coverage()
+            self.assertEqual([v["comparison"]["side"] for v in (left, right)], ["a", "b"])
+            self.assertEqual(left["outstanding"], [(0, 12000)])
+            self.assertEqual(right["outstanding"], [(0, 12000)])
 
     def test_detected_solo_reaches_the_padded_copy_only_after_binding_checks(self):
         words = np.zeros((80000, 3), dtype="<i2")
@@ -214,6 +306,16 @@ class Presentation(unittest.TestCase):
             run._db.execute("""CREATE TRIGGER stop BEFORE INSERT ON items
                 WHEN (SELECT COUNT(*) FROM items) = 2
                 BEGIN SELECT RAISE(ABORT, 'full'); END""")
+        solo = dict(**self.source, channels=[0])
+        with open_audio(self.path, raw=RawPCM(**self.source["raw"])) as source:
+            view = source.select(channels=[0])
+            identity = compare(view, view).summary()["comparison_id"]
+        with self.assertRaisesRegex(AudioError, "unconfirmed"):
+            listen.matched(solo, solo, handle=self.handle, comparison_id=identity,
+                           excerpt_frames=[0, 1200])
+        with Run.open(self.handle) as run:
+            self.assertEqual(run.handoff()["items"], self.items)
+            self.assertEqual({p.stem for p in run.directory.glob("*.wav")}, set(self.items))
         with self.assertRaisesRegex(AudioError, "unconfirmed"):
             listen.prepare(**self.source, handle=self.handle, window_frames=8000, overlap_frames=100)
         with Run.open(self.handle) as run:
@@ -364,6 +466,9 @@ class Presentation(unittest.TestCase):
             self.assertTrue(run.protected)
         with self.assertRaises(ValueError):
             listen.main("coverage", dict(handle=self.handle))
+        with self.assertRaisesRegex(ValueError, "protected"):
+            listen.matched(self.source, self.source, handle=self.handle, comparison_id="unused",
+                           excerpt_frames=[0, 1200])
         with patch.dict(os.environ, CODEX_THREAD_ID="reviewer"):
             with self.assertRaisesRegex(AudioError, "finished"):
                 listen.main("review", dict(handle=self.handle))

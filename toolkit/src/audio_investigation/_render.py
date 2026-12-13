@@ -92,7 +92,9 @@ def _rollback(staged, path):
         raise AudioError("io_error", f"Cannot roll back listening copy {path}: {exc}") from exc
 
 
-def _publish(files):
+@contextmanager
+def publishing(files):
+    """Keep identity-checked rollback available through a private checkpoint write."""
     with ExitStack() as rollback:
         for staged, path in files:
             try:
@@ -104,7 +106,13 @@ def _publish(files):
             except OSError as exc:
                 raise AudioError("io_error", f"Cannot publish listening copy {path}: {exc}") from exc
             rollback.callback(_rollback, staged, path)
+        yield
         rollback.pop_all()
+
+
+def _publish(files):
+    with publishing(files):
+        pass
 
 
 def _peak(samples):

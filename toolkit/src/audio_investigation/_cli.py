@@ -1,14 +1,16 @@
 """Command-line access to recording summaries, measurements and listening copies."""
 
 import argparse
-from contextlib import nullcontext
+from contextlib import contextmanager, ExitStack, nullcontext
 import json
 import sys
 
 from . import (
-    AudioError, RawPCM, analyze, detect_events, local_output, open_audio, plot, render, spectrum,
+    AudioError, RawPCM, analyze, compare, detect_events, local_output, open_audio,
+    paired_output, plot, plot_comparison, render, render_comparison, spectrum,
 )
-from ._results import memory_guard
+from ._comparison_grid import on_side
+from ._results import memory_guard, strict_json
 
 
 def _channels(value):
@@ -29,16 +31,121 @@ def _loudness_weights(value):
     return pairs
 
 
-def _input_options(command):
-    command.add_argument("path", metavar="PATH")
-    command.add_argument("--start-frame", type=int, default=0, help="First frame (zero-based)")
-    command.add_argument("--stop-frame", type=int, help="Exclusive end frame")
-    command.add_argument("--channels", type=_channels, help="Ordered zero-based indices, e.g. 2,0")
-    raw = command.add_argument_group("headerless PCM", "Supply all four fields for raw input.")
-    raw.add_argument("--raw-rate-hz", type=int, help="Sample rate in Hz")
-    raw.add_argument("--raw-channels", type=int, help="Stored channel count")
-    raw.add_argument("--raw-format", help="s16, s24, s32, f32 or f64 followed by le or be")
-    raw.add_argument("--raw-layout", help="interleaved")
+def _input_options(command, side=""):
+    prefix = f"--{side}-" if side else "--"
+    command.add_argument(side or "path", metavar=side.upper() or "PATH")
+    command.add_argument(prefix + "start-frame", type=int, default=0, help="First frame (zero-based)")
+    command.add_argument(prefix + "stop-frame", type=int, help="Exclusive end frame")
+    command.add_argument(prefix + "channels", type=_channels, help="Ordered zero-based indices, e.g. 2,0")
+    title = f"{side.upper()} headerless PCM" if side else "headerless PCM"
+    raw = command.add_argument_group(title, "Supply all four fields for raw input.")
+    raw.add_argument(prefix + "raw-rate-hz", type=int, help="Sample rate in Hz")
+    raw.add_argument(prefix + "raw-channels", type=int, help="Stored channel count")
+    raw.add_argument(prefix + "raw-format", help="s16, s24, s32, f32 or f64 followed by le or be")
+    raw.add_argument(prefix + "raw-layout", help="interleaved")
+
+
+@contextmanager
+def _selection(args, side=""):
+    prefix = f"{side}_" if side else ""
+    fields = [getattr(args, prefix + "raw_" + key) for key in ("rate_hz", "channels", "format", "layout")]
+    raw = RawPCM(*fields) if any(value is not None for value in fields) else None
+    # Label only this input's errors, including the final source check.
+    with ExitStack() as stack:
+        with on_side(side.upper()) if side else nullcontext():
+            source = stack.enter_context(open_audio(getattr(args, side or "path"), raw=raw))
+            selection = source.select(
+                start_frame=getattr(args, prefix + "start_frame"),
+                stop_frame=getattr(args, prefix + "stop_frame"),
+                channels=getattr(args, prefix + "channels"),
+            )
+        yield selection
+        with on_side(side.upper()) if side else nullcontext():
+            stack.close()
+
+
+def _comparison_options(command):
+    _input_options(command, "a")
+    _input_options(command, "b")
+    command.add_argument("--pair", type=int, nargs=2, action="append", metavar=("I", "J"),
+                         help="Map source channel I in A to J in B (repeatable)")
+    timing = command.add_argument_group("timing and numerical gain")
+    timing.add_argument("--estimate", action="store_true", help="Search without shifting")
+    timing.add_argument("--align", action="store_true", help="Apply a supported estimate")
+    timing.add_argument("--max-lag-frames", type=int, help="Search radius in comparison frames")
+    timing.add_argument("--reference", type=int, nargs=6, metavar=("I", "A0", "A1", "J", "B0", "B1"),
+                        help="Reference channels and absolute half-open source intervals")
+    timing.add_argument("--lag-frames", type=int, help="Supplied grid delay (positive for later B)")
+    timing.add_argument("--resample", action="store_true", help="Compare at the lower rate if different")
+    timing.add_argument("--match-gain", type=int, nargs=4, metavar=("I", "J", "FIRST", "STOP"),
+                        help="Fit B on one mapped pair and absolute A interval")
+    evidence = command.add_argument_group("native spectra and event candidates")
+    evidence.add_argument("--spectrum", action="store_true")
+    evidence.add_argument("--band-hz", type=float, nargs=2, metavar=("LOW", "HIGH"))
+    evidence.add_argument("--window-ms", type=float, help="Spectrum or spectrogram aperture")
+    evidence.add_argument("--events", action="store_true")
+    evidence.add_argument("--event-tolerance-ms", type=float)
+    evidence.add_argument("--limit", type=int, help="Event example count")
+    export = command.add_argument_group("one optional export")
+    export.add_argument("--basis", help="original (default), common_rate, aligned or gain_matched (plot only)")
+    export.add_argument("--view-pair", nargs=2, type=int, metavar=("I", "J"))
+    export.add_argument("--plot", metavar="waveform|spectrogram")
+    export.add_argument("--output", metavar="NEW.png")
+    export.add_argument("--excerpts", nargs=2, metavar=("NEW_A.wav", "NEW_B.wav"))
+    export.add_argument("--excerpt-frames", type=int, nargs=2, metavar=("FIRST", "STOP"),
+                        help="Absolute half-open A interval")
+    export.add_argument("--rate-hz", type=int, help="Common output rate")
+    export.add_argument("--gain", type=float, help="Shared linear listening gain")
+    export.add_argument("--cue-hz", type=float, help="Required frequency in both copies")
+
+
+def _comparison_output(args):
+    if args.plot is not None and args.excerpts is not None:
+        raise AudioError("invalid_analysis", "Choose either --plot or --excerpts")
+    if (args.plot is None) != (args.output is None):
+        raise AudioError("invalid_analysis", "Supply --plot and --output together")
+    if args.excerpts is not None:
+        if args.excerpt_frames is None:
+            raise AudioError("invalid_analysis", "--excerpts requires --excerpt-frames")
+        return paired_output(*args.excerpts)
+    if any(v is not None for v in (args.excerpt_frames, args.rate_hz, args.gain, args.cue_hz)):
+        raise AudioError("invalid_analysis", "Listening copy settings require --excerpts")
+    if args.plot is not None:
+        return local_output(args.output)
+    if args.basis is not None or args.view_pair is not None:
+        raise AudioError("invalid_analysis", "--basis and --view-pair require an export")
+    return nullcontext()
+
+
+def _comparison(args):
+    if args.align and args.estimate:
+        raise AudioError("invalid_analysis", "Choose either --align or --estimate")
+    timing = "align" if args.align else "estimate" if args.estimate else "none"
+    ref = args.reference
+    spectral = dict(band_hz=args.band_hz, window_ms=args.window_ms)
+    with _comparison_output(args) as output, _selection(args, "a") as a, _selection(args, "b") as b:
+        result = compare(
+            a, b, pairs=args.pair, timing=timing, max_lag_frames=args.max_lag_frames,
+            reference=(ref[:3], ref[3:]) if ref else None, lag_frames=args.lag_frames,
+            resample=args.resample, match_gain=args.match_gain, spectrum=args.spectrum,
+            events=args.events, event_tolerance_ms=args.event_tolerance_ms, limit=args.limit,
+            **(spectral if args.spectrum or args.plot != "spectrogram" else {}),
+        )
+        if output is None:
+            return result.payload
+        view = dict(basis="original" if args.basis is None else args.basis, view_pair=args.view_pair)
+        if args.plot is not None:
+            export = plot_comparison(
+                a, b, result, kind=args.plot, output=output, **view,
+                **(spectral if args.plot == "spectrogram" else {}),
+            )
+        else:
+            export = render_comparison(
+                a, b, result, outputs=output, excerpt_frames=args.excerpt_frames,
+                rate_hz=args.rate_hz, gain=1 if args.gain is None else args.gain,
+                cue_hz=args.cue_hz, **view,
+            )
+        return strict_json({**result.summary(), "export": export.summary()})
 
 
 def _spectral_options(command):
@@ -109,87 +216,90 @@ def main(argv=None):
     copy.add_argument("--gain", type=float, default=1, help="Requested linear gain")
     copy.add_argument("--leading-frames", type=int, default=0, help="Leading zeros at output rate")
     copy.add_argument("--trailing-frames", type=int, default=0, help="Trailing zeros at output rate")
+    comparison = commands.add_parser(
+        "compare", help="Compare two selections and print JSON", allow_abbrev=False,
+    )
+    _comparison_options(comparison)
     # argparse treats a separate -inf as an option. Keep non-finite values
     # on the same validation path as other numeric arguments.
     argv = list(sys.argv[1:] if argv is None else argv)
     nonfinite = ("-inf", "-infinity", "-nan")
+    numeric = ("--quiet-dbfs", "--fundamental-hz", "--test-alias-hz", "--transient-db", "--drop-db")
+    if argv and argv[0] == "compare":
+        numeric = ("--window-ms", "--event-tolerance-ms", "--gain", "--cue-hz")
     for i in range(len(argv) - 2, 0, -1):
-        if argv[i] in ("--quiet-dbfs", "--fundamental-hz", "--test-alias-hz",
-                       "--transient-db", "--drop-db"):
+        if argv[i] in numeric:
             if argv[i + 1].lower() in nonfinite:
                 argv[i:i + 2] = [f"{argv[i]}={argv[i + 1]}"]
-        elif argv[0] in ("spectrum", "plot") and argv[i] == "--band-hz":
+        elif argv[0] in ("spectrum", "plot", "compare") and argv[i] == "--band-hz":
             # Both signs are invalid. Multi-value options cannot use --flag=value.
             for j in range(i + 1, min(i + 3, len(argv))):
                 if argv[j].lower() in nonfinite:
                     argv[j] = argv[j][1:]
     args = parser.parse_args(argv)
 
-    fields = (args.raw_rate_hz, args.raw_channels, args.raw_format, args.raw_layout)
-    description = RawPCM(*fields) if any(value is not None for value in fields) else None
     try:
-        investigation = args.command in ("spectrum", "events", "plot")
-        stage = nullcontext()
-        if args.command == "plot":
-            stage = local_output(args.output)
-        elif investigation and args.details is not None:
-            stage = local_output(args.details)
-        with (
-            memory_guard("recording access"),
-            stage as output,
-            open_audio(args.path, raw=description) as source,
-        ):
-            window = source.select(
-                start_frame=args.start_frame, stop_frame=args.stop_frame, channels=args.channels
-            )
-            if args.command == "inspect":
-                summary = window.summary()
-            elif args.command == "analyze":
-                result = analyze(
-                    window, quiet_dbfs=args.quiet_dbfs, loudness_weights=args.loudness_weights
-                )
-            elif args.command == "events":
-                payload = detect_events(
-                    window, limit=args.limit, transient_db=args.transient_db, drop_db=args.drop_db,
-                    min_gap_frames=args.min_gap_frames, repeat_frames=args.repeat_frames or (64, 128, 256),
-                    counter_channel=args.counter_channel, details=output,
-                ).payload
-            elif args.command in ("spectrum", "plot"):
-                grid = dict(
-                    window_frames=args.window_frames, hop_frames=args.hop_frames,
-                    fft_frames=args.fft_frames, band_hz=args.band_hz,
-                )
-                if args.window is not None:
-                    grid["window"] = args.window
-                # The result is already serialized before either context exits.
-                if args.command == "plot":
-                    payload = plot(window, kind=args.kind, output=output, **grid).payload
-                else:
-                    payload = spectrum(
-                        window, fundamental_hz=args.fundamental_hz, test_alias_hz=args.test_alias_hz,
-                        details=output, **grid,
-                    ).payload
-            else:
-                summary = render(
-                    window, args.output, mix=args.weights or args.mix, rate_hz=args.rate_hz,
-                    speed=args.speed, cue_hz=args.cue_hz, band_hz=args.band_hz,
-                    shift_hz=args.shift_hz, gain=args.gain, leading_frames=args.leading_frames,
-                    trailing_frames=args.trailing_frames,
-                )
-        # Finish source validation and buffer stdout before publishing any detail.
-        with memory_guard("summary serialization"):
-            export = args.command == "analyze" and args.details is not None
-            if args.command == "analyze":
-                summary = result.summary()
-                if export:
-                    summary["details"] = args.details
-            if not investigation:
-                payload = json.dumps(summary, allow_nan=False)
-        if export:
-            result.write_details(args.details)
+        with memory_guard("recording access"):
+            payload = _comparison(args) if args.command == "compare" else _single(args)
     except AudioError as exc:
         print(json.dumps({"code": exc.code, "message": exc.message}), file=sys.stderr)
         return 1
 
     print(payload)
     return 0
+
+
+def _single(args):
+    investigation = args.command in ("spectrum", "events", "plot")
+    stage = nullcontext()
+    if args.command == "plot":
+        stage = local_output(args.output)
+    elif investigation and args.details is not None:
+        stage = local_output(args.details)
+    with stage as output, _selection(args) as window:
+        if args.command == "inspect":
+            summary = window.summary()
+        elif args.command == "analyze":
+            result = analyze(
+                window, quiet_dbfs=args.quiet_dbfs, loudness_weights=args.loudness_weights
+            )
+        elif args.command == "events":
+            payload = detect_events(
+                window, limit=args.limit, transient_db=args.transient_db, drop_db=args.drop_db,
+                min_gap_frames=args.min_gap_frames, repeat_frames=args.repeat_frames or (64, 128, 256),
+                counter_channel=args.counter_channel, details=output,
+            ).payload
+        elif args.command in ("spectrum", "plot"):
+            grid = dict(
+                window_frames=args.window_frames, hop_frames=args.hop_frames,
+                fft_frames=args.fft_frames, band_hz=args.band_hz,
+            )
+            if args.window is not None:
+                grid["window"] = args.window
+            # The result is already serialized before either context exits.
+            if args.command == "plot":
+                payload = plot(window, kind=args.kind, output=output, **grid).payload
+            else:
+                payload = spectrum(
+                    window, fundamental_hz=args.fundamental_hz, test_alias_hz=args.test_alias_hz,
+                    details=output, **grid,
+                ).payload
+        else:
+            summary = render(
+                window, args.output, mix=args.weights or args.mix, rate_hz=args.rate_hz,
+                speed=args.speed, cue_hz=args.cue_hz, band_hz=args.band_hz,
+                shift_hz=args.shift_hz, gain=args.gain, leading_frames=args.leading_frames,
+                trailing_frames=args.trailing_frames,
+            )
+    # Finish source validation and buffer stdout before publishing any detail.
+    with memory_guard("summary serialization"):
+        export = args.command == "analyze" and args.details is not None
+        if args.command == "analyze":
+            summary = result.summary()
+            if export:
+                summary["details"] = args.details
+        if not investigation:
+            payload = json.dumps(summary, allow_nan=False)
+    if export:
+        result.write_details(args.details)
+    return payload

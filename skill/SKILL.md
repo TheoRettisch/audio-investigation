@@ -4,8 +4,9 @@ description: >-
   Inspect supplied audio files, measure peak, RMS, DC, clipping indicators,
   silence, dynamics, channel correlation or integrated loudness (LUFS),
   locate clicks, dropouts or repeats, investigate spectra and interference,
-  plot waveforms or spectrograms, listen to a passage, judge concealed
-  clips and pairs, or resume a run. Use only for questions about recording
+  compare recordings and check alignment, plot waveforms or spectrograms,
+  listen to a passage, judge concealed clips and pairs, or resume a run.
+  Use only for questions about recording
   content. Exclude audio software development, ALSA setup, hardware
   qualification, and review of system timing or logs.
 ---
@@ -28,6 +29,9 @@ No device access, services, delegation or new chats are needed for file work.
   `~/.venvs/audio-investigation/bin/audio-investigation inspect PATH`.
   See [signal analysis](references/signal-analysis.md) for raw options,
   levels, silence counts, channel statistics or loudness.
+- To compare two recordings or cuts, check a delay or trace a difference,
+  use [recording comparison](references/comparison.md). For combined work
+  save first impressions before inspecting comparison clues where feasible.
 - To locate clicks, gaps, level drops, steps, bursts, ringing or repeated
   or missing samples, use [event candidates](references/artifacts.md).
 - For a whine, harmonics, background density or possible aliasing, use
@@ -53,5 +57,4 @@ about silence or defects.
 Separate direct impressions, measurements on originals, inference and open
 questions. Mark cues heard only after processing. Perceived timing is rough.
 Avoid conclusions about cause, human audibility or preference from model
-listening alone. Automatic alignment is pending. Keep payloads, arrays,
-logs and private evidence out of answers.
+listening alone. Keep payloads, arrays, logs and private evidence out of answers.

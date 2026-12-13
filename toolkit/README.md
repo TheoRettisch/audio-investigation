@@ -483,6 +483,50 @@ for the full Zstandard expansion or 8 bytes per decoded MP3 sample across
 all channels. A recoverable allocation failure gives `resource_exhausted`.
 If the OS kills the process, error reporting and cleanup cannot be guaranteed.
 
+## Compare two recordings from the command line
+
+Run `audio-investigation compare A B`. Prefix the usual frame, channel and
+raw PCM options with `--a-` or `--b-` independently. Repeat `--pair I J`
+for each correspondence in original channel numbers. Only two solos
+have an implicit pair. With no export, stdout is the Python comparison
+summary. No listening state or output file is created.
+
+For example, compare two 48 kHz crops using an unaffected lead-in on
+channel 1 of each recording. The two reference triples give channel,
+absolute first frame and exclusive stop. The search spans ±480 frames
+relative to the **target** starts.
+
+```bash
+audio-investigation compare a.wav b.wav \
+  --a-start-frame 48000 --a-stop-frame 96000 --a-channels 2 \
+  --b-start-frame 96000 --b-stop-frame 144120 --b-channels 0 \
+  --pair 2 0 --align --max-lag-frames 480 \
+  --reference 1 24000 48000 1 72080 96000 --events
+```
+
+Use `--estimate` in place of `--align` to leave timing unchanged. To assume
+a delay instead of searching, replace the search and reference options
+with e.g. `--lag-frames 120` for B later by 120 grid frames. Use `--resample`
+to enable a common grid for different rates. Add `--match-gain 2 0 48000 72000`
+only for a separate numerical fit on that pair and absolute A interval.
+Set `--event-tolerance-ms` and `--limit` with `--events`. For native spectral
+evidence add e.g. `--spectrum --band-hz 900 1100 --window-ms 100`.
+
+Append at most one export to the example. With multiple pairs also give
+`--view-pair I J`. Use fresh paths.
+
+- `--basis aligned --plot waveform --output aligned.png` draws a shared axis.
+  A `spectrogram` accepts the same band and window options as `--spectrum`.
+- `--basis aligned --excerpts left.wav right.wav --excerpt-frames 57600 62400`
+  crops both originals from absolute A bounds. Optional `--rate-hz`, `--gain`
+  and `--cue-hz` apply to both copies.
+
+The default basis is `original`. Other choices are `common_rate`, `aligned`
+and, for plots only, `gain_matched`. The comparison gains an `export`
+field with the corresponding Python export summary. Check its `status`.
+An unavailable view gives a reason and no file. An invalid request or
+failed publication exits 1 with JSON on stderr and empty stdout.
+
 ## Compare two recordings in Python
 
 Pass two open selections to `compare`. Use `source.select()` for a whole

@@ -6,11 +6,12 @@ hear?” and follow up with “Where exactly does that second tick start?”
 
 The current **0.1 development build** supports file inspection,
 [signal measurements](#measure-a-passage), [event detection](skill/references/artifacts.md),
-[spectra and plots](skill/references/spectra.md), listening copies, native
-presentation, concealed trials and temporary recovery. The [Python API and
+[spectra and plots](skill/references/spectra.md), [recording comparison](#compare-two-recordings),
+listening copies, native presentation, concealed trials and temporary
+recovery. The [Python API and
 CLI](toolkit/README.md) work offline without Codex, audio hardware, project
-setup or a running service. [Detector calibration and automatic alignment](docs/roadmap.md)
-remain open.
+setup or a running service. [Detector shortlist quality](docs/open-questions.md#artifact-analysis)
+remains open.
 
 ## Install the personal skill in WSL
 
@@ -67,6 +68,26 @@ at a new path to keep individual windows and loudness blocks.
 For a combined request, try “Listen to the mono mix over that interval
 and measure channel 2.” Without audio delivery, the mix remains unheard.
 The RMS describes only the original channel 2.
+
+## Compare two recordings
+
+Give the order, zero-based channels and time origins. Try these prompts
+with the [generated examples](docs/listening-evaluation.md#compare-two-recordings).
+
+- “Compare the original RMS of a.wav channel 2 and b.wav channel 0 over
+  one second starting at 1 s in A and 2 s in B. Give A minus B in dB.”
+- “Did the cut move between those crops? Use the shared lead-in on
+  channel 1 to check alignment. Show the difference before and after.”
+- “These may be unrelated takes. Can you establish a delay between
+  a.wav and other.wav on channel 0? What can you still measure?”
+
+The [comparison workflow](skill/references/comparison.md) keeps the
+originals alongside any conversion, fixed shift or gain fit. A positive
+delay means B is later relative to the chosen starts. The alignment checks
+are provisional. A repeated pattern or weak similarity can leave timing
+open. [Python and CLI examples](toolkit/README.md#compare-two-recordings-from-the-command-line)
+also show how to request a plot or matched copies. Measurements alone
+cannot establish what anyone heard.
 
 ## Try it with a three-second chime
 
