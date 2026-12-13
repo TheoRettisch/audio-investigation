@@ -5,7 +5,9 @@ from contextlib import nullcontext
 import json
 import sys
 
-from . import AudioError, RawPCM, analyze, detect_events, local_output, open_audio, render, spectrum
+from . import (
+    AudioError, RawPCM, analyze, detect_events, local_output, open_audio, plot, render, spectrum,
+)
 from ._results import memory_guard
 
 
@@ -40,7 +42,7 @@ def _input_options(command):
 
 
 def _spectral_options(command):
-    command.add_argument("--window", default="hann", metavar="hann|boxcar")
+    command.add_argument("--window", metavar="hann|boxcar")
     command.add_argument("--window-frames", type=int, help="Complete observation length")
     command.add_argument("--hop-frames", type=int, help="Nominal step between windows")
     command.add_argument("--fft-frames", type=int, help="Transform length including zero padding")
@@ -84,6 +86,13 @@ def main(argv=None):
     spectra.add_argument("--fundamental-hz", type=float, help="Reference for harmonic matches")
     spectra.add_argument("--test-alias-hz", type=float, help="Hypothetical frequency above Nyquist")
     spectra.add_argument("--details", metavar="PATH", help="Stream all spectral slices to new JSON")
+    chart = commands.add_parser(
+        "plot", help="Write a source-aligned PNG and print JSON", allow_abbrev=False,
+    )
+    _input_options(chart)
+    chart.add_argument("--kind", required=True, metavar="waveform|spectrogram")
+    chart.add_argument("--output", required=True, help="New PNG path")
+    _spectral_options(chart.add_argument_group("spectrogram only"))
     copy = commands.add_parser(
         "render", help="Write a listening WAV and print its provenance", allow_abbrev=False
     )
@@ -109,7 +118,7 @@ def main(argv=None):
                        "--transient-db", "--drop-db"):
             if argv[i + 1].lower() in nonfinite:
                 argv[i:i + 2] = [f"{argv[i]}={argv[i + 1]}"]
-        elif argv[0] == "spectrum" and argv[i] == "--band-hz":
+        elif argv[0] in ("spectrum", "plot") and argv[i] == "--band-hz":
             # Both signs are invalid. Multi-value options cannot use --flag=value.
             for j in range(i + 1, min(i + 3, len(argv))):
                 if argv[j].lower() in nonfinite:
@@ -119,11 +128,15 @@ def main(argv=None):
     fields = (args.raw_rate_hz, args.raw_channels, args.raw_format, args.raw_layout)
     description = RawPCM(*fields) if any(value is not None for value in fields) else None
     try:
-        investigation = args.command in ("spectrum", "events")
-        stream = investigation and args.details is not None
+        investigation = args.command in ("spectrum", "events", "plot")
+        stage = nullcontext()
+        if args.command == "plot":
+            stage = local_output(args.output)
+        elif investigation and args.details is not None:
+            stage = local_output(args.details)
         with (
             memory_guard("recording access"),
-            local_output(args.details) if stream else nullcontext() as details,
+            stage as output,
             open_audio(args.path, raw=description) as source,
         ):
             window = source.select(
@@ -139,16 +152,23 @@ def main(argv=None):
                 payload = detect_events(
                     window, limit=args.limit, transient_db=args.transient_db, drop_db=args.drop_db,
                     min_gap_frames=args.min_gap_frames, repeat_frames=args.repeat_frames or (64, 128, 256),
-                    counter_channel=args.counter_channel, details=details,
+                    counter_channel=args.counter_channel, details=output,
                 ).payload
-            elif args.command == "spectrum":
+            elif args.command in ("spectrum", "plot"):
+                grid = dict(
+                    window_frames=args.window_frames, hop_frames=args.hop_frames,
+                    fft_frames=args.fft_frames, band_hz=args.band_hz,
+                )
+                if args.window is not None:
+                    grid["window"] = args.window
                 # The result is already serialized before either context exits.
-                payload = spectrum(
-                    window, window=args.window, window_frames=args.window_frames,
-                    hop_frames=args.hop_frames, fft_frames=args.fft_frames, band_hz=args.band_hz,
-                    fundamental_hz=args.fundamental_hz, test_alias_hz=args.test_alias_hz,
-                    details=details,
-                ).payload
+                if args.command == "plot":
+                    payload = plot(window, kind=args.kind, output=output, **grid).payload
+                else:
+                    payload = spectrum(
+                        window, fundamental_hz=args.fundamental_hz, test_alias_hz=args.test_alias_hz,
+                        details=output, **grid,
+                    ).payload
             else:
                 summary = render(
                     window, args.output, mix=args.weights or args.mix, rate_hz=args.rate_hz,

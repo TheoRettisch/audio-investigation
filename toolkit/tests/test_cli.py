@@ -9,9 +9,12 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
+from PIL import Image
 import soundfile as sf
 
-from audio_investigation import AudioError, RawPCM, analyze, detect_events, open_audio, render, spectrum
+from audio_investigation import (
+    AudioError, RawPCM, analyze, detect_events, local_output, open_audio, plot, render, spectrum,
+)
 from audio_investigation._cli import main
 
 
@@ -195,9 +198,64 @@ class RecordingCommands(unittest.TestCase):
         self.assertEqual(summary, {**expected.summary(), "details": str(output)})
         self.assertEqual(set(output.parent.iterdir()), {self.path, output})
 
+    def test_plot_forwards_the_raw_selection_and_spectral_grid_to_a_new_png(self):
+        samples = np.zeros((1600, 3), dtype="<f8")
+        samples[960:1440, 2] = 0.5 * np.sin(2 * np.pi * 17000 * np.arange(480) / 48000)
+        samples[:, 0] = 0.8 * np.sin(2 * np.pi * 13000 * np.arange(1600) / 48000)
+        self.path.write_bytes(samples.tobytes())
+        output = self.path.with_suffix(".png")
+        status = main([
+            "plot", str(self.path), "--kind", "spectrogram", "--output", str(output),
+            "--raw-rate-hz", "48000", "--raw-channels", "3",
+            "--raw-format", "f64le", "--raw-layout", "interleaved",
+            "--start-frame", "480", "--stop-frame", "1440", "--channels", "2,0",
+            "--window", "boxcar", "--window-frames", "480", "--hop-frames", "480",
+            "--fft-frames", "960", "--band-hz", "16000", "18000",
+        ])
+        self.assertEqual(status, 0, self.stderr.getvalue())
+        summary = json.loads(self.stdout.getvalue())
+        tone, control = summary["findings"]
+        self.assertEqual((tone["source_index"], control["source_index"]), (2, 0))
+        self.assertEqual((tone["peak"]["start_frame"], tone["peak"]["bin"]), (960, 340))
+        self.assertAlmostEqual(tone["max_density_fs2_hz"], 0.125 / 100, delta=1e-9)
+        self.assertLess(control["max_density_fs2_hz"], 1e-6)
+        self.assertEqual(set(output.parent.iterdir()), {self.path, output})
+        with Image.open(output) as png:
+            self.assertEqual(png.format, "PNG")
+            settings = summary["settings"]
+            self.assertEqual(png.size, (settings["width_pixels"], settings["height_pixels"]))
+            png.verify()
+        with (
+            local_output(self.path.with_suffix(".ref.png")) as out,
+            open_audio(self.path, raw=RawPCM(48000, 3, "f64le", "interleaved")) as source,
+        ):
+            expected = plot(
+                source.select(480, 1440, [2, 0]), kind="spectrogram", output=out,
+                window="boxcar", window_frames=480, hop_frames=480, fft_frames=960,
+                band_hz=(16000, 18000),
+            )
+        self.assertEqual(summary, {**expected.summary(), "output": str(output)})
+
+    def test_plot_encoder_failure_discards_partial_png_and_stdout(self):
+        sf.write(self.path, [0.25], 48000, format="WAV")
+
+        def fail_save(stream):
+            stream.write(b"partial image")
+            raise OSError("no space for PNG")
+
+        with patch("matplotlib.backends.backend_agg.FigureCanvasAgg.print_png", side_effect=fail_save):
+            message = self.assert_analysis_error("io_error", "--kind", "waveform", command="plot")
+        self.assertIn("no space for PNG", message)
+
+    def test_waveform_rejects_even_the_default_spectral_window(self):
+        sf.write(self.path, [0.25], 48000, format="WAV")
+        self.assert_analysis_error("invalid_analysis", "--kind", "waveform", "--window", "hann",
+                                   command="plot")
+
     def assert_analysis_error(self, code, *options, command="analyze"):
-        output = self.path.with_suffix(".json")
-        status = main([command, str(self.path), "--details", str(output), *options])
+        flag, suffix = ("--output", ".png") if command == "plot" else ("--details", ".json")
+        output = self.path.with_suffix(suffix)
+        status = main([command, str(self.path), flag, str(output), *options])
         self.assertEqual(status, 1)
         self.assertEqual(self.stdout.getvalue(), "")
         error = json.loads(self.stderr.getvalue())

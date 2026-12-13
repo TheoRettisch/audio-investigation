@@ -8,6 +8,7 @@ version = "0.1.0.dev0"
 description = "Python toolkit for offline investigation of audio recordings"
 readme = "README.md"
 dependencies = [
+    "matplotlib",
     "numpy",
     "scipy",
     "soundfile",

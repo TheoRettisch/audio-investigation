@@ -34,10 +34,10 @@ where a new caller or evidence boundary can fail.
 
 ## 4. On-demand views
 
-- [ ] 4.1 Declare Matplotlib and load the headless renderer on demand. Document the editable reinstall and run it in `~/.venvs/audio-investigation` with `python -m pip check`. Confirm summary-only work creates no plot or project files without a display.
-- [ ] 4.2 Implement [waveform views](specs/signal-visualization/spec.md) with aligned panels and signed extrema. Check both polarities in one reduced column, a floating overshoot, a last-frame spike and a sample-level crop against independent source frames and amplitudes.
-- [ ] 4.3 Render spectrograms from section 2 with explicit scaling and bounded peak aggregation. Check a localized high-band burst against the contributing slice, a shortened last hop, shared color limits and the difference between digital silence and insufficient support.
-- [ ] 4.4 Expose `plot` in Python and the CLI and document full and cropped examples. Generate and inspect actual PNGs in a temporary directory. Verify channel order, absolute time, frequency and amplitude labels, reduction metadata, path and Python agreement. Check that a failed save or destination race publishes no partial image.
+- [x] 4.1 Declare Matplotlib and load the headless renderer on demand. Document the editable reinstall and run it in `~/.venvs/audio-investigation` with `python -m pip check`. Confirm summary-only work creates no plot or project files without a display.
+- [x] 4.2 Implement [waveform views](specs/signal-visualization/spec.md) with aligned panels and signed extrema. Check both polarities in one reduced column, a floating overshoot, a last-frame spike and a sample-level crop against independent source frames and amplitudes.
+- [x] 4.3 Render spectrograms from section 2 with explicit scaling and bounded peak aggregation. Check a localized high-band burst against the contributing slice, a shortened last hop, shared color limits and the difference between digital silence and insufficient support.
+- [x] 4.4 Expose `plot` in Python and the CLI and document full and cropped examples. Generate and inspect actual PNGs in a temporary directory. Verify channel order, absolute time, frequency and amplitude labels, reduction metadata, path and Python agreement. Check that a failed save or destination race publishes no partial image.
 
 ## 5. Candidate excerpts and listening transformations
 

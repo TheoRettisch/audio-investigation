@@ -3,8 +3,8 @@
 ## Install in WSL
 
 From the repository root, activate the existing environment and install the
-toolkit in editable mode. If you installed the inspection-only toolkit,
-repeat these steps to include SciPy for listening filters and resampling.
+toolkit in editable mode. Repeat these steps for an earlier installation
+to include Matplotlib for plots and SciPy for filtering and resampling.
 
 ```bash
 source ~/.venvs/audio-investigation/bin/activate
@@ -16,12 +16,15 @@ In a new shell, activate the same environment again. From any directory,
 check which checkout Python imports.
 
 ```bash
-python -c 'import audio_investigation as audio, scipy; print(audio.__file__, scipy.__version__)'
+python -c 'import audio_investigation as audio, matplotlib, scipy; print(audio.__file__, matplotlib.__version__, scipy.__version__)'
 ```
 
 The path should end in `toolkit/src/audio_investigation/__init__.py`.
 Edits to Python source take effect in new Python processes. Repeat the
 editable install after changing dependencies or entry points.
+Only plotting loads Matplotlib during toolkit use. It renders PNGs with
+the headless Agg canvas. The WSL environment uses a private temporary
+Matplotlib cache. No display server or viewer is needed.
 
 ## Inspect a recording from the command line
 
@@ -531,10 +534,9 @@ with TemporaryDirectory() as directory:
     assert set(root.iterdir()) == {capture, path}
 ```
 
-Use one output per file. For an image, give a PNG encoder the binary
-stream from `with out.image() as stream:` and call `out.finish(summary)`
-after the encoder succeeds. Skip `finish` if there is no image. The result
-names a JSON file in `details` or an image in `output`.
+Use one output per file. For an image, [pass the open output to
+`plot`](#plot-waveforms-and-spectrograms). The result names a JSON file
+in `details` or a completed PNG in `output`.
 
 **Wait for both contexts to exit successfully** before reporting a result.
 Let failures propagate out of the contexts. The source gets a final
@@ -743,6 +745,72 @@ give the absolute half-open frame interval, center, source index and values
 on that axis. Aggregate records include per-bin prominence counts, all
 line bins and half-open background exclusion ranges. Bin numbers are
 absolute FFT indices. Subtract `first_bin` for offsets in the exported arrays.
+
+## Plot waveforms and spectrograms
+
+Choose a **new path** per PNG outside the checkout. `plot` accepts the
+same raw PCM, frame and ordered channel options as `inspect`. Only a
+spectrogram accepts the [spectral grid options](#measure-spectra-over-time).
+For a three-channel 48 kHz recording of at least 76,800 frames, start
+with the full waveform, then compare channels 2 and 0 over 1.000–1.600 s.
+
+```bash
+audio-investigation plot capture.wav --kind waveform --output overview.png
+audio-investigation plot capture.wav --kind waveform --output crop.png \
+  --start-frame 48000 --stop-frame 76800 --channels 2,0
+audio-investigation plot capture.wav --kind spectrogram --output band.png \
+  --start-frame 48000 --stop-frame 76800 --channels 2,0 \
+  --window-frames 480 --hop-frames 240 --band-hz 16000 18000
+```
+
+The band view has 119 complete 10 ms Hann windows and 21 bin centers
+spaced 100 Hz apart. Frame 60000 corresponds to 1.250 s on every
+time axis. Inspect a marker there with a sample-level crop in Python.
+
+```python
+from audio_investigation import local_output, open_audio, plot
+
+with local_output("samples.png") as out:
+    with open_audio("capture.wav") as source:
+        result = plot(source.select(59996, 60005, [2, 0]), kind="waveform", output=out)
+
+summary = result.summary()
+print(summary["output"], summary["settings"]["reduction"])
+print(summary["findings"][0])  # source channel 2
+```
+
+For the band view in Python use `kind="spectrogram"`, `window_frames=480`,
+`hop_frames=240` and `band_hz=(16000, 18000)` on the same 28,800-frame
+selection as the CLI. Wait for [both contexts to close](#stream-local-investigation-outputs).
+Read `support.status` before using `output`. Insufficient frames or a band
+without bin centers gives a reason and no image or output field.
+
+Each aligned panel uses 1000 × 240 pixels. Select up to 64 channels per
+image. The summary retains the source digest, clock, decoder limitations,
+selection and display settings. Processing holds only bounded reads,
+spectral workspace and display data. No viewer opens.
+
+- **Waveform.** Up to 1000 frames show individual samples at absolute frame
+  ticks. Longer selections show signed extrema in linear FS with common
+  limits including overs. Column `i` runs from
+  `start_frame + floor(i * frame_count / columns)` to the same expression
+  for `i + 1`, exclusive. `min_column` and `max_column` locate the first
+  groups holding those extrema. Zoom in before reporting an onset.
+- **Spectrogram.** Group slice centers by horizontal pixel over the crop
+  and bin centers by vertical pixel over the band. Include the left edge
+  and the final upper edge. Number occupied columns from the left and
+  rows from the bottom, starting at zero. Neighboring groups meet halfway
+  between their closest centers. Outer cells extend to the selection and
+  band edges. Each slice still covers a full window, including after a
+  shorter final hop. Hann attenuates the edges and ignores the first sample.
+- **Color and support.** Each cell keeps the maximum linear density of all
+  contributing bins and slices. `slices_per_column` and `bins_per_row`
+  give minimum and maximum group sizes. Each channel's `peak` identifies
+  a contributing slice, absolute frames, bin and cell for its maximum.
+  The shared scale uses 10 log10 relative to 1 FS²/Hz, from −120 dB to
+  0 dB or higher for larger densities. Zero power uses the display floor
+  and retains a null dB value with reason `zero_power`. Peak reduction
+  biases an overview upward. Use `spectrum` for background estimates.
 
 ## Render a listening copy
 
