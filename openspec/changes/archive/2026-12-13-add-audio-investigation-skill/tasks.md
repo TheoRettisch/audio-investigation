@@ -15,10 +15,10 @@ unavailable required checks open and continue independent work.
 
 ## 2. Connect methods and interpret the evidence
 
-- [x] 2.1 Give the installed guides one neutral selection convention and clear handling of ambiguous inputs, missing decoders and unavailable metrics. Exercise metadata, the [known RMS crop](../../../docs/listening-evaluation.md#measure-a-known-selection), incomplete raw input and missing programme roles. Check the actual bounds, ordered indices, units and supported partial answers with no listening state.
+- [x] 2.1 Give the installed guides one neutral selection convention and clear handling of ambiguous inputs, missing decoders and unavailable metrics. Exercise metadata, the [known RMS crop](../../../../docs/listening-evaluation.md#measure-a-known-selection), incomplete raw input and missing programme roles. Check the actual bounds, ordered indices, units and supported partial answers with no listening state.
 - [x] 2.2 Connect event, spectral and diagnostic guidance to source verification, controls, proportional follow-up and stopping. Walk the omitted impulse from full detail to original words, waveform and bound solo. Verify the same scan, channel, margins and mapping, and that changed evidence stops reuse.
 - [x] 2.3 Document and check the measured high-band route through skill preparation. Use a focused caller check for the original cue, signed shift before speed, solo selection, output rate and mapped burst. Verify the unsuitable direct rate is refused without an attempt. Reuse existing renderer checks for filter rejection and image tolerances.
-- [x] 2.4 Connect comparison guidance to explicit timing bases, mapped views, matched listening and unavailable exports. Exercise a weak or tied fit with no substitute file and the independent lead-in with a remaining discrepancy. Check both source maps and the preserved original against the [comparison examples](../../../docs/listening-evaluation.md#compare-two-recordings).
+- [x] 2.4 Connect comparison guidance to explicit timing bases, mapped views, matched listening and unavailable exports. Exercise a weak or tied fit with no substitute file and the independent lead-in with a remaining discrepancy. Check both source maps and the preserved original against the [comparison examples](../../../../docs/listening-evaluation.md#compare-two-recordings).
 - [x] 2.5 Update combined-answer examples and guidance on numerical coverage. Inspect a successful mix followed by a narrower solo measurement and a mismatched source or view. Verify the initial answer survives, only actual matching support can receive numerical credit and absent or conflicting evidence stays unresolved.
 
 ## 3. Preserve prompted work across interruptions
@@ -39,7 +39,7 @@ unavailable required checks open and continue independent work.
 
 ## 5. Determine release readiness
 
-- [x] 5.1 Run `python -B -m unittest discover -s toolkit/tests` and the [installed caller checks](../../../docs/listening-evaluation.md#check-the-caller-offline) once for final integration in WSL. Run `openspec validate add-audio-investigation-skill --strict`. Record versions, results and skips, and resolve failures affecting required behavior.
+- [x] 5.1 Run `python -B -m unittest discover -s toolkit/tests` and the [installed caller checks](../../../../docs/listening-evaluation.md#check-the-caller-offline) once for final integration in WSL. Run `openspec validate add-audio-investigation-skill --strict`. Record versions, results and skips, and resolve failures affecting required behavior.
 - [x] 5.2 Check the working tree and installation for stray evidence. Record a nonprivate summary for each gate and objective with the reviewed revision, evidence type, limitations, blockers and next check for any outstanding item. Report both calibration decisions separately and general shortlist quality as unresolved. Confirm all required gates passed before declaring readiness. Leave versioning and publication untouched.
 
 ## Section 1 checks on 13 December 2026
@@ -242,7 +242,7 @@ Its four candidate times and exact channel 3 match agreed with independent
 sample checks. A separate interval starting at 1.1 s showed a similar
 decay. Verified both digests and removed the temporary set.
 
-**Ready for the 0.1 offline analyst scope.** The [release review](../../../docs/listening-evaluation.md#release-review-on-13-december-2026)
+**Ready for the 0.1 offline analyst scope.** The [release review](../../../../docs/listening-evaluation.md#release-review-on-13-december-2026)
 records all four gates and eight requests as passed, the limits of the
 section 4 live evidence and both calibration decisions. No required
 checks remain open. Versioning and publication are unchanged.

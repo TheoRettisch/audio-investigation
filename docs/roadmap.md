@@ -33,11 +33,10 @@ releases. Temporary listening checkpoints are part of 0.1.
 
 ## Recommended OpenSpec sequence
 
-The planning review proposed six increments. **As of 13 December 2026**,
-the [archive](../openspec/changes/archive/) contains the first five and
-a separate detector calibration change. Step 6 brings the tools together.
-Earlier checks describe their respective builds. Repeat the relevant
-checks on the [installed workflow](listening-evaluation.md) for release.
+As of 13 December 2026, the [archive](../openspec/changes/archive/)
+contains all six increments and a separate detector calibration change.
+Each review covers its recorded build. Repeat the relevant checks on the
+[installed workflow](listening-evaluation.md) when it changes.
 
 1. **Foundation** — `establish-audio-investigation-foundation`
 
@@ -80,7 +79,8 @@ checks on the [installed workflow](listening-evaluation.md) for release.
 
 6. **Skill integration and release verification** — `add-audio-investigation-skill`
 
-   The [eight requests](listening-evaluation.md#requests-to-send) checked
+   The [skill review](../openspec/changes/archive/2026-12-13-add-audio-investigation-skill/tasks.md)
+   used [eight requests](listening-evaluation.md#requests-to-send) to check
    routing, proportionate answers, evidence and limits, including live
    recovery and deliberately unavailable presentation.
 

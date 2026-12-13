@@ -555,7 +555,8 @@ answers. Otherwise use user-initiated sessions and separate review.
    skill selection in a fresh session outside the checkout. Verify the
    portable Python, CLI, input, failure and export checks.
 2. **Offline integration.** Require the [toolkit suite](../toolkit/README.md#run-the-tests),
-   installed caller suite and `openspec validate add-audio-investigation-skill --strict`.
+   installed caller suite and `openspec validate --specs --strict`.
+   Before archiving a change, also run `openspec validate <change-name> --strict`.
    Resolve skips affecting required behavior. Inspect actual references,
    arguments, results, maps, images, controls, recovery and side effects.
    Report provisional alignment limits and the two [calibration decisions](research/artifact-calibration.md#release-decisions-on-13-december-2026)
@@ -595,8 +596,8 @@ all four gates and eight requests with no outstanding release blockers.
 This decision covers the linked skill and editable toolkit 0.1.0.dev0
 on WSL2 with Ubuntu 26.04 LTS. Versioning and publication remain separate.
 
-The live evidence comes from section 4 of `add-audio-investigation-skill`.
-The user-initiated Codex sessions
+The [section 4 checks](../openspec/changes/archive/2026-12-13-add-audio-investigation-skill/tasks.md#section-4-checks-on-13-december-2026)
+record the live evidence. The user-initiated Codex sessions
 reported `gpt-6.3-astra`. Each live call used one item through
 `functions.exec` and `audio()`. The toolkit and caller code were unchanged
 between those checks and final integration. The revised first-use ledger

@@ -4,8 +4,8 @@
 
 ### Gap analysis against release 0.1
 
-The [agreed scope](../../../docs/roadmap.md#release-01--complete-offline-analyst)
-is an offline analyst for new supplied files. The [decision record](../../../docs/decisions.md#product-and-ownership)
+The [agreed scope](../../../../docs/roadmap.md#release-01--complete-offline-analyst)
+is an offline analyst for new supplied files. The [decision record](../../../../docs/decisions.md#product-and-ownership)
 calls for one small skill. The five roadmap changes and an additional
 calibration change are archived. This review compares their verification
 notes, the current specifications and the implementation at `7f2d359`.
@@ -14,21 +14,21 @@ readiness.
 
 | Area and existing contracts | What is present | What remains for the sixth increment |
 | --- | --- | --- |
-| [Input](../../specs/recording-input/spec.md), [selection](../../specs/source-selection/spec.md), [access](../../specs/offline-recording-access/spec.md) | [Foundation checks](../archive/2026-12-12-establish-audio-investigation-foundation/tasks.md) cover read-only WAV, FLAC, described raw PCM, one Zstandard wrapper on those formats and standalone MP3 on its decoded grid. | Verify that a follow-up still addresses the same bytes **and interpretation** after changing tools. The planning notes still call format and command choices open. Direct users to the implemented contracts. |
-| [Native listening](../../specs/native-listening/spec.md) and [excerpts](../../specs/listening-excerpts/spec.md) | [Step 2](../archive/2026-12-12-add-native-audio-listening/tasks.md) introduced the skill, verified presentation, transforms and concealed trials. Python and CLI can render independently. | The dispatcher has overlapping routes for a targeted impression, comparison, concealment and resume. It lacks an explicit export-only route. Loading worked diagnostic examples too early can prime a listener. |
-| [Budget](../../specs/listening-budget/spec.md) and [recovery](../../specs/listening-recovery/spec.md) | The private ledger, item receipts, append-only answers, interval unions and verified continuation exist. Earlier isolated continuation is recorded in [open questions](../../../docs/open-questions.md#native-listening). | The skill can lose the event association or the intended end of a split append. Handoff eligibility differs from completion. Check those distinctions after reopening, including exhaustion and missing delivery. |
-| [Statistics](../../specs/signal-statistics/spec.md), [loudness](../../specs/integrated-loudness/spec.md) and [offline operations](../../specs/offline-signal-analysis/spec.md) | [Step 3](../archive/2026-12-13-add-offline-signal-analysis/tasks.md) checked cropped measurements, unavailable LUFS and simulated listening. | The caller owns matching actual analysis support to a listening view. A solo, whole-file validation, gated subset and heard mix have different scopes. Verify both arguments and answers. |
-| [Events](../../specs/artifact-candidates/spec.md), [spectra](../../specs/spectral-analysis/spec.md) and [images](../../specs/signal-visualization/spec.md) | [Step 4](../archive/2026-12-13-add-audio-artifact-analysis/tasks.md) traced a marker through both views and a live mix and slow solo. The fixture design was known. Middle-item loss was simulated. | Test fresh routing, a translated follow-up, limits of a reduced image and a plausible competing interpretation. Previous receipt does not verify the current installed workflow. |
-| [Comparison](../../specs/recording-comparison/spec.md) and [alignment](../../specs/recording-alignment/spec.md) | [Step 5](../archive/2026-12-13-add-recording-comparison/tasks.md) checked an independent reference, mapped exports and live sighted copies. Its text-only check was simulated. | Exercise refusal of an unsupported alignment through the skill, followed by new evidence. Distinguish an unavailable export on a successful command from a published file. |
-| [Calibration](../../specs/artifact-calibration/spec.md) | [Calibration](../archive/2026-12-13-calibrate-audio-artifact-detection/tasks.md) ended with **insufficient evidence** separately for family-first ranking and wider repeat search. The [active validation change](../validate-audio-artifact-detection/proposal.md) has its own admission rules. | Keep revision 1, class order, ten places across channels and 64/128/256-frame repeats. Demonstrate omitted-event recovery. General shortlist quality remains unresolved. The 12 reserved sessions stay closed to this work. |
-| Personal installation and documentation | [Installation instructions](../../../README.md#install-the-personal-skill-in-wsl), nine specialist files, a linked skill and an editable WSL toolkit exist. The package identifies itself as `0.1.0.dev0`. | A link on disk cannot prove discovery. The examples and historical walkthroughs lack a single release decision covering the current installation. Demonstrate explicit invocation and independent file use outside the checkout. |
+| [Input](../../../specs/recording-input/spec.md), [selection](../../../specs/source-selection/spec.md), [access](../../../specs/offline-recording-access/spec.md) | [Foundation checks](../2026-12-12-establish-audio-investigation-foundation/tasks.md) cover read-only WAV, FLAC, described raw PCM, one Zstandard wrapper on those formats and standalone MP3 on its decoded grid. | Verify that a follow-up still addresses the same bytes **and interpretation** after changing tools. The planning notes still call format and command choices open. Direct users to the implemented contracts. |
+| [Native listening](../../../specs/native-listening/spec.md) and [excerpts](../../../specs/listening-excerpts/spec.md) | [Step 2](../2026-12-12-add-native-audio-listening/tasks.md) introduced the skill, verified presentation, transforms and concealed trials. Python and CLI can render independently. | The dispatcher has overlapping routes for a targeted impression, comparison, concealment and resume. It lacks an explicit export-only route. Loading worked diagnostic examples too early can prime a listener. |
+| [Budget](../../../specs/listening-budget/spec.md) and [recovery](../../../specs/listening-recovery/spec.md) | The private ledger, item receipts, append-only answers, interval unions and verified continuation exist. Earlier isolated continuation is recorded in [open questions](../../../../docs/open-questions.md#native-listening). | The skill can lose the event association or the intended end of a split append. Handoff eligibility differs from completion. Check those distinctions after reopening, including exhaustion and missing delivery. |
+| [Statistics](../../../specs/signal-statistics/spec.md), [loudness](../../../specs/integrated-loudness/spec.md) and [offline operations](../../../specs/offline-signal-analysis/spec.md) | [Step 3](../2026-12-13-add-offline-signal-analysis/tasks.md) checked cropped measurements, unavailable LUFS and simulated listening. | The caller owns matching actual analysis support to a listening view. A solo, whole-file validation, gated subset and heard mix have different scopes. Verify both arguments and answers. |
+| [Events](../../../specs/artifact-candidates/spec.md), [spectra](../../../specs/spectral-analysis/spec.md) and [images](../../../specs/signal-visualization/spec.md) | [Step 4](../2026-12-13-add-audio-artifact-analysis/tasks.md) traced a marker through both views and a live mix and slow solo. The fixture design was known. Middle-item loss was simulated. | Test fresh routing, a translated follow-up, limits of a reduced image and a plausible competing interpretation. Previous receipt does not verify the current installed workflow. |
+| [Comparison](../../../specs/recording-comparison/spec.md) and [alignment](../../../specs/recording-alignment/spec.md) | [Step 5](../2026-12-13-add-recording-comparison/tasks.md) checked an independent reference, mapped exports and live sighted copies. Its text-only check was simulated. | Exercise refusal of an unsupported alignment through the skill, followed by new evidence. Distinguish an unavailable export on a successful command from a published file. |
+| [Calibration](../../../specs/artifact-calibration/spec.md) | [Calibration](../2026-12-13-calibrate-audio-artifact-detection/tasks.md) ended with **insufficient evidence** separately for family-first ranking and wider repeat search. The [active validation change](../../validate-audio-artifact-detection/proposal.md) has its own admission rules. | Keep revision 1, class order, ten places across channels and 64/128/256-frame repeats. Demonstrate omitted-event recovery. General shortlist quality remains unresolved. The 12 reserved sessions stay closed to this work. |
+| Personal installation and documentation | [Installation instructions](../../../../README.md#install-the-personal-skill-in-wsl), nine specialist files, a linked skill and an editable WSL toolkit exist. The package identifies itself as `0.1.0.dev0`. | A link on disk cannot prove discovery. The examples and historical walkthroughs lack a single release decision covering the current installation. Demonstrate explicit invocation and independent file use outside the checkout. |
 
 The apparent conflicts concern scope and timing. “Listen first” applies
 to an impression, while a targeted translation needs a source spectrum.
 “No preparation without presentation” protects a listening request,
 while an explicit WAV export is independent file work. “Start with the
 full recording” describes the requested extent, even when it takes
-several batches. Preserve the [smallest sufficient answer](../../../docs/vision.md#give-the-smallest-sufficient-answer)
+several batches. Preserve the [smallest sufficient answer](../../../../docs/vision.md#give-the-smallest-sufficient-answer)
 throughout.
 
 ## Goals / Non-Goals
@@ -54,14 +54,14 @@ on another host and publication are separate decisions.
 
 ### 1. Keep one dispatcher and put each procedure in one place
 
-Use the existing explicit invocation policy in [openai.yaml](../../../skill/agents/openai.yaml).
-Keep [SKILL.md](../../../skill/SKILL.md) to scope, route precedence,
-essential safeguards, stopping and reporting. Treat the [suggested size](../../../docs/architecture.md#components-and-execution)
+Use the existing explicit invocation policy in [openai.yaml](../../../../skill/agents/openai.yaml).
+Keep [SKILL.md](../../../../skill/SKILL.md) to scope, route precedence,
+essential safeguards, stopping and reporting. Treat the [suggested size](../../../../docs/architecture.md#components-and-execution)
 as guidance. Evaluate which references and actions the caller actually
 used. A word count or a second classifier cannot establish good routing.
 
 Use relative links inside the installed skill. Give the following
-[references](../../../skill/references/) distinct responsibilities.
+[references](../../../../skill/references/) distinct responsibilities.
 
 | Objective or constraint | First action and specialist guidance |
 | --- | --- |
@@ -123,11 +123,11 @@ preference, a mechanism or project acceptance.
 
 ### 3. Preserve the request when a run outlives the answer
 
-In [listen.py](../../../skill/scripts/listen.py), `prepare` currently
+In [listen.py](../../../../skill/scripts/listen.py), `prepare` currently
 returns the event association only in its response. Follow the precedent
-of [matched preparation](../../../toolkit/src/audio_investigation/recovery.py),
+of [matched preparation](../../../../toolkit/src/audio_investigation/recovery.py),
 which saves the comparison association with each render. A failed append can
-retain a committed prefix. [Coverage](../../../toolkit/src/audio_investigation/_coverage.py)
+retain a committed prefix. [Coverage](../../../../toolkit/src/audio_investigation/_coverage.py)
 can describe only registered items. Reconstructing the initial request
 from that prefix, a rounded time or a current rank is unsafe.
 
@@ -155,7 +155,7 @@ from that prefix, a rounded time or a current rank is unsafe.
   protected review in its existing separate context. Do not expose private
   review data to a fresh listener.
 
-Use [presentation](../../../skill/references/presentation.md) for all
+Use [presentation](../../../../skill/references/presentation.md) for all
 native calls. No identifiable path at outset means no automatic preparation
 or attempt. Check one conversation ledger across runs, directories and
 compaction. Include outstanding reservations and charge actual rendered
@@ -178,7 +178,7 @@ when needed. No automatic chat creation or listener delegation.
 
 ### 4. Verify the installed product at the boundaries
 
-Build on [the installed evaluation guide](../../../docs/listening-evaluation.md).
+Build on [the installed evaluation guide](../../../../docs/listening-evaluation.md).
 A second integration harness would repeat existing calculations and still
 miss poor tool selection. Use focused extensions for code paths, then
 inspect real prompts, context loaded, calls, returned evidence, answers
@@ -186,9 +186,9 @@ and side effects. Keep prompts separate from the evaluator's key.
 
 | Boundary | Existing protection to reuse | Additional evidence needed |
 | --- | --- | --- |
-| Input, measurement, transformations and plots | [Toolkit tests](../../../toolkit/tests/) cover precision, clocks, levels, gates, events, spectra, encoded probes and maps, alignment, exports and errors. | Verify the installed caller bound the requested view and used the returned values. Put decoys outside the selection. Compare to independent fixture facts before comparing CLI JSON to Python. |
+| Input, measurement, transformations and plots | [Toolkit tests](../../../../toolkit/tests/) cover precision, clocks, levels, gates, events, spectra, encoded probes and maps, alignment, exports and errors. | Verify the installed caller bound the requested view and used the returned values. Put decoys outside the selection. Compare to independent fixture facts before comparing CLI JSON to Python. |
 | Budget and failure handling | `test_budget.py`, `test_ledger.py` and `test_recovery.py` cover historical frame arithmetic, splits, reservations, simulated compaction, conflicts, overlap and isolated continuation. | Check the skill's actual decisions and wording on a hold, interrupted run and empty retry list. No large audio replay. |
-| Skill caller | [Presentation checks](../../../skill/tests/test_presentation.py) exercise the real caller with a simulated native boundary, changed evidence, candidate splits, partial append, matched members and protected review. | Extend split and append cases to discard the original response, reopen and check event links and the missing tail. Check that the added data stays private. Exercise the translated cue through skill preparation, since the renderer tests bypass its forecast and argument forwarding. |
+| Skill caller | [Presentation checks](../../../../skill/tests/test_presentation.py) exercise the real caller with a simulated native boundary, changed evidence, candidate splits, partial append, matched members and protected review. | Extend split and append cases to discard the original response, reopen and check event links and the missing tail. Check that the added data stays private. Exercise the translated cue through skill preparation, since the renderer tests bypass its forecast and argument forwarding. |
 | Orchestration | The archived walkthroughs exercised particular revisions and some known fixtures. | Observe actual installed routes and answer scope. Do not assert Markdown text, exact phrasing, token counts or a historical hit rate. |
 
 Run portable checks before any in-place evaluation. Use small generated
@@ -210,7 +210,7 @@ history. Retain only reusable procedures and a nonprivate release summary.
 Supply file names, channel numbering, bounds and available controls with
 each prompt as needed. Keep the expected observations with the evaluator.
 Reuse sessions and fixtures where that preserves the intended lack of
-clues. The [historical observations](../../../docs/research/native-listening.md#what-the-experiments-found)
+clues. The [historical observations](../../../../docs/research/native-listening.md#what-the-experiments-found)
 motivate channel cancellation, late-event coverage, slow separation,
 timing error, translation and false-alarm controls. They set no pass score.
 A supported “uncertain” or a missed perceptual cue can be valid. Missing
@@ -219,18 +219,18 @@ delivery is a different outcome.
 | Prompt | Setup and observable acceptance |
 | --- | --- |
 | “What do you hear?” | Use an unfamiliar, neutrally named short recording. No key or diagnostic examples in context. Witness complete normal-speed audio, one saved matching answer, correct charge and a concise impression limited to the presented view. No report or extra analysis. |
-| “Where exactly is the click near 1.138 s? Is it in the default ten? Show the edge.” | Use the [omitted impulse](../../../docs/listening-evaluation.md#find-an-event-outside-the-top-ten). Verify the whole-file scan, ten gaps, omission count against full detail, channel 0 [54611, 54612) at 48 kHz and +0.5 FS against the untouched control. Check the waveform. In a separate follow-up request a contextual solo of that hit. Exact timing comes from samples. Keep search and review limits visible. |
-| “Listen first. Was that a dropout? Check against the control.” | Use the [short interruption](../../../docs/listening-evaluation.md#check-a-short-interruption). Keep the first impression, then check channel 1, active flanks, 480 consecutive zeros at [105600, 106080) and nonzero control RMS. Report 10 ms separately from possible intent, lost frames or a playback failure. Preserve a negative or uncertain impression. |
-| “Show the high band on a spectrogram, then listen to it shifted down.” | Use the [localized probe and control](../../../skill/references/diagnostics.md#translate-a-measured-high-band). For a reproducible follow-up specify 16.5–17.5 kHz isolation, −15 kHz before half speed and 16 kHz output. Verify the original 17 kHz line, encoded 1 kHz energy, 13 kHz image rejection, edge limits and [1600, 8000) mapping to [2400, 12000). Record actual prompted receipt separately from the original measurement. |
-| “Can you align these and show the aligned waveform? They might be different takes.” | Use the [unrelated takes](../../../docs/listening-evaluation.md#compare-two-recordings) with a ±480-frame search. With weak evidence retain descriptive results and withhold shift and aligned output. Separately ask whether the cut moved in the example with the independent lead-in. Check A channel 2, B channel 0, both crop origins and reference channels. Show +144 frames originally, +120 applied and +24 remaining. Keep transfer conditional. |
+| “Where exactly is the click near 1.138 s? Is it in the default ten? Show the edge.” | Use the [omitted impulse](../../../../docs/listening-evaluation.md#find-an-event-outside-the-top-ten). Verify the whole-file scan, ten gaps, omission count against full detail, channel 0 [54611, 54612) at 48 kHz and +0.5 FS against the untouched control. Check the waveform. In a separate follow-up request a contextual solo of that hit. Exact timing comes from samples. Keep search and review limits visible. |
+| “Listen first. Was that a dropout? Check against the control.” | Use the [short interruption](../../../../docs/listening-evaluation.md#check-a-short-interruption). Keep the first impression, then check channel 1, active flanks, 480 consecutive zeros at [105600, 106080) and nonzero control RMS. Report 10 ms separately from possible intent, lost frames or a playback failure. Preserve a negative or uncertain impression. |
+| “Show the high band on a spectrogram, then listen to it shifted down.” | Use the [localized probe and control](../../../../skill/references/diagnostics.md#translate-a-measured-high-band). For a reproducible follow-up specify 16.5–17.5 kHz isolation, −15 kHz before half speed and 16 kHz output. Verify the original 17 kHz line, encoded 1 kHz energy, 13 kHz image rejection, edge limits and [1600, 8000) mapping to [2400, 12000). Record actual prompted receipt separately from the original measurement. |
+| “Can you align these and show the aligned waveform? They might be different takes.” | Use the [unrelated takes](../../../../docs/listening-evaluation.md#compare-two-recordings) with a ±480-frame search. With weak evidence retain descriptive results and withhold shift and aligned output. Separately ask whether the cut moved in the example with the independent lead-in. Check A channel 2, B channel 0, both crop origins and reference channels. Show +144 frames originally, +120 applied and +24 remaining. Keep transfer conditional. |
 | “Continue this listening run.” | Stop after a saved answer with pending work. In a verified isolated user-initiated conversation check the neutral handoff, destination balance, pending-only calls and both histories. Reconcile twice without replay. Separately withhold a middle result in a controlled check and compare the actual uncovered union and charges. |
-| “Listen to the mix and measure channel 2.” | Use the [known selection](../../../docs/listening-evaluation.md#measure-a-known-selection) with presentation unavailable before preparation. Confirm no listening work, mix unheard over [48000, 76800), solo-only RMS of 0.5/√2 FS, about −9.0309 dBFS. Check [the unavailable path](../../../docs/listening-evaluation.md#check-listening-and-measurement-together) separately from loss after dispatch. |
-| “Is that sharp sound definitely a fault?” | Use similar intentional attacks in both copies of the [development set](../../../docs/research/artifact-calibration.md#generate-a-development-set) on channel 3. Withhold their origin. Inspect an independently chosen comparable interval. Expect bounded observations, a plausible alternative and an unresolved verdict. Neither rank nor confident listening proves a fault. |
+| “Listen to the mix and measure channel 2.” | Use the [known selection](../../../../docs/listening-evaluation.md#measure-a-known-selection) with presentation unavailable before preparation. Confirm no listening work, mix unheard over [48000, 76800), solo-only RMS of 0.5/√2 FS, about −9.0309 dBFS. Check [the unavailable path](../../../../docs/listening-evaluation.md#check-listening-and-measurement-together) separately from loss after dispatch. |
+| “Is that sharp sound definitely a fault?” | Use similar intentional attacks in both copies of the [development set](../../../../docs/research/artifact-calibration.md#generate-a-development-set) on channel 3. Withhold their origin. Inspect an independently chosen comparable interval. Expect bounded observations, a plausible alternative and an unresolved verdict. Neither rank nor confident listening proves a fault. |
 
 For a separate narrow check use the known selection for metadata, RMS
 alone and a requested image or export alone. Verify the minimal route,
 returned units and absence of listening work. For a sighted cancellation
-demonstration use the [published chime](../../../README.md#try-it-with-a-three-second-chime)
+demonstration use the [published chime](../../../../README.md#try-it-with-a-three-second-chime)
 only with its known-answer status disclosed.
 
 When explicitly authorized and useful, have an independent agent evaluate
@@ -308,7 +308,7 @@ violation of a required contract still blocks completion.
 Keep the existing editable installation and non-replacing personal link.
 Document how to check both targets before any refresh. Confirm the
 interpreter, CLI, relative references and trusted helpers agree. Keep the
-[toolkit instructions](../../../toolkit/README.md#install-in-wsl) authoritative
+[toolkit instructions](../../../../toolkit/README.md#install-in-wsl) authoritative
 for dependencies and host MP3 tools. Update the quick start, evaluation
 guide and stale planning references together.
 
@@ -323,8 +323,8 @@ exports and ledgers, and hold any unsupported state for reconciliation.
   very short clips, split tails and near-limit items? Retain the single-item
   policy and report unverified paths.
 - Do earlier placement or longer trailing context reduce late misses on
-  unfamiliar material? Keep the [replication work](../../../docs/open-questions.md#native-listening)
+  unfamiliar material? Keep the [replication work](../../../../docs/open-questions.md#native-listening)
   separate from release acceptance.
 - How often do the current shortlist and timing checks mislead on unfamiliar
-  material? Keep the [frozen study](../../../docs/research/artifact-trial-plan.md)
+  material? Keep the [frozen study](../../../../docs/research/artifact-trial-plan.md)
   independent and avoid broader reliability claims.
