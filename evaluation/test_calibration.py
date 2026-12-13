@@ -1,19 +1,115 @@
-"""Small scoring oracles. The development recordings are run separately."""
+"""Small control and scoring checks. The development recordings are run separately."""
 
+import json
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
-from .measure import tolerances
+import numpy as np
+from scipy.io import wavfile
+import soundfile as sf
+
+from .inventory import coverage, validate
+from .measure import digest, measure, tolerances
+from .prepare import prepare, write_copy
 from .score import compatible, match, outcomes, recall, review_load
 from .support import exclusion, ranges
 
 
-def mark(family, start, stop, **values):
-    return dict(channel=2, family=family, start=start, stop=stop, anchor=start, **values)
+def mark(family, start, stop, channel=2, **values):
+    return dict(channel=channel, family=family, start=start, stop=stop, anchor=start, **values)
 
 
 def hit(family, start, stop, channel=2, **evidence):
     return dict(key=f"{channel}/{family}/{start}/{stop}", category=family, source_index=channel,
                 start_frame=start, stop_frame=stop, anchor_frame=start, evidence=evidence)
+
+
+class Inventory(unittest.TestCase):
+    def test_derivatives_cannot_cross_by_session_original_or_digest(self):
+        crop = dict(id="crop", recording="take1", session="A", sha256="a" * 64,
+                    authorized=True, capture="digital", conditions=["speech"], split="development")
+        encode = dict(crop, id="encode", recording="take2", sha256="b" * 64,
+                      session="B", split="holdout", unseen=True)
+        report = coverage(validate([crop, encode]))
+        self.assertEqual(report["sessions"]["holdout"], {"B": ["encode"]})
+        for field in ("session", "recording", "sha256"):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "split by " + field):
+                validate([crop, {**encode, field: crop[field]}])
+        with self.assertRaisesRegex(ValueError, "unseen"):
+            validate([dict(encode, unseen=False)])
+        with self.assertRaisesRegex(ValueError, "authorized"):
+            validate([dict(crop, authorized=False)])
+
+    def test_reserved_source_is_refused_before_file_access(self):
+        row = dict(id="reserved", recording="take", session="B", sha256="a" * 64,
+                   authorized=True, capture="digital", conditions=[], split="holdout", unseen=True)
+        with tempfile.TemporaryDirectory() as work:
+            inventory = Path(work) / "inventory.json"
+            inventory.write_text(json.dumps([row]))
+            with self.assertRaisesRegex(ValueError, "holdout"):
+                prepare(inventory, "reserved", Path(work) / "unavailable.wav", {})
+
+
+class Preparation(unittest.TestCase):
+    def test_only_passage_between_known_defect_and_first_repeat_witness(self):
+        work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        path, inventory = work / "original.flac", work / "inventory.json"
+        words = np.arange(32, dtype=np.int32) << 8  # One packed PCM24 word per step.
+        sf.write(path, words, 48000, subtype="PCM_24")
+        entry = dict(id="ramp", recording="ramp", session="generated", sha256=digest(path),
+                     authorized=True, capture="generated", conditions=[], split="development")
+        inventory.write_text(json.dumps([entry]))
+        plan = dict(seed=1, channels=["ramp"], marks=[mark("repeat", 24, 28, channel=0)],
+                    control_regions=[dict(channel=0, start=10, stop=16, label="known_defect",
+                                          evidence="simulated log")],
+                    passages=dict(seed=42, start=10, stop=30, frames=4))
+        pair = prepare(inventory, "ramp", path, plan)
+        events = json.loads((pair / "manifest.json").read_bytes())["events"]
+        self.assertEqual(events["unmarked"]["intervals"], [dict(channel=0, start=16, stop=20)])
+        np.testing.assert_array_equal(wavfile.read(pair / "marked.wav")[1][24:28], words[20:24])
+        plan["passages"]["frames"] = 5
+        with self.assertRaisesRegex(ValueError, "No unmarked passage"):
+            prepare(inventory, "ramp", path, plan)
+
+    def test_check_decoded_witness_and_other_channel_before_releasing_pair(self):
+        work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        path, inventory = work / "original.wav", work / "inventory.json"
+        words = np.arange(64, dtype=np.int32).reshape(32, 2) + (1 << 30)
+        wavfile.write(path, 44100, words)
+        entry = dict(id="words", recording="original", session="generated", sha256=digest(path),
+                     authorized=True, capture="generated", conditions=[], split="development")
+        inventory.write_text(json.dumps([entry]))
+        plan = dict(seed=3, channels=["one", "two"], control_regions=[], marks=[
+            mark("repeat", 13, 17, channel=1), mark("impulse", 21, 22, channel=0, change_fs=-0.25),
+        ])
+        pair = prepare(inventory, "words", path, plan)
+        expected = words.copy()
+        expected[13:17, 1] = words[9:13, 1]
+        expected[21, 0] -= 1 << 29
+        np.testing.assert_array_equal(wavfile.read(pair / "marked.wav")[1], expected)
+        np.testing.assert_array_equal(wavfile.read(pair / "clean.wav")[1], words)
+
+        # A writer can corrupt the keyed copy itself or a simultaneous unmarked word.
+        errors = [(1, "Wrong decoded repeat"), (0, "Unexpected marked change at 14 on channel 0")]
+        for channel, error in errors:
+            def faulty_write(destination, data, info, channel=channel):
+                if destination.name == "marked.wav":
+                    data[14, channel] ^= 1
+                write_copy(destination, data, info)
+
+            with self.subTest(channel=channel), patch("evaluation.prepare.write_copy", faulty_write):
+                with self.assertRaisesRegex(ValueError, error):
+                    prepare(inventory, "words", path, plan)
+        self.assertEqual(digest(path), entry["sha256"])
+        self.assertEqual(list(work.rglob("manifest.json")), [pair / "manifest.json"])
+
+        # A low bit can also change after preparation, before a scan is requested.
+        expected[13, 1] ^= 1
+        wavfile.write(pair / "marked.wav", 44100, expected)
+        with self.assertRaisesRegex(ValueError, "Changed marked copy before scanning"):
+            measure(pair)
 
 
 class Matching(unittest.TestCase):
@@ -144,7 +240,8 @@ class Scoring(unittest.TestCase):
             changes=dict(anchor_ranges=[[1, 40000]])))
         events = dict(rate_hz=1000, control_regions=[
             dict(channel=i, start=0, stop=30001, label="negative") for i in range(3)
-        ] + [dict(channel=3, start=0, stop=30001, label="intentional")])
+        ] + [dict(channel=3, start=0, stop=30001, label="intentional"),
+             dict(channel=2, start=30001, stop=30002, label="known_defect", evidence="log")])
         clean = [hit("impulse", 100, 101, channel=i) for i in [0, 2, 3, 4]]
         clean.append(hit("impulse", 30001, 30002, channel=2))
         load = review_load(events, summary, dict(clean=clean, marked=[]), [], ["impulse"])
@@ -152,7 +249,7 @@ class Scoring(unittest.TestCase):
         self.assertEqual(impulse["clean_channel_minutes"], 1)
         self.assertEqual(impulse["full"]["alarms_per_channel_minute"], 2)
         self.assertEqual(impulse["full"]["clean"]["by_kind"],
-                         dict(false_alarm=2, intentional=1, unlabeled=2))
+                         dict(false_alarm=2, intentional=1, known_defect=1, unlabeled=1))
         events["control_regions"] = []
         load = review_load(events, summary, dict(clean=clean, marked=[]), [], ["impulse"])
         self.assertIsNone(load["impulse"]["full"]["alarms_per_channel_minute"])

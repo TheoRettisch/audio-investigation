@@ -117,29 +117,208 @@ Used Ubuntu 26.04 LTS on WSL2, Git 2.53.0, Python 3.14.4, toolkit
 Treat these observations as replay evidence only. Release criteria still
 need independent recordings and timed review.
 
+## Reserve source groups before tuning
+
+Keep one complete, dated inventory in a private directory outside the
+checkout. Record the owner's permission for the planned use there. Only
+set `authorized` to true for material covered by that permission. Use
+stable identifiers across study revisions. Include earlier development
+sources when extending the inventory.
+
+The [inventory check](../../evaluation/inventory.py) takes a JSON array
+with one row per supplied file. Assign each file its own `id` and lowercase
+`sha256`. Keep the same `recording` ID for all channels, crops, encodes,
+controls and injections from one original. Give related takes the same
+`session` ID. For an independent recording use its recording ID as the
+session. A match on **any** of recording, session or file digest binds the
+split. Changing the seed never frees a development group.
+
+Set `split` to `development` or `holdout`. Reserve only previously unused
+real groups with `unseen: true`, based on their entire history. Use the
+owner's metadata and digests for the holdout. The check reads no audio
+and cannot infer missing provenance. Save its report and keep the
+inventory unchanged with the trial. Leave the holdout closed through
+tuning and until the comparison plan is frozen.
+
+Use `capture` values `microphone`, `digital` or `generated`. List known
+`conditions` from `speech`, `acoustic_instruments`, `percussion`,
+`dense_music`, `quiet`, `intentional_silence`, `fades` and `sharp_attacks`.
+The report groups IDs by session and shows gaps per capture type and
+split. Presence alone says nothing about duration or eligible negatives.
+
+Run this example from the checkout. Use only the freshly generated
+control as the original for the next pair.
+
+```bash
+set -eu
+python=~/.venvs/audio-investigation/bin/python
+study=$("$python" -IB evaluation/calibration.py --seed 20261215)
+"$python" -B - "$study" <<'PY'
+import json
+from pathlib import Path
+import sys
+from evaluation.measure import digest
+
+root = Path(sys.argv[1])
+rows = [dict(id="noise", recording="synthetic-20261215",
+             session="generated-noise-and-attacks", capture="generated",
+             split="development", authorized=True, sha256=digest(root / "clean.wav"),
+             conditions=["quiet", "intentional_silence", "fades", "sharp_attacks"])]
+with (root / "inventory.json").open("x") as out:
+    json.dump(rows, out, indent=2)
+PY
+"$python" -B -m evaluation.inventory "$study/inventory.json" > "$study/split.json"
+printf '%s\n' "$study"
+```
+
+**Availability on 13 December 2026.** The new seed belongs to the same
+development group as the two replay seeds. No real material was supplied
+for this study. Both splits lack all eight conditions on both capture
+paths and independently verified real defects. Zero unseen groups could
+be reserved. Obtain and reserve those groups before tuning on real
+material. Generated results cannot qualify a release change. A separate
+split check rejected a WAV crop and FLAC re-encode with different digests
+by recording ID and again by session alone.
+
+## Prepare a development pair
+
+Use the [preparer](../../evaluation/prepare.py) on one authorized lossless
+WAV or FLAC at a time. It validates the full inventory before accessing
+the selected source. Pass its development ID, original path and a private
+JSON plan. Keep the original file and inventory with the study. Use
+absolute, zero-based frames and original channel indices throughout.
+For crops, pass bounds at scan time to keep this coordinate system.
+
+Each plan lists channel backgrounds in file order. Give nonoverlapping
+`control_regions` per channel with `channel`, `start`, exclusive `stop`
+and `label`. Only `negative` on the untouched scan supplies exposure.
+Use `intentional` for deliberate content, `ambiguous` for uncertain
+patterns and `known_defect` with an independent `evidence` reference
+for a documented defect. Leave gaps unlabeled or use `unlabeled`.
+Read these categories separately in `candidates` → family → stage →
+`clean.by_kind`. A candidate in a defect region still needs attribution.
+Keep defect records out of injection recall and do not inject over them.
+
+Continue the generated example. Its control regions come from the
+original stimulus design. Only the new plan defines the interventions.
+
+```bash
+"$python" -B - "$study" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+control = json.loads((root / "manifest.json").read_text())["events"]
+marks = [
+    dict(channel=0, family="impulse", start=4801, stop=4802, change_fs=-0.08),
+    dict(channel=0, family="impulse", start=17088, stop=17089, change_fs=0.5),
+    dict(channel=0, family="repeat", start=17883, stop=17947),
+    dict(channel=1, family="impulse", start=28600, stop=28601, change_fs=-0.02),
+    dict(channel=1, family="step", start=48000, stop=50400, change_fs=0.25),
+    dict(channel=1, family="attenuation", start=67207, stop=67687, reduction_db=25),
+    dict(channel=0, family="burst", start=96000, stop=96240, uniform_bound_fs=0.4),
+    dict(channel=1, family="ringing", start=120000, stop=122400,
+         frequency_hz=3000, decay_ms=10, peak_fs=0.5),
+    dict(channel=1, family="gap", start=186672, stop=187152),
+]
+plan = dict(seed=413, channels=control["channels"], control_regions=control["control_regions"],
+            passages=dict(seed=615, start=4800, stop=187200, channels=[0, 1], frames=2400),
+            marks=marks)
+with (root / "plan.json").open("x") as out:
+    json.dump(plan, out, indent=2)
+PY
+pair=$("$python" -B -m evaluation.prepare "$study/inventory.json" noise \
+    "$study/clean.wav" "$study/plan.json")
+printf '%s\n' "$pair"
+```
+
+The first frame of each mark is its anchor. Use a signed offset for a
+one-frame impulse or longer step. Use a positive dB reduction for a
+nonzero attenuation, `gap` or `zero_run` for exact silence and `repeat`
+for a copy of the preceding equal-length block. Keep both repeat blocks
+free of other marks. A burst uses uniform noise seeded by the plan seed
+and mark index. A ringing tail uses a signed initial peak and exponential
+amplitude decay. The private key records the available preceding 20 ms
+of original RMS, polarity where applicable, parameters and matching
+tolerances before either scan.
+
+Both WAVs retain the rate, frame grid, order, precision and gain. Check
+the original metadata in the manifest for any channel roles. The new
+WAVs use channel indices. PCM rounds to the nearest word with ties to
+even. Clipping, marks lost entirely in quantization, a changed grid,
+wrong interventions and differences anywhere else invalidate the pair.
+The verifier decodes both copies, checks keyed samples including native
+repeat equality, then compares every remaining word or float bit to the
+original. The runner rechecks the saved digests before scanning. Allow
+memory for whole recordings and a comparison mask, plus disk space for
+two uncompressed copies and requested detail.
+
+## Check passages outside the shortlist
+
+Set `passages` before scanning. The preparer draws one window uniformly
+among valid starts on each requested channel using its own seed. Bounds
+and channel order default to the full recording. It excludes documented
+defects, all injections and both repeat witnesses on that channel. If
+there is no room, it reports the shortfall. Keep the saved
+`events.unmarked.intervals` even if a candidate later overlaps a draw.
+
+```bash
+trial=$("$python" -IB evaluation/measure.py "$pair" \
+    --start-frame 4800 --stop-frame 187200 --channels 1 0 3 2 4)
+"$python" -B -m evaluation.score "$trial" > "$trial/scores.json"
+printf '%s\n' "$trial"
+```
+
+Check each interval against the selection and **full** detail from
+both scans. Look for intersections with candidate `support_frames` on
+the same source channel. Keep unsearched time separate. An unflagged
+window can reveal a miss and supplies no automatic negative credit.
+Compare [both views](../../toolkit/README.md#plot-waveforms-and-spectrograms)
+on identical crops of both copies. Check their digests, channel,
+waveform limits and contributing spectral windows before interpreting
+differences. Use the marked detail's summary and candidate together for
+the [excerpt binding](../../toolkit/README.md#prepare-a-candidate-solo).
+
+### Development checks on 13 December 2026
+
+Used the [replay environment](#development-replay-on-13-december-2026)
+with Matplotlib 3.11.2. The new pair, detail, scores, views and excerpt
+took about 17 MiB outside the checkout. The five-channel control matched
+the original bit for bit. All 6066 changed samples were within the nine
+marked intervals on channels 0 and 1. Separate checks covered PCM16,
+24-bit FLAC, PCM32 and both float widths. Changes to a single low bit
+on a simultaneous channel, either repeat witness and a changed clock
+each invalidated a pair.
+
+Inspected these waveform and spectrogram crops at 48 kHz on both copies.
+Checked each spectral maximum against the source samples with a periodic
+Hann window of 240 frames and hop 60, except 64 and 16 for the repeat.
+
+| Channel and view bounds | Source evidence |
+| --- | --- |
+| 0, [16608, 17568) | At the first processing boundary, frame 17088 rose from +0.000365 to +0.500365 FS. The broadband maximum came from [16968, 17208). Full detail found the impulse outside the ten. |
+| 0, [17680, 18080) | The second block [17883, 17947) crossed the read boundary at 17907. The positive peak at 17837 recurred at 17901. Both spectrograms peaked in [17808, 17872). Stored float bits confirmed that only the marked copy repeated [17819, 17883) exactly. |
+| 1, [119520, 122880) | The missed tail decayed from frame 120000. Its strongest spectral bin was 3 kHz in [119940, 120180). The control lacked that ridge. |
+| 0, [158468, 160868) | This reserved draw had identical samples, a waveform maximum at 160558 and the same peak slice [158528, 158768) in both copies. Neither scan flagged this draw or channel 1's draw [183113, 185513). |
+
+Bound the omitted impulse to the marked scan. With 3600 frames before
+and 3599 after, the solo covered [13488, 20688) on original channel 0.
+At quarter speed, 24 kHz and 1200 frames of leading silence, the decoded
+15600-frame copy peaked at 8400. Output [8400, 8402) mapped to
+[17088, 17089) and the padding mapped to no source. No presentation
+or listening credit occurred. Audibility and human review time remain
+unmeasured.
+
 ## Freeze the comparison
 
-1. Before scanning, split by **original recording or capture session**.
-   Keep channels, crops, encodes, injections and controls from the same
-   source together. Use development material to choose a setting. Reserve
-   unseen recordings for one final comparison against the baseline.
-   If they influence another adjustment, select a new holdout.
-2. Start with generated silence, steady tones, seeded noise, sharp
-   intentional attacks, fades, mutes and periodic passages. Later, with
-   permission, evaluate speech, acoustic instruments, percussion, dense
-   mixes and microphone and digital captures at their source. Keep
-   recordings, keys, manifests, detail and results outside the checkout.
-3. Save the seed, source digest, decoder, rate, selection, original channel,
-   method revision, environment and effective options. For each event
-   save the intended family, absolute half-open frame interval, anchor,
-   sign, strength, local level and matching tolerance independently of
-   detector output. Reserve random unmarked passages for inspection too.
-4. Compare each untouched passage with a copy containing the marks. Keep
-   the frame grid, gain and all unrelated samples identical. Verify the
-   change after encoding, including any quantization. Vary the background,
-   position, strength and duration across marks. Include weak or masked
-   cases and marks near selection edges and read boundaries. Repeat a
-   development run with a fresh seed after tuning.
+Use only [development groups](#reserve-source-groups-before-tuning)
+to choose settings. Vary background, position, strength and duration.
+Include weak or masked cases and marks near selection edges and read
+boundaries. Repeat a development run with a fresh seed after tuning.
+Keep recordings, keys, manifests, detail and results outside the
+checkout. Reserve unseen groups for one final comparison against the
+baseline. If they influence another adjustment, select a new holdout.
 
 ## Compare settings
 

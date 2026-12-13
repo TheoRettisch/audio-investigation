@@ -14,9 +14,9 @@ the wider trials outside CI and all study data outside the checkout.
 
 ## 2. Reserve recordings and prepare independent controls
 
-- [ ] 2.1 Document and validate a private inventory grouped by original recording or shared session. Verify rejection of a crop and re-encode split across partitions. Reserve unseen groups before tuning and report gaps in authorized material against the [collection plan](design.md#2-split-before-choosing-settings).
-- [ ] 2.2 Prepare paired development copies and independent keys. Verify decoded changes, native repeat witnesses and untouched samples against the originals. Check rejection of an unintended change on another channel. Distinguish known defects, known negatives, deliberate content and unlabeled regions.
-- [ ] 2.3 Reserve unmarked passages independently. Trace selected marks, controls and an unflagged passage through waveform and spectrogram views to original frames. Check a candidate's contextual excerpt mapping without granting listening credit.
+- [x] 2.1 Document and validate a private inventory grouped by original recording or shared session. Verify rejection of a crop and re-encode split across partitions. Reserve unseen groups before tuning and report gaps in authorized material against the [collection plan](design.md#2-split-before-choosing-settings).
+- [x] 2.2 Prepare paired development copies and independent keys. Verify decoded changes, native repeat witnesses and untouched samples against the originals. Check rejection of an unintended change on another channel. Distinguish known defects, known negatives, deliberate content and unlabeled regions.
+- [x] 2.3 Reserve unmarked passages independently. Trace selected marks, controls and an unflagged passage through waveform and spectrogram views to original frames. Check a candidate's contextual excerpt mapping without granting listening credit.
 
 ## 3. Compare review orders first
 

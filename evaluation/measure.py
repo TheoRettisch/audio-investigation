@@ -1,4 +1,4 @@
-"""Measure a generated control and marked copy with the pinned event scanner."""
+"""Measure a development control and marked copy with the pinned event scanner."""
 
 import argparse
 from collections import Counter
@@ -31,6 +31,17 @@ def tolerances(rate):
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def development_manifest(data):
+    manifest = json.loads(data)
+    if manifest["split"] != "development":
+        raise ValueError("Leave the holdout closed")
+    limits = tolerances(manifest["events"]["rate_hz"])
+    # Original synthetic fixtures predate the separate preparation step.
+    if "source" in manifest and manifest.get("tolerances") != limits:
+        raise ValueError("Unexpected pre-scan tolerances")
+    return manifest
 
 
 def scan(archive, source_path, destination):
@@ -134,7 +145,7 @@ def load_pair(directory):
     data = (directory.parent / "manifest.json").read_bytes()
     if trial["baseline"] != BASELINE or trial["manifest_sha256"] != hashlib.sha256(data).hexdigest():
         raise ValueError("Baseline or fixture manifest changed")
-    manifest = json.loads(data)
+    manifest = development_manifest(data)
     if trial["tolerances"] != tolerances(manifest["events"]["rate_hz"]):
         raise ValueError("Matching tolerances changed")
     ordered = {m: check_member(directory, m, manifest, trial) for m in MEMBERS}
@@ -151,7 +162,12 @@ def measure(fixture, *, start_frame=0, stop_frame=None, channels=None):
     if fixture.is_relative_to(ROOT):
         raise ValueError("Use a private fixture directory outside the checkout")
     data = (fixture / "manifest.json").read_bytes()
-    events = json.loads(data)["events"]
+    manifest = development_manifest(data)
+    for member in MEMBERS:
+        name = f"{member}.wav"
+        if digest(fixture / name) != manifest["sha256"][name]:
+            raise ValueError(f"Changed {member} copy before scanning")
+    events = manifest["events"]
     selection = dict(start_frame=start_frame,
                      stop_frame=events["frames"] if stop_frame is None else stop_frame,
                      channels=list(range(len(events["channels"]))) if channels is None else channels)
