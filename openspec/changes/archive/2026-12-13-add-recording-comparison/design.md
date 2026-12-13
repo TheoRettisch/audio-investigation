@@ -2,20 +2,20 @@
 
 ## Context
 
-See the [proposal](proposal.md), [source and comparison rules](../../../docs/architecture.md#source-coordinates-and-comparisons)
-and [investigation method](../../../docs/vision.md#investigate-a-cause).
+See the [proposal](proposal.md), [source and comparison rules](../../../../docs/architecture.md#source-coordinates-and-comparisons)
+and [investigation method](../../../../docs/vision.md#investigate-a-cause).
 The hard-cut example in the vision shows why a lead-in can change the
 interpretation. Its measured ratios belong to that investigation.
 
-The [foundation](../archive/2026-12-12-establish-audio-investigation-foundation/design.md)
+The [foundation](../2026-12-12-establish-audio-investigation-foundation/design.md)
 already validates both the file and its interpretation. Each `Selection`
-owns one source clock. [Signal statistics](../../specs/signal-statistics/spec.md)
-compare simultaneous channels within that clock. The [artifact tools](../archive/2026-12-13-add-audio-artifact-analysis/design.md)
-operate on one selection, and the [renderer](../archive/2026-12-12-add-native-audio-listening/design.md)
+owns one source clock. [Signal statistics](../../../specs/signal-statistics/spec.md)
+compare simultaneous channels within that clock. The [artifact tools](../2026-12-13-add-audio-artifact-analysis/design.md)
+operate on one selection, and the [renderer](../2026-12-12-add-native-audio-listening/design.md)
 knows how to give several copies the same gain. None establishes which
 samples of a second recording correspond to the first.
 
-Use those contracts unchanged. In particular, the [calibration outcome](../../../docs/research/artifact-calibration.md#release-decisions-on-13-december-2026)
+Use those contracts unchanged. In particular, the [calibration outcome](../../../../docs/research/artifact-calibration.md#release-decisions-on-13-december-2026)
 leaves general shortlist quality unresolved. The comparison needs the
 detector's actual support and full evidence, independent of review order.
 
@@ -416,7 +416,7 @@ the requested output. Reuse the existing error vocabulary and include the
 affected side. Do not turn input, computation or I/O errors into evidence
 limitations.
 
-Add a short route in [the dispatcher](../../../skill/SKILL.md) and a
+Add a short route in [the dispatcher](../../../../skill/SKILL.md) and a
 comparison reference alongside the existing specialist guides. Preserve
 the direct path for impressions and the concealed procedure for blind
 requests. For a numerical question clarify only consequential channel or

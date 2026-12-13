@@ -113,6 +113,91 @@ independent listener evaluation took place.
 
 ## 7. Check the installed workflow
 
-- [ ] 7.1 From outside the checkout use one fresh keyed pair through installed Python, CLI and skill. Trace a difference through the original and aligned summaries, both requested plots and the decoded excerpts. Check unchanged originals, environment and decoder versions, actual output paths and cleanup.
-- [ ] 7.2 Exercise the combined skill with missing presentation and separately with verified delivery when available. Record heard, measured, inferred and unresolved scope. Mark simulated or unavailable live observations explicitly and confirm the numerical path still completes.
-- [ ] 7.3 Run the toolkit and skill test suites once for final integration and `openspec validate add-recording-comparison --strict`. Record outcomes and outstanding limitations, including provisional alignment criteria and the separate detector shortlist decision. Confirm generated evidence and run state remain outside the repository.
+- [x] 7.1 From outside the checkout use one fresh keyed pair through installed Python, CLI and skill. Trace a difference through the original and aligned summaries, both requested plots and the decoded excerpts. Check unchanged originals, environment and decoder versions, actual output paths and cleanup.
+- [x] 7.2 Exercise the combined skill with missing presentation and separately with verified delivery when available. Record heard, measured, inferred and unresolved scope. Mark simulated or unavailable live observations explicitly and confirm the numerical path still completes.
+- [x] 7.3 Run the toolkit and skill test suites once for final integration and `openspec validate add-recording-comparison --strict`. Record outcomes and outstanding limitations, including provisional alignment criteria and the separate detector shortlist decision. Confirm generated evidence and run state remain outside the repository.
+
+### Section 7 verification, 13 December 2026
+
+**7.1 — Installed workflow.** I ran the editable toolkit 0.1.0.dev0
+(`compare` revision 4), CLI and linked personal skill from a private
+directory under `/tmp` in WSL2. Used Python 3.14.4, NumPy 2.5.5,
+SciPy 1.18.1, Matplotlib 3.11.2 (Agg), SoundFile 0.14.0, libsndfile
+1.2.2 and SQLite 3.46.1. Wrote fresh 48 kHz PCM16 WAVs with Python
+`wave` and a separate key (seed 731213). Moving B’s impulse changed
+exactly two PCM words relative to the control. I checked the other
+tracks, louder decoys and input SHA-256 digests. CLI and Python agreed
+after close, including the original view with and without alignment.
+
+| Measured on the originals | A channel 2 | B channel 0 |
+| --- | ---: | ---: |
+| Selection in frames | [48000, 96000) | [96000, 144000) |
+| Impulse frame | 79200 | 127254 |
+| Signed amplitude in FS | −0.5 | −0.25 |
+| Elapsed time in ms | 650 | 651.125 |
+
+The ±480-frame search used channel 1 at A [24000, 48000) and
+B [72080, 96000). Each third supported a B delay of +96 frames
+relative to the crop starts. The full lead-in gave correlation +1
+over 23,904 pairs. The next peak was +0.021 at −468 frames.
+B’s impulse was 54 frames later at zero shift, outside the 1 ms
+event tolerance. After alignment it matched 42 frames earlier
+(−0.875 ms). The control gave zero separation.
+The −0.5 FS A-minus-B extremum at A 79200 paired with B 127200
+before and B 127296 after alignment. Paired counts fell from 48,000
+to 47,904, excluding B’s first and A’s last 96 frames. The RMS
+difference stayed at +6.0206 dB.
+
+I inspected both PNGs and checked all four reported paths in the
+temporary `outputs/` directory. `original.png` placed the waveform peaks
+in columns 650 and 651. In `aligned.png` the peak spectral cells mapped
+to A [76800, 81600) and B [124896, 129696). The 100 ms Hann windows
+cannot resolve the move. I decoded the 24 kHz mono exports `a.wav`
+and `b.wav` from aligned A [52800, 91200) and B [100896, 139296).
+Each had 19,200 frames at unity gain. The peaks at 13200 and 13179
+(−7782 and −3891 in PCM16) mapped back to the keyed impulses.
+Both WAV digests matched. Only the four requested files appeared.
+
+**7.2 — Combined skill.** Followed the
+[sighted handoff](../../../../docs/listening-evaluation.md#check-a-sighted-handoff)
+on the same pair.
+
+- **Presentation withheld (simulated text-only path).** Both full
+  selections remained unheard. No preparation, run, ledger, reservation
+  or attempt was started. The comparison completed and its JSON matched
+  the later run byte for byte.
+- **Heard (live).** Received each 24 kHz normal-speed solo separately
+  through the installed caller and `audio()`. Saved both one-second
+  judgments before opening the key, measurements or plots. The fixture
+  design was known. I heard a brief pop in A and a faint click in B.
+  I heard a click in each prompted 0.8 s matched excerpt as well.
+  I could not resolve the timing difference by ear.
+- **Measured.** Both full selections were measured. The channel 1
+  lead-ins supplied timing only and remained unheard. Both prompted
+  copies matched the exported WAV hashes.
+- **Delivery.** Measurement and preparation preserved both initial
+  answers and the 192,000-byte charge. After A’s follow-up, B’s
+  remained pending. Once B arrived, all four receipts matched saved
+  answers covering their full intervals. The ledger recorded 345,600
+  estimated bytes with no reservations or outstanding items.
+- **Inferred and unresolved.** Transferring the lead-in delay to the
+  targets puts B’s marker earlier, assuming stable clocks and a common
+  timing relationship. Target correlation was weak. The measurements
+  alone cannot establish a shared cause, device latency or polarity.
+  This sighted check leaves human audibility and preference open.
+
+**7.3 — Integration and limits.** One full run passed all 176 toolkit
+tests and all 14 installed skill tests with no skips. The caller tests
+used Node 24.18.0 and simulated delivery. FFmpeg and FFprobe were
+8.0.1-3ubuntu2. `pip check` found no broken requirements and
+`openspec validate add-recording-comparison --strict` passed. I rechecked
+the input hashes and empty scratch directory, then removed the generated
+workspace. The reviewed run was also removed. The conversation ledger
+remains under `/tmp`. No evidence or run state entered the checkout.
+
+Revision 1 alignment screening remains provisional. One frame is the
+search resolution, with no accuracy guarantee on field recordings.
+The [detector decision](../../../../docs/research/artifact-calibration.md#release-decisions-on-13-december-2026)
+is separate. Keep revision 1. General shortlist quality remains open,
+and neither family-first ranking nor wider repeat search has qualified.
+This check used no reserved study material.

@@ -4,7 +4,7 @@
 
 Aligning two cuts on the suspected click can hide a timing change, just
 as normalizing each recording can hide a level change. [Step 5 of release
-0.1](../../../docs/roadmap.md#recommended-openspec-sequence) gives the
+0.1](../../../../docs/roadmap.md#recommended-openspec-sequence) gives the
 offline analyst a way to show what changed, where and under which
 assumptions, even when the recordings cannot be synchronized reliably.
 
@@ -54,7 +54,7 @@ assumptions, even when the recordings cannot be synchronized reliably.
 Extend `toolkit/`, `skill/`, usage guidance and focused checks. Reuse existing
 input, statistics, spectral, event, plotting and rendering code and installed
 dependencies. Preserve single-recording commands, listening safeguards and
-the detector defaults. The separate [validation study](../validate-audio-artifact-detection/proposal.md)
+the detector defaults. The separate [validation study](../../validate-audio-artifact-detection/proposal.md)
 does not gate this work or supply recordings for it.
 
 Limit 0.1 to a constant whole-frame offset on one comparison grid. Defer
