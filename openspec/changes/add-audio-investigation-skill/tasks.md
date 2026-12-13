@@ -30,12 +30,12 @@ unavailable required checks open and continue independent work.
 
 ## 4. Evaluate the installed workflow
 
-- [ ] 4.1 Extend `docs/listening-evaluation.md` with the [eight short requests](design.md#5-exercise-short-requests-end-to-end), private fixture setup, independent oracles, evidence types and [release criteria](design.md#6-decide-release-readiness-explicitly). Walk the instructions without project data. Keep prompts separate from markers, anticipated answers and scoring.
-- [ ] 4.2 Run the portable examples from a fresh directory without project setup, display or import-path overrides. Compare installed Python and CLI on the same new selection against independent source values, then each other. Check an actionable failure, output files, source digests and cleanup. Reuse existing decoder and numerical coverage.
-- [ ] 4.3 Verify explicit skill discovery in a fresh session outside the checkout. Observe references, actual tool arguments, results and answer scope for the narrow routes, omitted click, ambiguous recording and uncertain comparison. Check the requested images and preserve provisional timing and detector limits. Where explicitly authorized and useful, use independent agent evaluation with withheld answers. Record isolation and any prior clues.
-- [ ] 4.4 Exercise the unavailable mix and solo request on a text-only or deliberately disabled path. Confirm no automatic preparation, impression, receipt or charge. Separately exercise pre-call rejection and simulated loss after dispatch with overlapping passages. Verify the actual unheard gap, surviving judgments, one charge per possible call and pending-only retries.
-- [ ] 4.5 With real model-facing delivery, evaluate the unfamiliar direct impression, suspected dropout and prompted translation. Verify matched receipts, first answers before diagnostic clues where feasible, controls, transformed-only attribution, brief direct reporting and the shared ledger. Use representative authorized recordings in place where appropriate after portable checks. Record any limits without using reserved study material.
-- [ ] 4.6 Interrupt a small live investigation after a committed answer. Continue in a verified isolated user-initiated conversation. Check the destination balance before dispatch, pending-only calls, preserved answers and original charges. Reconcile again without replay or duplicate cost. Keep this check outstanding if live receipt or isolation is unavailable.
+- [x] 4.1 Extend `docs/listening-evaluation.md` with the [eight short requests](design.md#5-exercise-short-requests-end-to-end), private fixture setup, independent oracles, evidence types and [release criteria](design.md#6-decide-release-readiness-explicitly). Walk the instructions without project data. Keep prompts separate from markers, anticipated answers and scoring.
+- [x] 4.2 Run the portable examples from a fresh directory without project setup, display or import-path overrides. Compare installed Python and CLI on the same new selection against independent source values, then each other. Check an actionable failure, output files, source digests and cleanup. Reuse existing decoder and numerical coverage.
+- [x] 4.3 Verify explicit skill discovery in a fresh session outside the checkout. Observe references, actual tool arguments, results and answer scope for the narrow routes, omitted click, ambiguous recording and uncertain comparison. Check the requested images and preserve provisional timing and detector limits. Where explicitly authorized and useful, use independent agent evaluation with withheld answers. Record isolation and any prior clues.
+- [x] 4.4 Exercise the unavailable mix and solo request on a text-only or deliberately disabled path. Confirm no automatic preparation, impression, receipt or charge. Separately exercise pre-call rejection and simulated loss after dispatch with overlapping passages. Verify the actual unheard gap, surviving judgments, one charge per possible call and pending-only retries.
+- [x] 4.5 With real model-facing delivery, evaluate the unfamiliar direct impression, suspected dropout and prompted translation. Verify matched receipts, first answers before diagnostic clues where feasible, controls, transformed-only attribution, brief direct reporting and the shared ledger. Use representative authorized recordings in place where appropriate after portable checks. Record any limits without using reserved study material.
+- [x] 4.6 Interrupt a small live investigation after a committed answer. Continue in a verified isolated user-initiated conversation. Check the destination balance before dispatch, pending-only calls, preserved answers and original charges. Reconcile again without replay or duplicate cost. Keep this check outstanding if live receipt or isolation is unavailable.
 
 ## 5. Determine release readiness
 
@@ -137,3 +137,84 @@ and conversation identities.
   36,000 and 28,800 estimated bytes to the respective ledgers. Removing
   only that completed run preserved both charges, unresolved histories,
   originals and an export. Live isolated continuation remains in section 4.
+
+## Section 4 checks on 13 December 2026
+
+Base `a925022` with evaluation and presentation guide edits. Used the
+section 1 WSL environment, FFmpeg and ffprobe 8.0.1-3ubuntu2, SQLite
+3.46.1 and OpenSpec 2.2.0. The three user-initiated evaluation chats reported
+`gpt-6.3-astra` in Codex. Generated private fixtures only. No representative
+project files, reserved material or delegated evaluation. Eight focused
+toolkit tests, three installed caller tests and strict change validation
+passed.
+
+- **Portable access.** From a fresh directory without display or import
+  overrides, checked the link, editable import, console command and
+  `pip check`. Python after close and CLI each matched stored PCM16 words
+  on [48001, 76798), channels 2, 0, then matched each other. Missing raw
+  rate gave `invalid_raw` with empty stdout. Supplying 48 kHz worked.
+  Verified digests, named outputs and cleanup of the disposable walkthrough.
+- **Discovery.** A fresh user-initiated WSL chat outside the checkout
+  explicitly selected the linked skill. Only the entry point and installed
+  `inspect` ran. The digest matched the fixture and the answer gave just
+  48 kHz and three channels. No listening ledger was created.
+- **Sighted routes.** Used installed guidance with prior knowledge of the
+  examples. Checked `inspect` alone, `analyze` on channel 2 over [48000, 76800),
+  six requested detail windows, the 119-window PNG and every word of the
+  half-speed mono export. No run or ledger database access in file traces.
+- **Events.** Verified revision 1 across five channels. Ten channel 3
+  gaps left 138 of 148 records outside the shortlist. The sample waveform
+  and control confirmed +0.5 FS at channel 0 frame 54611. Re-encoding
+  the binding through JavaScript changed numeric types and blocked reuse.
+  Passing the original Python JSON preserved the scan and both margins
+  through the live prompted solo. Four channel 3 attacks in the first
+  second matched the control, with a similar decay at 1.1 s. The intended
+  event and fault status remain unresolved. General ranking quality and
+  repeat detection beyond the default 64/128/256 frames remain open.
+- **Timing.** The ±480-frame channel 0 search found weak competing fits.
+  Original levels remained available without a shift or aligned PNG.
+  The independent channel 1 lead-in supported +120 frames on 23880 pairs.
+  A channel 2 and B channel 0 markers differed by +144 frames from their
+  crop origins and +24 after transfer on 47880 paired frames. Target
+  similarity was weak. Screening and timing transfer remain provisional.
+- **Disabled and simulated paths.** With presentation disabled the
+  [48000, 76800) mix stayed unheard. Only channel 2 measured −9.0309 dBFS
+  RMS. No preparation, run, receipt or charge. Pre-call corruption released
+  the reservation. Simulated middle loss left [5000, 8000) unheard with
+  two saved judgments and 56,000 estimated bytes charged. Only the middle
+  item retried. Repeated recovery preserved the outer answers and 76,000
+  bytes total with no reservations.
+- **Unfamiliar impression.** In a separate user-initiated chat, the
+  relative filename was ambiguous. The user supplied the absolute path.
+  The listener saw the entry point, presentation and recovery guidance
+  without the key or diagnostic examples. Verified full normal-speed
+  mono delivery, one matched brief answer and one charge of 192,000
+  estimated bytes. The recording was generated. This chat opened in
+  the checkout.
+- **Live sighted checks.** Used single-item `functions.exec` and `audio()`
+  with matched saved responses. The generator and diagnostic examples were
+  known. On a new two-second mono file the brief answer preceded the random
+  key and disagreed with its count. The first dropout judgment remained
+  uncertain after checking 480 consecutive zeros, active neighbors and
+  0.03946 FS control RMS. The 17 kHz spectrogram and source measurement
+  preceded the −15 kHz shift and half-speed solo. Verified the 1 kHz copy,
+  13 kHz image rejection and [1600, 8000) to [2400, 12000) map. Only the
+  transformed condition supports that impression. Direct audibility is open.
+- **Live continuation.** The user opened a separate conversation in the
+  checkout. Its sole opening request contained the neutral instruction
+  and handle. No earlier answers or diagnostic findings entered the pass.
+  Verified a zero destination balance after settlement, one pending-only
+  dispatch and a matched receipt and response. Private review confirmed
+  both judgments and 28,800 distinct frames. Two more reconciliations
+  offered nothing and changed neither history. The first 36,000 estimated
+  bytes stayed within the original ledger's 289,440 total. The destination
+  retained 28,800 bytes. Neither ledger had reservations.
+- **First use.** Both new chats tried `balance` before a ledger existed
+  and received the generic storage hold. Each verified clean history,
+  initialized once and completed its pass. Updated presentation guidance
+  to start with initialization only on verified first use. Checked the
+  revised sequence through the installed helper in isolated test stores.
+  Duplicate creation and conflicting IDs preserved a reservation. Unknown
+  usage created no ledger. The two live passes preceded this wording change.
+
+Final integration and the release decision remain in section 5.

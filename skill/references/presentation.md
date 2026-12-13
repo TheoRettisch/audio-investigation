@@ -23,13 +23,23 @@ define this array in the same shell as the commands that use it.
 listen=(~/.venvs/audio-investigation/bin/python -IB ~/.codex/skills/audio-investigation/scripts/listen.py)
 ```
 
-Run `"${listen[@]}" balance '{}'`. Keep the returned ledger ID across all
-work in this conversation. Check a known ID with `{"ledger":"ID"}`. Only on
-first use with independently verified clean history can you initialize with
-`"${listen[@]}" initialize '{"verified_fresh":true}'`. For fully reconciled
-history use `{"reconciled_bytes":N}` instead, counting every prior obligation.
-A new thread hint, missing file or compaction proves nothing. Hold on unknown
-usage or conflict. Never initialize to clear a balance.
+Choose the first command from the **current conversation's history**.
+Both commands return the ledger ID and balance. Keep that ID across runs.
+
+- **Verified first use.** If the conversation is independently verified
+  isolated with no prior listening or reservations, start with
+  `"${listen[@]}" initialize '{"verified_fresh":true}'` once. This also
+  applies when the first request resumes a run from another conversation.
+- **Existing or uncertain history.** Run
+  `"${listen[@]}" balance '{"ledger":"ID"}'` with the known ID, or
+  `"${listen[@]}" balance '{}'` if the ID is unknown. This only reads an
+  existing ledger. Use it after compaction and before further dispatch.
+
+If initialization reports an existing ledger, recover its balance.
+A failed lookup, new thread hint or missing file cannot establish fresh
+capacity. Hold on unknown usage, conflicting IDs or storage failure. Only
+with fully reconciled prior usage and no ledger can you initialize with
+`{"reconciled_bytes":N}`, counting every obligation. Never clear a balance.
 
 Include outstanding reservations across runs. Each attempt reserves four
 estimated bytes per output frame per channel, including overlap and padding.

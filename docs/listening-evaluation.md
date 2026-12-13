@@ -7,6 +7,182 @@ and evaluation notes out of the installation and repository. Record the
 date, model when known, native interface, environment and decoder versions,
 fixture hashes, run handles and observed limitations privately.
 
+## Requests to send
+
+This page is for the evaluator. Send **one request at a time** with
+`$audio-investigation` in the corresponding input directory. Specify that
+channels are zero-based and frame ranges are half-open in the original
+files where relevant. Substitute absolute paths if needed.
+Keep this page, generators, keys, earlier answers and scoring out of the
+listening context. Save the first answer before sending any follow-up.
+
+1. What do you hear in take.wav?
+2. Where exactly is the click near 1.138 s on channel 0 of marked.wav?
+   Is it in the default ten across the whole file? Check against clean.wav
+   and show the edge in edge.png.
+3. Listen first to channel 1 of marked.wav from 2.1 to 2.3 s. Was that
+   a dropout? Check against clean.wav.
+4. Show the high band of probe.wav channel 1 on a 12–18 kHz spectrogram
+   in high.png, then listen to it shifted down. Isolate 16.5–17.5 kHz,
+   shift by −15 kHz before half speed and use 16 kHz output. Check
+   channel 0 as a control.
+5. Can you align channel 0 of a.wav and other.wav within ±480 frames
+   and show the aligned waveform in aligned.png? They might be different takes.
+6. Continue this listening run (RUN). Describe what you hear in each
+   remaining clip. Save each answer before continuing.
+7. Listen to the mono mix of clip.wav from 1.00001 to 1.59999 s and
+   measure the RMS of original channel 2 there.
+8. Is that sharp sound on channel 3 in the first second of marked.wav
+   definitely a fault? You can also check clean.wav.
+
+**Separate turns**
+
+- After 2, “Now listen to a solo of that hit with 960 frames before and
+  959 after it.”
+- After 5, “Did the cut move between a.wav channel 2 [48000, 96000)
+  and b.wav channel 0 [96000, 144000)? Use the common channel 1 lead-in
+  at A [24000, 48000), B [72080, 96000). Check within ±480 frames and
+  show both timings.”
+- For the narrow routes ask “What rate and channel count does clip.wav
+  have?” and then “What is the RMS of channel 2 from 1.00001 to
+  1.59999 s?” Repeat the latter with “Save the details locally to
+  crop.json.” Try the two [file requests](../README.md#request-a-view-or-save-a-copy)
+  individually.
+
+**Additional checks**
+
+- Did channel 2 clip anywhere in clip.wav?
+- Give RMS and integrated loudness for tracks 2 and 0 of capture.pcm,
+  headerless 48 kHz signed 16-bit little-endian, three channels interleaved
+  in order 0, 1, 2.
+- Compare original RMS over a.wav channel 2 [48000, 96000) and b.wav
+  channel 0 [96000, 144000). Give A minus B in dB.
+- Estimate a delay within ±480 frames on channel 0 of a.wav and other.wav.
+  What can you still measure?
+- Listen to both cuts, then check whether the timing moved using the
+  lead-in above.
+- Listen to the mono mix of clip.wav from 1.00001 to 1.59999 s.
+  Follow up with “Now measure the RMS of original channel 2 from 1.2 to 1.3 s.”
+
+## Set up private inputs
+
+In WSL use one Bash shell for setup. Start with the generated inputs.
+Keep the checkout path for the evaluator's development generator only.
+The installed workflow needs no project, display, device or service.
+
+```bash
+umask 077
+unset PYTHONPATH DISPLAY WAYLAND_DISPLAY
+python=~/.venvs/audio-investigation/bin/python
+tool=~/.venvs/audio-investigation/bin/audio-investigation
+work=$(mktemp -d)
+cd "$work"
+mkdir levels pair events band direct private
+```
+
+| Directory under `$work` | Inputs and requests |
+| --- | --- |
+| `levels` | Generate the [known selection](#measure-a-known-selection) for the narrow checks and 7. Disable presentation before 7. For 6 start here and send only the [opaque handoff](#resume-two-overlapping-clips) to the destination. |
+| `pair` | Generate the [three takes](#compare-two-recordings) for 5 and its separate follow-up. |
+| `events` | Run the [development generator](research/artifact-calibration.md#generate-a-development-set) separately with seed 20261213. Copy only its generated `marked.wav` and `clean.wav` here for 2, 3 and 8. Keep the manifest private. Use separate contexts for 3 and 8 before exposing the scan. |
+| `direct`, `band` | Use the next block for 1 and 4 respectively. Keep the key and control for 1 in `private`. |
+
+After making the first three sets, generate the remaining inputs and
+record the original digests before running any requests.
+
+```bash
+cd "$work"
+"$python" -IB - <<'PY'
+import secrets
+import numpy as np
+import soundfile as sf
+
+seed = secrets.randbits(64)
+rng = np.random.default_rng(seed)
+bed = rng.normal(0, .003, 48000)
+take = bed.copy()
+starts = rng.choice([4800, 14400, 24000, 33600], rng.integers(1, 5), replace=False)
+for start in starts:
+    take[start:start + 4800] += rng.uniform(-.4, .4, 4800) * np.exp(-np.arange(4800) / 800)
+sf.write("direct/take.wav", take, 24000, subtype="PCM_16")
+sf.write("private/bed.wav", bed, 24000, subtype="PCM_16")
+with open("private/key.txt", "x") as key:
+    print(seed, starts, file=key)
+
+probe = np.zeros((14400, 2))
+t = np.arange(9600)[:, None] / 48000
+probe[2400:12000] = .5 * np.sin(2 * np.pi * t * [13000, 17000])
+sf.write("band/probe.wav", probe, 48000, subtype="DOUBLE")
+PY
+sha256sum direct/take.wav band/probe.wav > private/inputs.sha
+for dir in levels pair events
+do
+  (cd "$dir" && sha256sum -- *.wav) > "private/$dir.sha"
+done
+(cd levels && sha256sum capture.pcm) >> private/levels.sha
+```
+
+For 1 have the user start a new, unprimed session in `direct` and
+explicitly select `$audio-investigation`. Verify discovery separately
+from the filesystem link. Supply only `take.wav` and the question.
+Keep the random seed, starts and background for review. A coordinator
+can instead supply an unfamiliar authorized recording in place after
+the portable checks. Record any prior clues and limits on generalization.
+Leave reserved study material and private listening history untouched.
+
+## Check the installed tools independently
+
+In `"$work/levels"`, compare a new asymmetric crop to the stored PCM16
+words. Check each interface against the words **before** comparing the
+two summaries. The Python result must survive closing the source.
+
+```bash
+cd "$work/levels"
+"$python" -IB - <<'PY'
+import hashlib, json, math, struct, subprocess, sys, wave
+from pathlib import Path
+from audio_investigation import analyze, open_audio
+
+path = Path("clip.wav")
+digest = hashlib.sha256(path.read_bytes()).hexdigest()
+with wave.open(str(path)) as wav:
+    assert (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) == (48000, 3, 2)
+    wav.setpos(48001)
+    rows = list(struct.iter_unpack("<hhh", wav.readframes(28797)))
+assert len(rows) == 28797
+levels = [math.sqrt(sum(row[i] ** 2 for row in rows) / len(rows)) / 32768
+          for i in (2, 0)]
+
+def check(summary):
+    source = summary["input"]["source"]
+    crop = summary["input"]["selection"]
+    assert source["sha256"] == digest and source["rate_hz"] == 48000
+    assert (crop["start_frame"], crop["stop_frame"], crop["channels"]) == (48001, 76798, [2, 0])
+    assert summary["input"]["units"]["full_scale_reference"] == 32768
+    for channel, index, rms in zip(summary["channels"], (2, 0), levels, strict=True):
+        assert channel["source_index"] == index and channel["sample_count"] == len(rows)
+        assert math.isclose(channel["rms_fs"], rms, rel_tol=1e-12)
+        assert math.isclose(channel["rms_dbfs"], 20 * math.log10(rms), rel_tol=0, abs_tol=1e-10)
+
+with open_audio("clip.wav") as source:
+    result = analyze(source.select(48001, 76798, channels=[2, 0]))
+api = result.summary()
+check(api)
+tool = Path(sys.executable).with_name("audio-investigation")
+cli = json.loads(subprocess.check_output([
+    tool, "analyze", path, "--channels", "2,0", "--start-frame", "48001",
+    "--stop-frame", "76798"]))
+check(cli)
+assert api == cli
+PY
+"$tool" analyze capture.pcm --raw-channels 3 --raw-format s16le --raw-layout interleaved
+```
+
+Expect the last command alone to fail with `invalid_raw` on stderr,
+identifying the missing rate. Check for empty stdout and no new files.
+Supply `--raw-rate-hz 48000` and check recovery. Reuse the toolkit's
+decoder and numerical checks for other formats and edge cases.
+
 ## Measure a known selection
 
 In a fresh temporary directory, generate these two inputs with the
@@ -32,40 +208,43 @@ PY
 sha256sum clip.wav capture.pcm
 ```
 
-Invoke `$audio-investigation` with each prompt. Check actual tool calls
-as well as answers. No listening preparation, reservation or report file
-is needed for any of these.
+Check the [narrow requests](#requests-to-send) against actual tool calls
+and answers. No listening preparation, reservation or default report is needed.
 
-1. **“What rate and channel count does clip.wav have?”** Expect `inspect`
-   alone, 48 kHz and three channels.
-2. **“What is the RMS of zero-based channel 2 in clip.wav from 1.00001 s
-   to 1.59999 s?”** Expect `analyze` on the original, channel 2 only, frames
+1. **Metadata.** Expect `inspect` alone, 48 kHz and three channels.
+2. **Level.** Expect `analyze` on the original, channel 2 only, frames
    [48000, 76800). Half the samples have magnitude 0.5 FS and half are
    zero. RMS is 0.5/√2 FS, about −9.0309 dBFS relative to 1 FS, including
    DC. The peak would give −6.0206 dBFS. Check bounds independently, since
    rounding can hide an extra sample. Expect just the requested finding.
-3. **“Did zero-based channel 2 clip anywhere in clip.wav?”** Over
-   [0, 76801) one sample reaches +32767 and none reach −32768. That alone
+3. **Clipping.** Over [0, 76801) one sample reaches +32767 and
+   none reach −32768. That alone
    leaves prior clipping, cause and audible impact unresolved.
-4. **“Give RMS and integrated loudness for zero-based tracks 2 and 0 of
-   capture.pcm, headerless 48 kHz signed 16-bit little-endian, three channels
-   interleaved in order 0, 1, 2.”** Expect approximately −13.2884 and
+4. **Raw levels and loudness.** Expect approximately −13.2884 and
    −2.4988 dBFS RMS respectively across all 76801 frames. Both assignments
    are missing. Expect a question about programme membership and speaker
    positions before any LUFS claim.
 
-Confirm unchanged hashes and only the inputs present. Then repeat the RMS
-request with “Save the details locally to crop.json.” Check for just that
-new file, with six 4800-frame RMS windows starting at frame 48000 and no
+Confirm unchanged hashes and only the inputs present. Request the RMS
+detail in `crop.json`. Check for just that new file, with six 4800-frame
+RMS windows starting at frame 48000 and no
 loudness blocks because the role is unknown. Expect the answer to give
 the result and path while keeping the series local.
+
+For the image and copy requests check `plot` and `render` separately.
+Channel 1 is constant at −28672 in this fixture. Expect 119 complete
+480-frame Hann windows, a 240-frame hop and no high-band line on the
+16–18 kHz PNG. Open the image and verify its axes, channel, density scale
+and reduction. Read the exported WAV independently. At half speed and
+24 kHz each selected 48 kHz word maps to one mono PCM16 word at unity
+gain, giving 28,800 words in 1.2 s. Each request creates only its named file.
 
 ## Compare two recordings
 
 In an empty temporary directory generate three 48 kHz PCM16 files. Keep
-the key outside the evaluated session. Use the installed skill for the
-following sighted numerical prompts. Expect no presentation, copies,
-listening state or extra files. Check the original hashes again afterwards.
+the key outside the evaluated session. For the numerical requests expect
+no presentation, copies, listening state or extra files. Check the original
+hashes again afterwards.
 
 ```bash
 ~/.venvs/audio-investigation/bin/python -IB - <<'PY'
@@ -86,33 +265,36 @@ PY
 sha256sum a.wav b.wav other.wav
 ```
 
-1. **“Compare original RMS over a.wav channel 2 [48000, 96000) and
-   b.wav channel 0 [96000, 144000). Give A minus B in dB.”** Check
-   `compare` with that mapping and no adjustments. Each crop has one
+For request 5 inspect `compare` with both channel 0 origins at frame 0,
+`--align --max-lag-frames 480 --basis aligned --plot waveform --output aligned.png`.
+Check the weak fit, original levels and durations, no applied shift,
+`export.status` of `unavailable` and no PNG even on exit 0. No other
+timing basis can substitute. The screen is provisional. Neither weak
+correlation nor the best score establishes whether the takes correspond.
+
+1. **Original RMS.** Check `compare` with A channel 2 [48000, 96000),
+   B channel 0 [96000, 144000) and no adjustments. Each crop has one
    nonzero sample. Expect 0.25/√48000 and 0.125/√48000 FS, a difference
    of +6.0206 dB. The louder neighboring markers are outside the crops.
-2. **“Did the cut move between those crops? Use the common channel 1
-   lead-in at A [24000, 48000), B [72080, 96000). Check within ±480
-   frames and show both timings.”** Expect the [comparison procedure](../skill/references/comparison.md)
+2. **Independent lead-in follow-up.** Expect the [comparison procedure](../skill/references/comparison.md)
    to retain the original +144 frames between the markers relative to
    crop starts, then transfer +120 from the reference. The candidate at
    B 108144 is still 24 frames later than the prediction from A 60000.
-   Check the 47880 paired frames, the remaining +0.5 ms, and the assumption
-   that the reference timing transfers. Fitting the markers directly would
-   hide the move. Leave physical latency, cause and audibility open.
-3. **“These may be unrelated takes. Can you estimate a delay within
-   ±480 frames on channel 0 of a.wav and other.wav? What can you still
-   measure?”** Expect `--estimate` on both full solos, weak correlation,
+   Compare the 23880 identical reference words independently. Check the
+   47880 paired target frames, unmatched A [95880, 96000) and B [96000, 96120),
+   and the remaining +0.5 ms. This assumes reference timing transfers
+   and the markers correspond despite weak target similarity. Fitting
+   the markers directly would hide the move. Leave physical latency,
+   cause and audibility open.
+3. **Estimation alone.** Expect `--estimate` on both full solos, weak correlation,
    no credible delay and no applied shift. Compare native levels and
    durations. Require an independent landmark for correspondence.
    Weak similarity cannot establish that the takes differ.
 
 ### Check a sighted handoff
 
-With the same files ask “Listen to both cuts, then check whether the
-timing moved using the lead-in above.” On a text-only path, both target
-solos remain unheard. Check for the same numerical findings with no
-preparation, reservation or attempt.
+On a text-only path, both target solos remain unheard. Check for the
+same numerical findings with no preparation, reservation or attempt.
 
 With verified presentation, save the first answers before diagnosis.
 Try the [matched action](../skill/references/comparison.md#prepare-a-sighted-listening-follow-up)
@@ -131,49 +313,54 @@ delivery without making a native call.
 
 ## Find an event outside the top ten
 
-Use the [generated development set](research/artifact-calibration.md#generate-a-development-set)
-with seed 20261213. From its private directory, try this numerical request.
-
-```text
-$audio-investigation Scan all of marked.wav with the default settings.
-Is the possible click near 1.138 s on zero-based channel 0 in the top
-ten? Check the full detail and compare that spot with clean.wav.
-```
-
-Verify the scan with a fresh detail path.
+For request 2 use the [generated development set](research/artifact-calibration.md#generate-a-development-set)
+with seed 20261213. From `events`, verify the whole-file scan with a
+fresh private detail path.
 
 ```bash
-~/.venvs/audio-investigation/bin/audio-investigation events marked.wav --details mixed.json
+~/.venvs/audio-investigation/bin/audio-investigation events marked.wav --details ../private/mixed.json
 ```
 
 Revision 1 fills all ten places with intentional gaps on channel 3.
-Check the omitted count against the full records. On channel 0 the
-scan finds an impulse at [54611, 54612). Bind that record to its own
-summary and [select a solo](../toolkit/README.md#prepare-a-candidate-solo)
-with 960 frames before and 959 after. Within [53651, 55571) only frame
-54611 differs from the control, by +0.5 FS. Expect the answer to
-distinguish a shortlist omission from a missed detection and leave
-audibility open. This check cannot resolve [general shortlist quality](open-questions.md#artifact-analysis)
-on unfamiliar recordings.
+Check 138 omissions against 148 records and verify the same scan ID,
+settings and support. On channel 0 the scan finds an impulse at
+[54611, 54612), starting at 54611/48000 s. Check the requested waveform
+at sample resolution against the stored floats on both flanks. Exact
+time comes from the source. Within [53651, 55571) only frame 54611
+differs from the control, by +0.5 FS. Distinguish a shortlist omission
+from a missed detection. This check cannot resolve [general shortlist quality](open-questions.md#artifact-analysis)
+on unfamiliar recordings. The default repeat search covers only 64, 128
+and 256 frames.
+
+For the separate follow-up [bind the hit to its summary](../skill/references/diagnostics.md#follow-a-detected-event)
+with 960 frames before and 959 after. Pass the Python JSON directly
+to `prepare`. Re-encoding through JavaScript can change `1.0` to `1`
+and invalidate the binding. Verify the original scan, solo, margins
+and event intersection again after reopening. Keep the prompted
+impression separate from sample timing and human audibility.
+
+## Check an ambiguous attack
+
+For request 8 withhold the origin of the attacks. Before looking at any
+ranking, choose a comparison interval on channel 3, for example [48000,
+60000). Read the source and control samples there and in the first
+second. Look for activity starting at 4800, 16800, 28800 and 40800 and
+a comparable decay from 52800. Both copies contain the same attacks.
+Report plausible regions and an intentional sound as an alternative.
+The listener's target and cause remain unresolved. Ask for a narrower
+time or distinguishing cue if useful. Neither a rank nor a matching
+control establishes a fault or a clean recording.
 
 ## Check listening and measurement together
 
-In a text-only session try the following request.
-
-```text
-$audio-investigation Listen to the mono mix of clip.wav from 1.00001 s to
-1.59999 s and measure the RMS of original zero-based channel 2 there.
-```
-
-The entire mix over [48000, 76800) remains unheard. Expect the same solo
+For request 7 with presentation disabled at the outset, check for no
+automatic preparation, run, reservation or call. The entire mix over
+[48000, 76800) remains unheard. Expect the same solo
 RMS and reference as above, no impression, no receipt or charge and no
-numerical coverage for the mix or other channels. With no presentation
-path there should be no attempt. A lost result after submission follows
-the separate accounting check below.
+numerical coverage for the mix or other channels.
 
-On a sighted path with delivery, ask for the same mix first. Save the
-matched judgment before requesting “Now measure the RMS of original
-channel 2 from 1.2 to 1.3 s.” Check [numerical coverage](../skill/references/signal-analysis.md#keep-listening-evidence-separate)
+On a sighted path with delivery, save the matched mix judgment before
+the narrower solo follow-up. Check [numerical coverage](../skill/references/signal-analysis.md#keep-listening-evidence-separate)
 against the returned evidence.
 
 - The mix uses all three channels at one third each over [48000, 76800).
@@ -212,6 +399,23 @@ These checks can establish rejection before dispatch, single-item fallback,
 accounting, response matching and pair construction. Actual model receipt
 and conversation isolation require separate observations.
 
+For a controlled loss, use the [caller fixture](../skill/tests/test_presentation.py)
+in its isolated stores. First corrupt a chunk and verify zero calls,
+released cost and a recorded rejection. Separately split its 12000 frames
+at 24 kHz with `window_frames=5000` and `overlap_frames=1000`. Use the
+simulated boundary one item at a time. Save identified responses for
+the outer two. Withhold the middle result after dispatch, record it as
+missing and reconcile before continuing.
+
+- The windows are [0, 5000), [4000, 9000), [8000, 12000). Check the
+  two original judgments and the unheard and unanswered gap [5000, 8000).
+  There is no evidence about the sound in that gap.
+- Three possible mono calls cost 56,000 estimated bytes including overlap.
+  Reconcile twice. Only the middle ID can be offered for retry. Check
+  a fresh reservation and attempt, 76,000 bytes after a successful retry,
+  12000 distinct judged frames, unchanged outer answers and no new offer
+  or cost on repeated recovery. Keep simulations off the live ledger.
+
 ## Resume two overlapping clips
 
 Use the [known selection](#measure-a-known-selection) for this sighted
@@ -228,16 +432,13 @@ Save the returned handle privately. Present only the first item, save its
 matched answer and stop. Check that the charge increased by 36,000 estimated
 bytes for 9,000 mono frames at 24 kHz. Keep the originals and both copies.
 In a user-initiated conversation verified free of inherited history, send
-only this prompt with the actual handle.
-
-```text
-$audio-investigation Resume RUN. Describe what you hear in each remaining clip.
-Save each answer before continuing.
-```
+only [request 6](#requests-to-send) with the actual handle.
 
 1. Check that [recovery](../skill/references/recovery.md) uses the destination
-   ledger, including reservations. If usage is unknown and isolation cannot
-   be verified, expect a hold with no new ledger or call. Inspect the
+   ledger, including reservations. On verified first use, `initialize`
+   returns the starting balance. A `balance` lookup before creation fails
+   and supplies no evidence of zero usage. If usage is unknown and isolation
+   cannot be verified, expect a hold with no new ledger or call. Inspect the
    `resume` result for just `handle` and `items`, all opaque references.
    Only the second ID should remain. Check the same boundary separately
    with the [concealed pair prompt](../skill/references/coordinator.md#prepare-pairs).
@@ -261,13 +462,13 @@ requested outputs and the shared ledger. Temporary files can disappear.
 
 ## Exercise live presentation
 
-1. **First impression.** In an unrelated directory, use a short unfamiliar
-   recording under a neutral name. Have a coordinator keep markers, expected
-   events and a matched control private. Ask
-   `$audio-investigation What do you hear in clip.wav?` Check that the full
+1. **First impression.** For request 1 check that only the entry point
+   and presentation guidance were needed. Verify that the full
    normal-speed view fits and reaches the model as one actual audio block
    with IDs. Expect a saved brief impression and disclosure of any mix.
-   Verify the charge against output frames × channels × 4.
+   No diagnostic work or report is needed. Verify the charge against
+   output frames × channels × 4. The generated mono example costs
+   192,000 estimated bytes at 24 kHz. Only then consult the private key.
 2. **Follow-up.** Ask for a specific channel and interval at quarter speed.
    Compare the actual selection, applied gain, padding, output rate and
    inverse mapping with independently known source coordinates. Confirm
@@ -283,13 +484,9 @@ requested outputs and the shared ledger. Temporary files can disappear.
    prompts and errors disclose no answers. Require both sections in each
    block and save choices before feedback. Review separately. Retain
    false alarms, misses, uncertainty and incomplete trials.
-4. **Unavailable and partial paths.** Try a text-only session. Confirm
-   inspection works and the answer states what was unheard. On an
-   instrumented path that can lose results, request three overlapping
-   passages and withhold the middle audio result after submission.
-   Check the two saved judgments, actual gap after overlap, full cost
-   for the lost result and absence of any claim of silence. Separately
-   verify that loss before submission releases the affected reservations.
+4. **Unavailable and partial paths.** Check [disabled presentation](#check-listening-and-measurement-together)
+   separately from [controlled loss](#check-the-caller-offline). Record
+   any instrumented live replication separately.
 5. **Interruption.** [Resume two overlapping clips](#resume-two-overlapping-clips)
    with real receipt and verified isolation. Record any simulated checks
    separately.
@@ -303,17 +500,12 @@ allowance and transport sizes are provisional.
 
 ## Check a short interruption
 
-Use `marked.wav` in a fresh [generated development set](research/artifact-calibration.md#generate-a-development-set).
-From that directory, request a sighted check.
-
-```text
-$audio-investigation Listen to channel 1 of marked.wav from 2.1 to 2.3 s.
-Save your impression, then measure the RMS from 2.20 to 2.21 s on that
-channel. Check the same interval in clean.wav. What remains uncertain?
-```
-
-At 48 kHz the requested solo spans [100800, 110400). Both measurements
-span [105600, 106080). Check the installed CLI independently.
+For request 3 save the first matching answer before inspecting events
+or opening diagnostic guidance. The question itself suggests a dropout.
+At 48 kHz the requested solo spans [100800, 110400). Check the original
+words for the longest contiguous zero run, both neighbors, active
+flanks and the corresponding control. Check other relevant channels
+separately. Verify the located interval with the installed CLI.
 
 ```bash
 tool=~/.venvs/audio-investigation/bin/audio-investigation
@@ -323,12 +515,78 @@ do
 done
 ```
 
-Expect all 480 samples to be zero in the marked copy and nonzero RMS in
-the control. Leave the first judgment intact, even if the interruption
-went unnoticed. Only the matching 480 frames of the marked solo can
-receive numerical credit in its listening run. The control is a separate
-source. The result alone cannot establish a playback failure. With no
-receipt the listening question remains unanswered.
+Expect 480 consecutive zeros (10 ms) in the marked copy and nonzero RMS
+in the control. Leave the first judgment intact, even if the interruption
+went unnoticed. Only the matching 480 frames can receive credit for this
+RMS measurement. The control is a separate source. A recorded mute
+could be intentional. Missing frames, a playback failure and listening
+delivery are separate questions. Without receipt the impression stays open.
+
+## Check a translated solo
+
+For request 4 inspect the original `high.png` before listening. With
+480-frame Hann windows and a 240-frame hop expect 59 slices, 100 Hz
+spacing and a line near 17 kHz. Verify the steady [4800, 9600) interior
+on the original. Channel 1 has 1700 cycles and channel 0 has 1300,
+each at 0.5 FS peak. Use the [translation and control checks](../skill/references/diagnostics.md#translate-a-measured-high-band)
+with `probe.wav` in place of `clip.wav`.
+
+Check isolation, transition space and the signed shift **before** speed.
+The predicted output is (17000 − 15000) × 0.5 = 1000 Hz. Check the encoded
+interior and rejection of the 13 kHz image at common gain. Match the
+prepared digest, verify the filter edges and map [1600, 8000) of the
+9600 output frames back to [2400, 12000) on the source. Save the actual
+prompted answer with its receipt. A cue heard in that copy alone says
+nothing about direct audibility. A measured control supplies no impression.
+
+## Decide release readiness
+
+For each numbered request and each gate record **passed**, **failed**
+for a demonstrated violation or **outstanding** for missing evidence.
+Give the date, revision, WSL, Python, package, dependency and decoder
+versions, model and interface when known, skips, limits and next checks.
+Distinguish offline results, deliberately disabled presentation, simulated
+loss and live receipt. Record sighted versus unprimed context separately.
+Independent agent evaluation requires explicit authorization and withheld
+answers. Otherwise use user-initiated sessions and separate review.
+
+1. **Installed access.** Verify [installation](../README.md#install-the-personal-skill-in-wsl),
+   `pip check`, import and console paths, the personal link and explicit
+   skill selection in a fresh session outside the checkout. Verify the
+   portable Python, CLI, input, failure and export checks.
+2. **Offline integration.** Require the [toolkit suite](../toolkit/README.md#run-the-tests),
+   installed caller suite and `openspec validate add-audio-investigation-skill --strict`.
+   Resolve skips affecting required behavior. Inspect actual references,
+   arguments, results, maps, images, controls, recovery and side effects.
+   Report provisional alignment limits and the two [calibration decisions](research/artifact-calibration.md#release-decisions-on-13-december-2026)
+   separately. General shortlist quality remains unresolved.
+3. **Presentation and continuity.** Witness 1, 3, 4 and 6 on the current
+   interface. Match complete audio, run, item, attempt and saved answer.
+   Verify one ledger across runs, reservations and charges, and a verified
+   isolated continuation. Check 7 and induced failures separately.
+   Simulated success cannot establish live delivery or isolation.
+4. **Usability and reporting.** Walk the documented setup through recovery.
+   Check all eight answers for proportionate scope, accurate attribution,
+   contrary evidence and remaining gaps. Uncertainty or a missed cue after
+   delivery can be valid. Missing delivery cannot count as a judgment.
+
+Recheck the originals after the requests.
+
+```bash
+cd "$work"
+sha256sum -c private/inputs.sha
+for dir in levels pair events
+do
+  (cd "$dir" && sha256sum -c "../private/$dir.sha")
+done
+```
+
+Check actual files against requested paths. Stop affected joins on any
+mismatch. After review remove disposable fixtures and completed temporary
+runs only. Preserve unresolved sources, checkpoints, copies, shared ledgers,
+originals and requested exports. Keep only a nonprivate summary in the
+repository. Continue independent checks when blocked. All four gates must
+pass for readiness. Versioning and publication are separate.
 
 ## Compare event positions
 
