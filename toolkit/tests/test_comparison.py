@@ -159,6 +159,216 @@ class RecordingComparison(unittest.TestCase):
             self.assertAlmostEqual(residual["peak_dbfs"], 20 * math.log10(0.25))
             self.assertAlmostEqual(residual["rms_fs"], 0.25 * math.sqrt(peaks / 48000), delta=1e-12)
 
+    def test_search_retains_inversion_and_only_align_applies_the_delay(self):
+        rng = np.random.default_rng(832)
+        words = rng.integers(-8192, 8192, size=2400, dtype=np.int16)
+        sf.write(self.a, words * 2, 48000, subtype="PCM_16")
+        # A loud unmatched prefix must not enter the winning score.
+        self.b.write_bytes(np.r_[np.full(37, 30000), -words].astype("<i2").tobytes())
+        raw = RawPCM(48000, 1, "s16le", "interleaved")
+        with open_audio(self.a) as x, open_audio(self.b, raw=raw) as y:
+            a, b = x.select(), y.select()
+            baseline = compare(a, b).summary()["views"]
+            estimate = compare(a, b, timing="estimate", max_lag_frames=100).summary()
+            with patch("audio_investigation._comparison_grid.block_frames", return_value=512):
+                forward = compare(a, b, timing="align", max_lag_frames=100).summary()
+            reverse = compare(b, a, timing="align", max_lag_frames=100).summary()
+            zero = compare(a, y.select(37), timing="align", max_lag_frames=100).summary()
+
+        self.assertEqual(estimate["views"], baseline)
+        self.assertEqual(estimate["timing"]["estimated_lag_frames"], 37)
+        self.assertIsNone(estimate["timing"]["applied_lag_frames"])
+        self.assertTrue(estimate["timing"]["reference"]["a"]["reuses_target_samples"])
+        self.assertEqual(forward["views"]["original"], baseline["original"])
+        for result, lag, sign in ((forward, 37, 1), (reverse, -37, -1), (zero, 0, 1)):
+            timing = result["timing"]
+            self.assertEqual(timing["status"], "supported")
+            self.assertEqual(timing["applied_lag_frames"], lag)
+            self.assertAlmostEqual(timing["best"]["correlation"], -1, delta=1e-10)
+            self.assertEqual(timing["best"]["pair_count"], len(words))
+            pair, = result["views"]["aligned"]["pairs"]
+            self.assertEqual(pair["polarity"], "opposite")
+            self.assertAlmostEqual(pair["correlation"], -1, delta=1e-10)
+            self.assertAlmostEqual(pair["rms_difference_db"], sign * 6.0206, delta=0.001)
+            expected = 3 * math.sqrt(np.mean((words / 32768.) ** 2))
+            self.assertAlmostEqual(pair["residual"]["rms_fs"], expected, delta=1e-12)
+
+    def test_alignment_withheld_for_competing_or_unsupported_peaks(self):
+        def withheld(a, b, limit, status, reason):
+            sf.write(self.a, a, 48000, subtype="DOUBLE")
+            self.b.write_bytes(b.astype("<f8").tobytes())
+            raw = RawPCM(48000, 1, "f64le", "interleaved")
+            with open_audio(self.a) as left, open_audio(self.b, raw=raw) as right:
+                summary = compare(left.select(), right.select(), timing="align",
+                                  max_lag_frames=limit, match_gain=(0, 0, 0, 50)).summary()
+            timing = summary["timing"]
+            self.assertEqual(timing["status"], status)
+            self.assertIn(reason, timing["reasons"])
+            self.assertIsNone(timing["estimated_lag_frames"])
+            self.assertIsNone(timing["applied_lag_frames"])
+            self.assertIsNone(summary["views"]["aligned"])
+            self.assertIsNone(summary["views"]["gain_matched"])
+            self.assertEqual(summary["views"]["original"]["support"]["lag_frames"], 0)
+            return timing
+
+        rng = np.random.default_rng(77)
+        x = rng.uniform(-0.25, 0.25, 1200)
+        period = np.tile(rng.uniform(-0.25, 0.25, 16), 75)
+        periodic = withheld(period, period, 100, "ambiguous", "tied_peak")
+        self.assertGreater(periodic["omitted_peaks"], 0)
+        self.assertEqual(periodic["alternatives"][0]["separation_frames"] % 16, 0)
+
+        # The second placement is inverted and slightly weaker, so checking
+        # only exact ties or only positive correlations would accept the first.
+        burst = np.zeros(240)
+        burst[80:160] = x[:80]
+        repeated = np.r_[burst, np.zeros(60), -burst + 0.2 * np.roll(burst, -80)]
+        competition = withheld(burst, repeated, 320, "ambiguous", "competing_peaks")
+        self.assertEqual(competition["best"]["lag_frames"], 0)
+        runner_up = competition["alternatives"][0]
+        self.assertEqual(runner_up["lag_frames"], 300)
+        self.assertLess(runner_up["correlation"], -0.95)
+        self.assertGreater(competition["margin"], 0)
+
+        smooth = np.exp(-((np.arange(1200) - 600) / 30) ** 2)
+        broad = withheld(smooth, smooth, 12, "ambiguous", "broad_peak")
+        self.assertGreater(broad["near_peak_width_frames"], 3)
+        boundary = withheld(x, np.r_[np.zeros(10), x], 10, "unreliable", "search_boundary")
+        self.assertEqual(boundary["best"]["lag_frames"], 10)
+        edge = withheld(x[:300], x[150:450], 160, "unreliable", "missing_neighbor")
+        self.assertEqual(edge["best"]["pair_count"], 150)
+        self.assertNotIn("search_boundary", edge["reasons"])
+
+        withheld(x, np.full_like(x, 0.125), 10, "impossible", "zero_variance")
+        withheld(x[:63], x, 10, "impossible", "insufficient_overlap")
+        withheld(x, rng.uniform(-0.25, 0.25, len(x)), 50, "unreliable", "weak_correlation")
+        withheld(burst, burst, 10, "unreliable", "insufficient_agreement")
+
+    def test_quieter_conflicting_third_vetoes_a_strong_global_peak(self):
+        x = np.random.default_rng(82).uniform(-0.25, 0.25, 3000)
+        x[2000:] *= 0.2
+        y = np.r_[np.roll(x[:2000], 5), np.roll(x[2000:], -11)]
+        sf.write(self.a, np.column_stack((x, y)), 48000, subtype="DOUBLE")
+        with open_audio(self.a) as source:
+            result = compare(source.select(channels=[0]), source.select(channels=[1]),
+                             timing="align", max_lag_frames=32).summary()
+        timing = result["timing"]
+        self.assertGreater(timing["best"]["correlation"], 0.95)
+        self.assertEqual([r["best"]["lag_frames"] for r in timing["regions"]], [5, 5, -11])
+        self.assertEqual(timing["local_spread_frames"], 16)
+        self.assertEqual(timing["status"], "unreliable")
+        self.assertIn("conflicting_regions", timing["reasons"])
+        self.assertIsNone(result["views"]["aligned"])
+
+    def test_lead_in_uses_target_origins_and_leaves_a_later_move_intact(self):
+        rng = np.random.default_rng(38)
+        a = np.zeros((96000, 4), dtype="<i2")
+        b = np.zeros((144120, 4), dtype="<i2")
+        # A reference row 0 matches B reference row 40, or target rows -24000/-23880.
+        a[24000:47880, 1] = b[72120:96000, 1] = rng.integers(-8192, 8192, 23880)
+        a[48000:, 0] = b[96120:, 2] = rng.integers(-8192, 8192, 48000)
+        a[60000, 2] = 8192
+        b[108144, 0] = 16384
+        a[48000:, 3], b[96120:, 3] = rng.integers(-8192, 8192, (2, 48000))
+        sf.write(self.a, a, 48000, subtype="PCM_16")
+        self.b.write_bytes(b.tobytes())
+        raw = RawPCM(48000, 4, "s16le", "interleaved")
+        with open_audio(self.a) as x, open_audio(self.b, raw=raw) as y:
+            left = x.select(48000, 96000, [2, 3, 0])
+            right = y.select(96000, 144120, [0, 2, 3])
+            options = dict(pairs=[(2, 0), (0, 2), (3, 3)], timing="align", max_lag_frames=480)
+            summary = compare(left, right, reference=((1, 24000, 48000), (1, 72080, 96000)),
+                              **options).summary()
+            # A different explicit reference is silent, despite a perfect target pair.
+            failed = compare(left, right, reference=((1, 0, 24000), (1, 48000, 72000)),
+                             **options).summary()
+        timing = summary["timing"]
+        self.assertEqual(timing["applied_lag_frames"], 120)
+        self.assertEqual(timing["support"]["a"]["paired_frames"], [24000, 47880])
+        self.assertEqual(timing["support"]["b"]["paired_frames"], [72120, 96000])
+        self.assertEqual(timing["reference"]["a"]["target_overlap_frames"], [])
+        self.assertTrue(all(t["channel_changed"] and t["interval_changed"] for t in timing["targets"]))
+        moved, clean, unrelated = summary["views"]["aligned"]["pairs"]
+        self.assertEqual(moved["residual"]["extremum"], {
+            "signed_fs": -0.5, "a_frames": [60024, 60025], "b_frames": [108144, 108145],
+        })
+        self.assertEqual(clean["residual"]["rms_fs"], 0)
+        self.assertEqual(unrelated["similarity"], "weak")
+        self.assertIsNone(unrelated["polarity"])
+        self.assertGreater(unrelated["residual"]["rms_fs"], 0)
+        self.assertEqual(failed["views"]["original"], summary["views"]["original"])
+        self.assertEqual(failed["timing"]["status"], "impossible")
+        self.assertEqual(failed["views"]["aligned_reason"], "zero_variance")
+
+    def test_invalid_timing_requests_fail_before_silence_can_hide_them(self):
+        sf.write(self.a, np.zeros((300, 2)), 48000)
+        with open_audio(self.a) as source:
+            solo = source.select(channels=[0])
+            stereo = source.select()
+            for options, name in (
+                (dict(timing="align", lag_frames=0, max_lag_frames=2), "lag_frames"),
+                (dict(max_lag_frames=3), "max_lag_frames"),
+                (dict(timing="estimate", max_lag_frames=True), "max_lag_frames"),
+                (dict(timing="align", max_lag_frames=3, reference=((0, 0, 30), (1, 0, 301))),
+                 "B reference"),
+            ):
+                with self.subTest(options=options), self.assertRaisesRegex(AudioError, name) as error:
+                    compare(solo, solo, **options)
+                self.assertEqual(error.exception.code, "invalid_analysis")
+            with self.assertRaisesRegex(AudioError, "reference"):
+                compare(stereo, stereo, pairs=[(0, 1), (1, 0)], timing="align", max_lag_frames=10)
+
+    def test_one_gain_on_the_shifted_pair_preserves_a_later_deficit_and_balance(self):
+        x = np.random.default_rng(92).integers(-2048, 2048, 1200, dtype=np.int16)
+        a = np.zeros((1300, 2), dtype="<i2")
+        b = np.zeros((1417, 2), dtype="<i2")
+        a[100:, 1], a[100:, 0] = 4 * x, 3 * x
+        b[217:, 0], b[217:, 1] = -2 * x, x
+        b[817:, 0] = -x[600:]
+        sf.write(self.a, a, 48000, subtype="PCM_16")
+        self.b.write_bytes(b.tobytes())
+        raw = RawPCM(48000, 2, "s16le", "interleaved")
+        with open_audio(self.a) as left, open_audio(self.b, raw=raw) as right:
+            targets = left.select(100), right.select(200, channels=[1, 0])
+            options = dict(pairs=[(0, 1), (1, 0)], timing="align", max_lag_frames=32,
+                           reference=((0, 100, 1300), (1, 200, 1417)))
+            baseline = compare(*targets, **options).summary()["views"]
+            result = compare(*targets, match_gain=(1, 0, 100, 700), **options).summary()
+
+        fit = result["gain"]
+        self.assertAlmostEqual(fit["factor"], 2)
+        self.assertAlmostEqual(fit["gain_db"], 6.0206, delta=0.001)
+        self.assertEqual(fit["reference"]["intervals"][0]["b"]["frames"], [217, 817])
+        self.assertAlmostEqual(fit["reference"]["matched_rms_difference_db"], 0)
+        self.assertAlmostEqual(fit["remaining"]["rms_difference_db"], 12.0412, delta=0.001)
+        self.assertAlmostEqual(fit["remaining"]["matched_rms_difference_db"], 6.0206, delta=0.001)
+        views = result["views"]
+        matched = views.pop("gain_matched")
+        self.assertEqual(views, baseline)
+        self.assertEqual(matched["parent"], "aligned")
+        self.assertEqual(matched["support"], baseline["aligned"]["support"])
+        other, inverted = matched["pairs"]
+        self.assertAlmostEqual(other["rms_difference_db"], 20 * math.log10(1.5))
+        self.assertEqual(inverted["polarity"], "opposite")
+        for pair, before in zip(matched["pairs"], baseline["aligned"]["pairs"]):
+            self.assertAlmostEqual(pair["b"]["rms_fs"], before["b"]["rms_fs"] * 2)
+
+    def test_gain_requires_the_named_interval_even_with_louder_material_elsewhere(self):
+        x = np.full(120, 0.125)
+        x[:30] = 0
+        sf.write(self.a, np.column_stack((x, np.ones(120) / 4)), 48000)
+        with open_audio(self.a) as source:
+            a, b = source.select(channels=[1]), source.select(channels=[0])
+            silent = compare(a, b, match_gain=(1, 0, 0, 30)).summary()
+            short = compare(a, b, lag_frames=5, match_gain=(1, 0, 90, 120)).summary()
+            with self.assertRaisesRegex(AudioError, "match_gain"):
+                compare(a, b, match_gain=(0, 1, 30, 60))
+        self.assertEqual(silent["gain"]["reference"]["b"]["rms_fs"], 0)
+        self.assertEqual(silent["views"]["gain_matched_reason"], "zero_amplitude")
+        self.assertGreater(silent["views"]["original"]["pairs"][0]["b"]["rms_fs"], 0)
+        self.assertEqual(short["views"]["gain_matched_reason"], "insufficient_paired_coverage")
+        self.assertEqual(short["views"]["aligned"]["support"]["pair_count"], 115)
+
     def test_silent_and_constant_whole_recordings(self):
         sf.write(self.a, [0., 0.], 48000)
         self.b.write_bytes(bytes.fromhex("1000 1000"))
@@ -193,6 +403,53 @@ class RecordingComparison(unittest.TestCase):
         self.assertEqual(full["a"]["channels"][0]["sample_count"], 44100)
         self.assertEqual(full["b"]["channels"][0]["sample_count"], 48000)
         self.assertAlmostEqual(full["differences"][0]["rms_difference_db"], 20 * math.log10(2))
+
+    def test_mixed_rate_estimate_and_residual_use_the_same_target_phase(self):
+        frequencies = np.random.default_rng(42).uniform(250, 15000, 24)
+
+        def probe(times):
+            return sum(0.02 * np.sin(2 * np.pi * f * times) for f in frequencies)
+
+        # Sample the same time function on independent clocks, including
+        # a lead-in whose B bounds do not fall on joint sample boundaries.
+        a = probe(np.arange(-44100, 10000) / 44100)
+        b = probe(np.arange(-96000, 10000) / 48000 - 0.010)
+        b[48000:50400] = 0.125  # No timing cue, even if conversion adds ripple.
+        b[101280] += 0.25
+        sf.write(self.a, a, 44100, subtype="DOUBLE")
+        self.b.write_bytes(b.astype("<f8").tobytes())
+        raw = RawPCM(48000, 1, "f64le", "interleaved")
+        with open_audio(self.a) as x, open_audio(self.b, raw=raw) as y:
+            left, right = x.select(44100), y.select(96000)
+            opts = dict(timing="align", max_lag_frames=600,
+                        reference=((0, 33075, 44000), (0, 84013, 95991)))
+            native = compare(left, right, **opts).summary()
+            converted = compare(left, right, resample=True).summary()["views"]
+            result = compare(left, right, resample=True, **opts).summary()
+            flat = compare(left, right, resample=True, timing="align", max_lag_frames=600,
+                           reference=((0, 0, 2205), (0, 48000, 50400))).summary()
+
+        self.assertEqual(flat["views"]["aligned_reason"], "zero_variance")
+        self.assertEqual(native["timing"]["status"], "impossible")
+        self.assertEqual(native["views"]["aligned_reason"], "rate_mismatch")
+        self.assertEqual(result["timing"]["applied_lag_frames"], 441)
+        timing_b = result["timing"]["support"]["b"]
+        self.assertGreaterEqual(timing_b["filter_frames"][0], 84013)
+        self.assertLessEqual(timing_b["filter_frames"][1], 95991)
+        views = result["views"]
+        self.assertEqual(views["original"], native["views"]["original"])
+        self.assertEqual(views["common_rate"], converted["common_rate"])
+        self.assertEqual(views["common_rate"]["support"]["pair_count"], 9072)
+        aligned = views["aligned"]
+        self.assertEqual(aligned["parent"], "common_rate")
+        self.assertEqual(aligned["operations"][0]["basis"], "estimated")
+        self.assertEqual(aligned["support"]["lag_seconds"], 0.010)
+        self.assertEqual(aligned["support"]["pair_count"], 8631)
+        peak = aligned["pairs"][0]["residual"]["extremum"]
+        self.assertEqual(peak["a_frames"], [48510, 48511])
+        self.assertEqual(peak["b_frames"], [101280, 101282])
+        self.assertEqual(peak["b_map"]["stop_frame_ratio"], [101280 * 147 + 160, 147])
+        self.assertEqual(peak["b_map"]["filter_frames"], [101217, 101344])
 
     def test_fractional_mapping_and_filter_phase_across_a_read_boundary(self):
         sf.write(self.a, np.zeros(54100), 44100)

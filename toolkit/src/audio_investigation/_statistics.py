@@ -90,6 +90,16 @@ class Correlations:
             + weight * delta[0] * delta[1:]
         )
 
+    def coefficient(self, i):
+        if self.squares[0] == 0 or self.squares[i] == 0:
+            return None
+        norm = math.sqrt(self.squares[0]) * math.sqrt(self.squares[i])
+        coefficient = float(self.products[i - 1]) / norm
+        if not math.isfinite(coefficient):
+            raise ArithmeticError("non-finite correlation")
+        # Rounding the two norms can put a perfect pair just outside ±1.
+        return max(-1.0, min(1.0, coefficient))
+
     def pairs(self, channels, count):
         first = channels[0]
         pairs = []
@@ -99,15 +109,10 @@ class Correlations:
 
             if count < 2:
                 pair.update(correlation=None, correlation_reason="too_short")
-            elif self.squares[0] == 0 or self.squares[i] == 0:
-                pair.update(correlation=None, correlation_reason="zero_variance")
             else:
-                norm = math.sqrt(self.squares[0]) * math.sqrt(self.squares[i])
-                coefficient = float(self.products[i - 1]) / norm
-                if not math.isfinite(coefficient):
-                    raise ArithmeticError("non-finite correlation")
-                # Rounding the two norms can put a perfect pair just outside ±1.
-                pair["correlation"] = max(-1.0, min(1.0, coefficient))
+                pair["correlation"] = self.coefficient(i)
+                if pair["correlation"] is None:
+                    pair["correlation_reason"] = "zero_variance"
             pairs.append(pair)
         return pairs
 

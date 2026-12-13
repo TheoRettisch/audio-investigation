@@ -604,6 +604,116 @@ above 4096 gives `unsupported_rate_ratio`. If a crop has no usable
 interior, `pairs_reason` reports `insufficient_filter_support`. Both
 cases preserve the original measurements.
 
+### Estimate a delay without fitting away the change
+
+Use `timing="estimate"` to inspect a possible offset while keeping the
+comparison at zero shift. Use `timing="align"` to apply a supported estimate.
+Both require a positive integer `max_lag_frames` on the comparison grid.
+For a known or hypothetical shift, use `lag_frames` alone. Its status is
+`supplied` and every conclusion depends on that assumption.
+
+Choose a distinctive shared passage away from the suspected change.
+`reference` takes one `(channel, start, stop)` per recording, in absolute
+source frames. This can be an earlier passage or another channel. With
+one mapped pair, omitting it uses the targets themselves. Treat that
+fit as exploratory. With multiple pairs an explicit reference is required.
+Use one common reference to preserve differences between channels.
+
+For example, suppose a 48 kHz broadband lead-in on channel 1 contains
+the same landmark at A frame 36000 and B frame 84120. Compare A channel
+2 with B channel 0 and fit gain on the first half of the target.
+
+```python
+from audio_investigation import compare, open_audio
+
+with open_audio("a.wav") as left, open_audio("b.wav") as right:
+    a = left.select(48000, 96000, [2])
+    b = right.select(96000, 144120, [0])
+    result = compare(
+        a, b, timing="align", max_lag_frames=480,
+        reference=((1, 24000, 48000), (1, 72080, 96000)),
+        match_gain=(2, 0, 48000, 72000),
+    )
+
+summary = result.summary()
+timing = summary["timing"]
+print(timing["status"], timing["estimated_lag_frames"], timing["applied_lag_frames"])
+if timing["status"] == "supported":
+    print(timing["targets"])
+else:
+    print(timing["reasons"])
+gain = summary["gain"]
+if gain["status"] == "applied":
+    print(gain["factor"], gain["remaining"])
+else:
+    print(gain["factor_reason"])
+```
+
+For a unique, consistent copy, expect `supported 120 120`. The two
+landmarks differ by +40 frames relative to the **lead-in** starts and
++120 relative to the **target** starts. A later change at A frame 60000
+and B frame 108144 still differs by +24 frames. Check `timing.support`
+for the fitted samples and `views.aligned.support` for the target samples.
+`timing.targets` reports transfer to other channels or intervals and the
+similarity of each pair. A strong pilot can accompany unrelated takes.
+Weak or undefined similarity leaves polarity unresolved. Even a strong
+sign describes only the measured interval under the stated timing.
+
+The provisional search ranks absolute Pearson correlation and retains
+its sign. Each lag needs at least 64 real pairs and half the shorter
+usable reference. The peak must reach 0.80, have eligible neighbors,
+lie inside the search limits and have no competing maximum within 0.05.
+A tie or more than three contiguous positions within 0.05 also defeats
+uniqueness. At least two thirds of the A reference must independently
+support the same sign and a delay within one frame of the overall peak.
+An informative conflicting third vetoes alignment.
+
+For a refusal example, take two identical mono recordings of a varying, repeating
+16-frame pattern, each 2400 frames long.
+
+```python
+from audio_investigation import compare, open_audio
+
+with open_audio("repeat-a.wav") as left, open_audio("repeat-b.wav") as right:
+    result = compare(left.select(), right.select(), timing="align", max_lag_frames=100)
+
+summary = result.summary()
+timing = summary["timing"]
+print(timing["status"], timing["reasons"], timing["applied_lag_frames"])
+print(timing["best"], timing["alternatives"], timing["omitted_peaks"])
+print(summary["views"]["aligned_reason"])
+```
+
+Expect `ambiguous` and no applied lag. Multiple placements a cycle apart
+score equally well. The summary shows up to five peaks including the
+best. `unreliable` flags weak strength, poor support or inconsistent timing.
+`impossible` covers missing grids, insufficient overlap or no variation.
+Review the reasons, margin, near-peak range and individual regions when
+available. Correlation scores carry no probability interpretation.
+One frame is the search resolution. A narrow search can hide another
+period, and clock drift or an echo can still bias a supported result.
+
+### Fit one gain and inspect what remains
+
+`match_gain=(i, j, first, stop)` uses a mapped pair and an absolute A
+interval inside the target. Choose an unaffected passage with energy
+on both sides. The fit uses the requested unscaled timing basis, including
+the shift if alignment was requested. It rounds inward to whole grid rows
+and requires paired coverage throughout. A silent side, unsupported
+alignment or incomplete coverage leaves `views.gain_matched` unavailable
+with a reason. No other interval or timing basis is substituted.
+
+The `gain` summary records both source maps and levels for the reference,
+the positive B multiplier RMS(A) / RMS(B), its dB change and the remaining
+paired material on that pair. For example, if B has half A's amplitude
+on the first half and one quarter thereafter, the factor is 2. In
+`gain.remaining`, `rms_difference_db` is +12.0412 dB and
+`matched_rms_difference_db` is +6.0206 dB. Fitting on the changed
+passage itself would hide that difference there. The numerical
+`gain_matched` view applies one multiplier across all B pairs, preserving
+balance, sign and its parent's support. Inspect `original` and the
+unscaled parent alongside it.
+
 ## Stream local investigation outputs
 
 Compute investigation results on an **open selection**. After a successful

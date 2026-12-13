@@ -22,12 +22,12 @@ and its reserved material separate.
 
 ## 3. Estimate a delay and isolate optional gain matching
 
-- [ ] 3.1 Implement [bounded signed correlation](design.md#4-require-evidence-for-one-delay) over actual reference overlap. Check the delayed inverted broadband pair at +37, its reversal and an interior zero delay. Verify estimation alone changes no samples and explicit alignment gives the predicted correlation, level difference and unflipped residual.
-- [ ] 3.2 Implement support, competing peak, boundary and consistency decisions with reasons and uncertainty. Exercise periodic and repeated alternatives, featureless and unrelated references, a peak on the limit and conflicting thirds. Check the specific status, alternate evidence and absence of an applied shift or dependent result.
-- [ ] 3.3 Bind explicit reference intervals and channels to the original target origins. Check the lead-in's +40 becomes +120 on every mapped channel while a later +24-frame discrepancy survives. Flag an unrelated target despite the strong reference. Confirm a failed reference never switches to the target, and target reuse is disclosed.
-- [ ] 3.4 Verify the independently sampled 10 ms mixed-rate case recovers +441 comparison frames and maps the difference to both originals. Compare the native, converted zero-shift and aligned results to check their separate support and transformation history.
-- [ ] 3.5 Add the optional positive gain fit on one named pair and interval. Verify the twofold correction leaves the later 6.0206 dB deficit, preserves other channels' balance and keeps the raw and unscaled evidence. Check refusal on a silent reference.
-- [ ] 3.6 Document how to choose independent timing and gain references and read the measured, supplied and withheld results. Run one supported and one ambiguous example and check their stated limits against the actual summaries.
+- [x] 3.1 Implement [bounded signed correlation](design.md#4-require-evidence-for-one-delay) over actual reference overlap. Check the delayed inverted broadband pair at +37, its reversal and an interior zero delay. Verify estimation alone changes no samples and explicit alignment gives the predicted correlation, level difference and unflipped residual.
+- [x] 3.2 Implement support, competing peak, boundary and consistency decisions with reasons and uncertainty. Exercise periodic and repeated alternatives, featureless and unrelated references, a peak on the limit and conflicting thirds. Check the specific status, alternate evidence and absence of an applied shift or dependent result.
+- [x] 3.3 Bind explicit reference intervals and channels to the original target origins. Check the lead-in's +40 becomes +120 on every mapped channel while a later +24-frame discrepancy survives. Flag an unrelated target despite the strong reference. Confirm a failed reference never switches to the target, and target reuse is disclosed.
+- [x] 3.4 Verify the independently sampled 10 ms mixed-rate case recovers +441 comparison frames and maps the difference to both originals. Compare the native, converted zero-shift and aligned results to check their separate support and transformation history.
+- [x] 3.5 Add the optional positive gain fit on one named pair and interval. Verify the twofold correction leaves the later 6.0206 dB deficit, preserves other channels' balance and keeps the raw and unscaled evidence. Check refusal on a silent reference.
+- [x] 3.6 Document how to choose independent timing and gain references and read the measured, supplied and withheld results. Run one supported and one ambiguous example and check their stated limits against the actual summaries.
 
 ## 4. Compare spectra and events on the originals
 

@@ -1,24 +1,39 @@
 """Selection-relative comparison rows and their absolute source coordinates."""
 
+from contextlib import contextmanager
 from fractions import Fraction
 import math
 
 import numpy as np
 
+from ._formats import AudioError
 from ._processing import LOWPASS_ATTENUATION_DB, lowpass_fir
 from ._selection import Selection, block_frames
+
+
+@contextmanager
+def on_side(name):
+    try:
+        yield
+    except AudioError as exc:
+        raise AudioError(exc.code, f"{name}: {exc.message}") from exc
+    except ArithmeticError as exc:
+        raise AudioError("analysis_failed", f"{name}: cannot represent measurements: {exc}") from exc
 
 
 class Grid:
     """One side of a comparison, before shifting B relative to A."""
 
-    def __init__(self, selection: Selection, rate: int, *, filtered=False):
+    def __init__(self, selection: Selection, rate: int, *, filtered=False, origin=None):
         self.selection = selection
+        # A reference may precede the target. Its rows still count from the target.
+        self.origin = selection.start_frame if origin is None else origin
         self.rate = rate
         source_rate = selection.metadata.rate_hz
         self.step = Fraction(source_rate, rate)
         self.down, self.up = self.step.as_integer_ratio()
-        self.length = selection.frame_count / self.step
+        self.start = (selection.start_frame - self.origin) / self.step
+        self.end = (selection.stop_frame - self.origin) / self.step
         self.block_size = max(1, math.floor(block_frames(selection.metadata.channels) / self.step))
         self.kernel = None
         self.trim = 0
@@ -30,7 +45,7 @@ class Grid:
                 "op": "resample",
                 "source_rate_hz": source_rate, "output_rate_hz": rate,
                 "up": self.up, "down": self.down,
-                "phase_origin_frame": selection.start_frame,
+                "phase_origin_frame": self.origin,
                 "passband_max_hz": 0.9 * limit, "stopband_start_hz": limit,
                 "filter": {
                     **design, "extension": "none", "design_attenuation_db": LOWPASS_ATTENUATION_DB,
@@ -43,13 +58,15 @@ class Grid:
     def valid(self):
         # The last tap is floor((k + trim) * step). It must precede the
         # source stop, and the entire nominal cell must also fit.
-        whole = math.floor(self.length)
-        first = min(whole, self.trim)
-        stop = min(whole, math.ceil(self.length) - self.trim)
+        whole = math.floor(self.end)
+        # ceil(position(k - trim)) must be at least the reference start.
+        first_tap = math.floor(self.start - 1 / self.step) + self.trim + 1
+        first = min(whole, max(math.ceil(self.start), first_tap))
+        stop = min(whole, math.ceil(self.end) - self.trim)
         return first, max(first, stop)
 
     def position(self, row):
-        return self.selection.start_frame + row * self.step
+        return self.origin + row * self.step
 
     def footprint(self, start, stop):
         return [
@@ -72,17 +89,18 @@ class Grid:
         view = self.selection
         result = {
             "rate_hz": view.metadata.rate_hz,
+            "grid_origin_frame": self.origin,
             "selection_frames": [view.start_frame, view.stop_frame],
             "source_frames_per_grid_frame": self.step.as_integer_ratio(),
             "valid_grid_frames": self.valid,
         }
         if self.kernel is not None:
             first, end = self.valid
-            whole = math.floor(self.length)
+            whole = math.floor(self.end)
             result.update({
-                "filter_excluded_prefix_grid_frames": [0, first],
+                "filter_excluded_prefix_grid_frames": [math.ceil(self.start), first],
                 "filter_excluded_suffix_grid_frames": [end, whole],
-                "partial_tail_grid_frame_ratio": (self.length - whole).as_integer_ratio(),
+                "partial_tail_grid_frame_ratio": (self.end - whole).as_integer_ratio(),
             })
         if stop <= start:
             return {**result, "unpaired_frames": [view.start_frame, view.stop_frame]}
@@ -100,7 +118,7 @@ class Grid:
             result.update({
                 "filter_frames": span["filter_frames"],
                 "rounded_start": span["rounded_start"], "rounded_stop": span["rounded_stop"],
-                "unmatched_prefix_length_ratio": (start * self.step).as_integer_ratio(),
+                "unmatched_prefix_length_ratio": (self.position(start) - view.start_frame).as_integer_ratio(),
                 "unmatched_suffix_length_ratio": (view.stop_frame - self.position(stop)).as_integer_ratio(),
             })
         return result
@@ -112,22 +130,35 @@ class Grid:
             raise ArithmeticError("comparison tile outside valid support")
         view = self.selection
         if self.kernel is None:
-            return view._linear(view._values(view.start_frame + start, stop - start))
+            return view._linear(view._values(self.origin + start, stop - start))
 
         from scipy.signal import upfirdn
 
-        # Begin on a joint sample boundary at or before the first needed
-        # tap. Discard both the extra rows and the FIR's group delay.
-        base = (start - self.trim) // self.up * self.up
-        first = int(self.position(base))
-        _, end = self.footprint(start, stop)
+        # Read only actual taps. Shift the FIR phase to place the first
+        # desired output on a decimation boundary, even for negative rows.
+        first, end = self.footprint(start, stop)
         samples = view._linear(view._values(first, end - first))
-        filtered = upfirdn(self.kernel, samples, self.up, self.down, axis=0)
-        offset = start - base + self.trim
+        phase = (start + self.trim) * self.down - (first - self.origin) * self.up
+        padding = -phase % self.down
+        kernel = np.pad(self.kernel, (padding, 0)) if padding else self.kernel
+        filtered = upfirdn(kernel, samples, self.up, self.down, axis=0)
+        offset = (phase + padding) // self.down
         tile = filtered[offset:offset + stop - start]
         if len(tile) != stop - start or not np.isfinite(tile).all():
             raise ArithmeticError("incomplete or non-finite comparison filter output")
         return tile
+
+
+def paired_blocks(a, b, first, stop, lag):
+    """Read only corresponding rows, using the same clock for every pair."""
+    size = min(a.block_size, b.block_size)
+    for row in range(first, stop, size):
+        end = min(row + size, stop)
+        with on_side("A"):
+            x = a.read(row, end)
+        with on_side("B"):
+            y = b.read(row + lag, end + lag)
+        yield x, y
 
 
 def overlap(a, b, lag):
@@ -138,8 +169,8 @@ def overlap(a, b, lag):
     stop = min(stop_a, stop_b - lag)
     delay = Fraction(lag, a.rate)
     difference = (
-        Fraction(b.selection.start_frame, b.selection.metadata.rate_hz)
-        - Fraction(a.selection.start_frame, a.selection.metadata.rate_hz) + delay
+        Fraction(b.origin, b.selection.metadata.rate_hz)
+        - Fraction(a.origin, a.selection.metadata.rate_hz) + delay
     )
     return {
         "grid_rate_hz": a.rate,

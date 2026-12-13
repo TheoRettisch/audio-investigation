@@ -1,7 +1,6 @@
 """Comparison of independently selected original recording channels."""
 
 from collections.abc import Sequence
-from contextlib import contextmanager
 from fractions import Fraction
 import hashlib
 from itertools import zip_longest
@@ -9,7 +8,9 @@ import json
 
 import numpy as np
 
-from ._comparison_grid import Grid, overlap
+from ._alignment import MIN_STRENGTH, estimate, paired_correlation
+from ._comparison_gain import fit_gain
+from ._comparison_grid import Grid, on_side, overlap, paired_blocks
 from ._formats import AudioError
 from ._levels import Power, _level, _missing
 from ._processing import MAX_RATE_FACTOR
@@ -18,16 +19,6 @@ from ._results import (
 )
 from ._selection import Selection, block_frames
 from ._statistics import Correlations, NativeStatistics, rms_difference
-
-
-@contextmanager
-def _side(name):
-    try:
-        yield
-    except AudioError as exc:
-        raise AudioError(exc.code, f"{name}: {exc.message}") from exc
-    except ArithmeticError as exc:
-        raise AudioError("analysis_failed", f"{name}: cannot represent measurements: {exc}") from exc
 
 
 def _ordered(value):
@@ -69,6 +60,74 @@ def _correspondence(a, b, pairs):
     }
 
 
+def _timing_settings(a, b, pairs, timing, limit, reference, lag):
+    if not isinstance(timing, str) or timing not in ("none", "estimate", "align"):
+        raise AudioError("invalid_analysis", "Choose timing='none', 'estimate' or 'align'")
+    if timing == "none":
+        if limit is not None or reference is not None:
+            raise AudioError("invalid_analysis", "max_lag_frames and reference require estimate or align")
+        if lag is not None:
+            lag = integer_setting(lag, "lag_frames", minimum=None)
+        return {"timing": "none" if lag is None else "supplied", "lag_frames": lag}
+    if lag is not None:
+        raise AudioError("invalid_analysis", "Cannot combine lag_frames with estimate or align")
+    limit = integer_setting(limit, "max_lag_frames")
+    explicit = reference is not None
+    if not explicit:
+        if len(pairs) != 1:
+            raise AudioError("invalid_analysis", "Supply a timing reference for multiple pairs")
+        i, j = pairs[0]["source_indices"]
+        reference = ((i, a.start_frame, a.stop_frame), (j, b.start_frame, b.stop_frame))
+    if not _ordered(reference) or len(reference) != 2:
+        raise AudioError("invalid_analysis", "Supply both A and B timing references")
+    checked = []
+    for side, target, request in zip(("A", "B"), (a, b), reference):
+        name = f"{side} reference"
+        if not _ordered(request) or len(request) != 3:
+            raise AudioError("invalid_analysis", f"{name} needs a channel, start and stop")
+        index, start, stop = (integer_setting(n, name, minimum=0) for n in request)
+        if index >= target.metadata.channels or not start < stop <= target.metadata.frame_count:
+            raise AudioError("invalid_analysis", f"{name} channel or interval outside the recording")
+        checked.append((index, start, stop))
+    return {
+        "timing": timing, "lag_frames": None, "max_lag_frames": limit,
+        "reference": checked, "explicit_reference": explicit,
+    }
+
+
+def _gain_settings(a, pairs, request):
+    if request is None:
+        return _missing("match_gain", "not_requested")
+    if not _ordered(request) or len(request) != 4:
+        raise AudioError("invalid_analysis", "match_gain needs a mapped pair and A start and stop")
+    i, j, first, stop = (integer_setting(v, "match_gain", minimum=0) for v in request)
+    if not any(p["source_indices"] == [i, j] for p in pairs):
+        raise AudioError("invalid_analysis", f"match_gain pair ({i}, {j}) is not mapped")
+    if not a.start_frame <= first < stop <= a.stop_frame:
+        raise AudioError("invalid_analysis", "match_gain needs a nonempty interval within selection A")
+    return {"match_gain": (i, j, first, stop)}
+
+
+def _similarity(correlation):
+    if correlation is None:
+        return "undefined"
+    return "strong" if abs(correlation) >= MIN_STRENGTH else "weak"
+
+
+def _polarity(pair, basis):
+    correlation = pair["correlation"]
+    if correlation is None:
+        return _missing("polarity", pair["correlation_reason"])
+    if abs(correlation) < MIN_STRENGTH:
+        return _missing("polarity", "weak_correlation")
+    if basis is None:
+        return _missing("polarity", "timing_unverified")
+    return {
+        "polarity": "same" if correlation > 0 else "opposite",
+        "polarity_timing_basis": basis,
+    }
+
+
 class _PairedSamples:
     """Reduce A, B and their uncentred difference over the same rows."""
 
@@ -90,7 +149,7 @@ class _PairedSamples:
         self.correlations.update(scaled[:, :2], shift[:2], self.count)
         self.count += len(samples)
 
-    def summary(self, indices, support, grids):
+    def summary(self, indices, support, grids, basis=None):
         rms = self.power.rms(self.count)
         channels = [
             {"source_index": index, **_level("rms", rms[i])}
@@ -118,12 +177,13 @@ class _PairedSamples:
             "a": channels[0],
             "b": channels[1],
             "residual": residual,
-            **_missing("polarity", pair.get("correlation_reason", "timing_unverified")),
+            "similarity": _similarity(pair["correlation"]),
+            **_polarity(pair, basis),
         }
 
 
 def _native_blocks(side, selection, statistics, size):
-    with _side(side):
+    with on_side(side):
         for native, samples in selection._blocks(max_frames=size):
             statistics.update(native, samples)
             yield samples
@@ -174,9 +234,9 @@ def _original(a, b, mapping, grids):
             for i, j, samples in pairs:
                 samples.update(x[:count, i], y[:count, j])
 
-    with _side("A"):
+    with on_side("A"):
         full_a = left.summary(a)
-    with _side("B"):
+    with on_side("B"):
         full_b = right.summary(b)
     differences = []
     paired = []
@@ -203,7 +263,7 @@ def _original(a, b, mapping, grids):
     }
 
 
-def _derived(a, b, mapping, lag, parent, operations):
+def _derived(a, b, mapping, lag, parent, operations, *, basis=None, gain=1.0):
     support = overlap(a, b, lag)
     view = {"parent": parent, "operations": operations, "support": support}
     if not support["pair_count"]:
@@ -212,52 +272,167 @@ def _derived(a, b, mapping, lag, parent, operations):
         return {**view, **_missing("pairs", reason)}
 
     pairs = list(_reducers(a.selection, b.selection, mapping))
-    size = min(a.block_size, b.block_size)
     first, stop = support["a"]["paired_grid_frames"]
-    for start in range(first, stop, size):
-        end = min(start + size, stop)
-        with _side("A"):
-            x = a.read(start, end)
-        with _side("B"):
-            y = b.read(start + lag, end + lag)
+    for x, y in paired_blocks(a, b, first, stop, lag):
         for i, j, samples in pairs:
-            samples.update(x[:, i], y[:, j])
+            samples.update(x[:, i], y[:, j] if gain == 1 else y[:, j] * gain)
     operations.append({"op": "pair_samples", "rate_hz": a.rate, "lag_frames": lag})
     view["pairs"] = [
-        samples.summary(pair["source_indices"], support, (a, b))
+        samples.summary(pair["source_indices"], support, (a, b), basis)
         for (_, _, samples), pair in zip(pairs, mapping, strict=True)
     ]
     return view
 
 
-def _views(a, b, settings):
-    mapping = settings["pairs"]
-    lag = settings["lag_frames"]
+def _base_views(a, b, settings):
     rate = min(a.metadata.rate_hz, b.metadata.rate_hz)
     grids = (Grid(a, rate), Grid(b, rate)) if a.metadata.rate_hz == b.metadata.rate_hz else None
-    views = {"original": _original(a, b, mapping, grids)}
-    parent = "original"
-    if grids is None:
-        if not settings["resample"]:
-            if lag is not None:
-                views.update(_missing("aligned", "rate_mismatch"))
-            return views
-        ratio = Fraction(a.metadata.rate_hz, b.metadata.rate_hz)
-        if max(ratio.as_integer_ratio()) > MAX_RATE_FACTOR:
-            views.update(_missing("common_rate", "unsupported_rate_ratio"))
-            if lag is not None:
-                views.update(_missing("aligned", "unsupported_rate_ratio"))
-            return views
-        grids = (Grid(a, rate, filtered=True), Grid(b, rate, filtered=True))
-        operations = [{"side": side, **grid.operation} for side, grid in zip(("a", "b"), grids)]
-        views["common_rate"] = _derived(*grids, mapping, 0, parent, operations)
-        parent = "common_rate"
-    if lag is not None:
-        views["aligned"] = _derived(
-            *grids, mapping, lag, parent,
-            [{"op": "assume_b_delay", "lag_frames": lag, "basis": "supplied"}],
+    views = {"original": _original(a, b, settings["pairs"], grids)}
+    if grids or not settings["resample"]:
+        return views, grids, "original"
+    ratio = Fraction(a.metadata.rate_hz, b.metadata.rate_hz)
+    if max(ratio.as_integer_ratio()) > MAX_RATE_FACTOR:
+        views.update(_missing("common_rate", "unsupported_rate_ratio"))
+        return views, None, "common_rate"
+    grids = (Grid(a, rate, filtered=True), Grid(b, rate, filtered=True))
+    operations = [{"side": side, **grid.operation} for side, grid in zip(("a", "b"), grids)]
+    views["common_rate"] = _derived(*grids, settings["pairs"], 0, "original", operations)
+    return views, grids, "common_rate"
+
+
+def _fit_timing(grids, settings):
+    references = []
+    relation = {"explicit": settings["explicit_reference"]}
+    for side, grid, (index, start, stop) in zip(("a", "b"), grids, settings["reference"]):
+        target = grid.selection
+        selection = target._source.select(start, stop, [index])
+        reference = Grid(selection, grid.rate, filtered=grid.kernel is not None, origin=grid.origin)
+        references.append(reference)
+        first, end = max(start, target.start_frame), min(stop, target.stop_frame)
+        relation[side] = {
+            "source_index": index, "frames": [start, stop],
+            "origin_frame": grid.origin, "valid_grid_frames": reference.valid,
+            "target_overlap_frames": [first, end] if first < end else [],
+            "channel_in_target": index in target.channels,
+            "reuses_target_samples": first < end and index in target.channels,
+            "interval_changed": (start, stop) != (target.start_frame, target.stop_frame),
+        }
+    evidence = estimate(*references, settings["max_lag_frames"])
+    evidence["reference"] = relation
+    evidence["limitations"].append(
+        "Transfer assumes stable nominal clocks and a shared offset across intervals and "
+        "channels. A shared pilot cannot establish common content or isolate a defect."
+    )
+    if any(relation[side]["reuses_target_samples"] for side in ("a", "b")):
+        evidence["limitations"].append(
+            "Exploratory fit reuses target samples. Alignment may conceal a timing change there."
         )
-    return views
+    return evidence
+
+
+def _check_targets(grids, mapping, evidence, aligned):
+    """Report similarity at a supported lag. Never search the target again."""
+    lag = evidence["estimated_lag_frames"]
+    support = aligned["support"] if aligned else overlap(*grids, lag)
+    relation = evidence["reference"]
+    interval_changed = any(relation[side]["interval_changed"] for side in ("a", "b"))
+    reference_indices = [relation[side]["source_index"] for side in ("a", "b")]
+    checks = []
+    for position, pair in enumerate(mapping):
+        indices = pair["source_indices"]
+        channel_changed = indices != reference_indices
+        if support["pair_count"] < 2:
+            score = None
+        elif aligned:
+            score = aligned["pairs"][position]["correlation"]
+        elif not interval_changed and not channel_changed:
+            score = evidence["best"]["correlation"]
+        else:
+            columns = [g.selection.channels.index(i) for g, i in zip(grids, indices)]
+            score = paired_correlation(*grids, *support["a"]["paired_grid_frames"], lag, columns)
+        check = {
+            "source_indices": indices, "channel_changed": channel_changed,
+            "interval_changed": interval_changed, "pair_count": support["pair_count"],
+            "correlation": score, "similarity": _similarity(score),
+        }
+        if score is None:
+            check["correlation_reason"] = "too_short" if support["pair_count"] < 2 else "zero_variance"
+        checks.append(check)
+    evidence["targets"] = checks
+    if not aligned:
+        evidence["target_check_support"] = support
+
+
+def _timing(views, grids, parent, settings):
+    mode = settings["timing"]
+    lag = settings["lag_frames"]
+    grid_reason = views.get("common_rate_reason", "rate_mismatch") if grids is None else None
+    if mode == "none":
+        evidence = {"status": "not_requested"}
+    elif mode == "supplied":
+        evidence = {"status": "supplied", "supplied_lag_frames": lag}
+    elif grid_reason:
+        evidence = {"status": "impossible", "reasons": [grid_reason]}
+    else:
+        evidence = _fit_timing(grids, settings)
+
+    if evidence["status"] == "supported":
+        lag = evidence["best"]["lag_frames"]
+        evidence["estimated_lag_frames"] = lag
+    else:
+        reason = evidence.get("reasons", [evidence["status"]])[0]
+        evidence.update(_missing("estimated_lag_frames", reason))
+
+    aligned = None
+    if mode in ("none", "estimate"):
+        evidence.update(_missing("applied_lag_frames", "not_requested"))
+    elif grid_reason or lag is None:
+        reason = grid_reason or evidence["estimated_lag_frames_reason"]
+        views.update(_missing("aligned", reason))
+        evidence.update(_missing("applied_lag_frames", reason))
+    else:
+        basis = "supplied" if mode == "supplied" else "estimated"
+        operation = "assume_b_delay" if mode == "supplied" else "apply_estimated_b_delay"
+        aligned = _derived(
+            *grids, settings["pairs"], lag, parent,
+            [{"op": operation, "lag_frames": lag, "basis": basis}], basis=basis,
+        )
+        views["aligned"] = aligned
+        if aligned["pairs"] is None:
+            evidence.update(_missing("applied_lag_frames", aligned["pairs_reason"]))
+        else:
+            evidence["applied_lag_frames"] = lag
+    if evidence["status"] == "supported":
+        _check_targets(grids, settings["pairs"], evidence, aligned)
+    return evidence
+
+
+def _match_gain(views, grids, parent, settings):
+    request = settings["match_gain"]
+    if request is None:
+        return {"status": "not_requested"}
+    basis = None
+    if settings["timing"] in ("align", "supplied"):
+        parent = "aligned"
+        basis = "estimated" if settings["timing"] == "align" else "supplied"
+    view = views.get(parent)
+    if not view or not view["pairs"]:
+        reason = view["pairs_reason"] if view else views[f"{parent}_reason"]
+        fit = _missing("factor", reason)
+    else:
+        fit = fit_gain(*grids, view["support"], request)
+    fit["parent"] = parent
+    if fit["factor"] is None:
+        views.update(_missing("gain_matched", fit["factor_reason"]))
+        fit["status"] = "unavailable"
+    else:
+        fit["status"] = "applied"
+        operation = {"op": "scale_b", "factor": fit["factor"], "gain_db": fit["gain_db"]}
+        views["gain_matched"] = _derived(
+            *grids, settings["pairs"], view["support"]["lag_frames"], parent,
+            [operation], basis=basis, gain=fit["factor"],
+        )
+    return fit
 
 
 def _comparison_id(inputs, settings, method):
@@ -274,37 +449,41 @@ def _comparison_id(inputs, settings, method):
 
 @memory_guard("recording comparison")
 def compare(
-    a: Selection, b: Selection, *, pairs=None, lag_frames=None, resample=False,
+    a: Selection, b: Selection, *, pairs=None, timing="none", max_lag_frames=None,
+    reference=None, lag_frames=None, resample=False, match_gain=None,
 ) -> Investigation:
     """Compare open selections using ordered (A, B) source channel indices.
 
     Only two solo selections imply a correspondence. A supplied positive
     lag pairs A with later B samples, relative to their selection starts.
+    To search instead, set timing="estimate" or "align" and max_lag_frames.
+    Each reference is (source channel, absolute start, exclusive stop).
     Set resample=True to compare unlike rates on the lower nominal clock.
+    match_gain=(i, j, first, stop) fits one positive B multiplier on that
+    mapped pair and absolute A interval for a separate numerical view.
     """
     inputs = {}
     for side, view in (("a", a), ("b", b)):
-        with _side(side.upper()):
+        with on_side(side.upper()):
             if not isinstance(view, Selection):
                 raise AudioError("invalid_selection", "Supply a selection from source.select()")
             view._source._check_open()
             inputs[side] = input_fields(view)
-    if lag_frames is not None:
-        lag_frames = integer_setting(lag_frames, "lag_frames", minimum=None)
     if not isinstance(resample, bool):
         raise AudioError("invalid_analysis", "resample must be a boolean")
+    mapping = _correspondence(a, b, pairs)
     settings = {
-        **_correspondence(a, b, pairs),
-        "timing": "none" if lag_frames is None else "supplied",
-        "lag_frames": lag_frames,
+        **mapping,
+        **_timing_settings(a, b, mapping["pairs"], timing, max_lag_frames, reference, lag_frames),
         "resample": resample,
-        "match_gain": None,
-        "match_gain_reason": "not_requested",
+        **_gain_settings(a, mapping["pairs"], match_gain),
     }
-    method = {"name": "compare", **method_versions(2)}
+    method = {"name": "compare", **method_versions(3), "minimum_strong_correlation": MIN_STRENGTH}
     try:
         with np.errstate(over="raise", invalid="raise", divide="raise", under="ignore"):
-            views = _views(a, b, settings)
+            views, grids, parent = _base_views(a, b, settings)
+            timing_result = _timing(views, grids, parent, settings)
+            gain_result = _match_gain(views, grids, parent, settings)
     except ArithmeticError as exc:
         raise AudioError("analysis_failed", f"Cannot represent A/B measurements: {exc}") from exc
     limitations = []
@@ -328,6 +507,8 @@ def compare(
             "differences": "A minus B, RMS levels in dB, sample residual in FS",
             "correlation": "dimensionless mean-centred Pearson coefficient",
         },
+        "timing": timing_result,
+        "gain": gain_result,
         "views": views,
         "limitations": [
             "Selection starts define elapsed zero. Synchrony and common content are unverified.",
