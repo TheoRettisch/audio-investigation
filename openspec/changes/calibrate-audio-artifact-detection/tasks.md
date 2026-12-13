@@ -34,7 +34,7 @@ the wider trials outside CI and all study data outside the checkout.
 
 ## 5. Validate and decide for release 0.1
 
-- [ ] 5.1 Freeze the [acceptance criteria](design.md#5-measure-review-and-decide-before-release) in a dated trial plan before opening the holdout. Specify numeric gains, coverage minima, family tolerances, review and resource budgets. Check that a failed family limit or missing required time prevents adoption.
+- [x] 5.1 Freeze the [acceptance criteria](design.md#5-measure-review-and-decide-before-release) in a dated trial plan before opening the holdout. Specify numeric gains, coverage minima, family tolerances, review and resource budgets. Check that a failed family limit or missing required time prevents adoption.
 - [ ] 5.2 Run the frozen paired comparison once on authorized unseen recordings with verified copies and timed reviews. Report paired differences and counts per recording, session and family. If required evidence is unavailable, identify the shortfall and leave validation outstanding.
 - [ ] 5.3 Record each decision against the frozen limits, including the general shortlist result. Update the release verification guidance and [open questions](../../../docs/open-questions.md#artifact-analysis) with the outcome and limits, keeping private evidence local. Verify that mixed or insufficient evidence retains revision 1 and that any retuning uses a new holdout.
 - [ ] 5.4 For a qualified change, implement the frozen policy with bounded storage, update method metadata, toolkit examples and skill guidance, and check installed Python and CLI against the validated order. Extend existing event or caller tests only for uncovered regressions. Otherwise verify unchanged defaults and document the reason.

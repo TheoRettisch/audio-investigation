@@ -312,6 +312,10 @@ unmeasured.
 
 ## Freeze the comparison
 
+For release 0.1 use the [trial plan frozen on 13 December 2026](artifact-trial-plan.md).
+It selects two independent comparisons from the development work below.
+The preparation and replay examples here remain restricted to development.
+
 Use only [development groups](#reserve-source-groups-before-tuning)
 to choose settings. Vary background, position, strength and duration.
 Include weak or masked cases and marks near selection edges and read
@@ -539,8 +543,8 @@ time and audibility remain unmeasured.
 
 ## Decide whether to change a default
 
-Before opening the holdout, record the proposed change, review budget
-and acceptable tradeoffs by family. Prefer increased held-out recall
+Apply the [frozen limits](artifact-trial-plan.md#decision) to each
+comparison separately. Prefer increased held-out recall
 at comparable false-alarm and review cost, or lower cost at comparable
 recall. Check that the shortlist still surfaces rarer families. Expand
 repeat lengths only for useful additional matches. Keep spectral scaling

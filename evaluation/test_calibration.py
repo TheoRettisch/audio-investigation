@@ -12,12 +12,13 @@ import soundfile as sf
 
 from audio_investigation import open_audio
 
+from .criteria import check_limits
 from .detectors import group_bursts
 from .impulses import additional
 from .inventory import coverage, validate
 from .measure import VARIANTS, digest, measure, tolerances
 from .prepare import prepare, write_copy
-from .ranking import family_first, percentiles, question_scores
+from .ranking import evaluate, family_first, percentiles, question_scores
 from .review import summarize
 from .score import compatible, match, outcomes, recall, review_load
 from .support import exclusion, ranges
@@ -296,6 +297,96 @@ class ReviewOrder(unittest.TestCase):
         response["items"][0]["active_seconds"] = None
         with self.assertRaisesRegex(ValueError, "timed decisions"):
             summarize(items, response)
+
+
+class Acceptance(unittest.TestCase):
+    """Exercise the decision on simulated reports only, without opening a recording."""
+
+    def setUp(self):
+        self.roster = [dict(recording=name, session=name, split="holdout", unseen=True,
+                            authorized=True, capture="digital" if i else "microphone",
+                            conditions=["speech", "acoustic_instruments", "percussion", "dense_music",
+                                        "quiet", "intentional_silence", "fades", "sharp_attacks"])
+                       for i, name in enumerate("abcd")]
+        self.reports = {r["recording"]: self.orders(r) for r in self.roster}
+
+    @staticmethod
+    def orders(row, *, keyed_gap=False, burst=False, impulse=True, extended=False):
+        # Ten gaps fill class order. Family first can surface an impulse
+        # and a burst at the cost of the last gaps.
+        widths = dict(gap=[100, 100], impulse=[1] * 4, step=[500] * 2, burst=[50] * 2,
+                      ringing=[500] * 2, attenuation=[100] * 2, repeat=[32, 64, 128, 256, 512])
+        marks = [mark("zero_run", 0, 100, channel=0)]
+        for family, sizes in widths.items():
+            for size in sizes:
+                a = 2000 * len(marks)
+                params = dict(previous_start=a - size) if family == "repeat" else {}
+                marks.append(mark(family, a, a + size, channel=0, **params))
+        events = dict(rate_hz=10000, channels=["quiet"], marks=marks,
+                      control_regions=[dict(channel=0, start=50000, stop=200000, label="negative")])
+        manifest = dict(row, seed=1, events=events)
+        lengths = widths["repeat"] if extended else [64, 128, 256]
+        span = dict(status="searched", start_frame=0, stop_frame=220000)
+        support = dict(span, source_indices=[0], audio_source_indices=[0], zero_runs=span,
+                       attenuation_and_burst=span, ringing=span, changes=dict(anchor_ranges=[[1, 220000]]),
+                       repeats=dict(lengths=[dict(span, length_frames=n) for n in lengths]))
+        settings = dict(cell_frames=10, min_gap_frames=10, return_within_frames=10,
+                        priority=dict(classes=[*widths, "zero_run"]), repeat_frames=lengths,
+                        ringing=dict(hop_frames=10))
+        scans = {m: dict(elapsed_seconds=2, peak_rss_kib=45000, summary=dict(
+            settings=settings, support=support, findings=dict(scan_id=f"{m}-{extended}")))
+            for m in ("clean", "marked")}
+        trial = dict(scans=scans, manifest_sha256=row["recording"], tolerances=tolerances(10000))
+        hits = [hit("gap", a, a + 200, channel=0) for a in range(40000, 45000, 500)]
+        if keyed_gap:
+            hits[-1] = hit("gap", 2000, 2100, channel=0)
+        if extended:
+            for n in (32, 512):
+                a = next(m["start"] for m in marks if m["stop"] - m["start"] == n)
+                hits.append(hit("repeat", a, a + n, channel=0, previous_frames=[a - n, a],
+                                repeated_frames=[a, a + n]))
+        if impulse:
+            hits.append(hit("impulse", 6000, 6001, channel=0))
+        if burst:
+            hits.append(hit("burst", 18000, 18050, channel=0))
+        hits = [dict(h, demotion=0) for h in hits]
+
+        def reviewed(ordered):
+            report = evaluate(manifest, trial, dict(clean=[], marked=ordered))
+            items = [dict(id=h["key"], key=h["key"], family=h["category"]) for h in ordered[:10]]
+            answers = [dict(id=i["id"], active_seconds=9, decision="visible", follow_up=None) for i in items]
+            report["review"] = summarize(items, dict(reviewer="model", stopping_reason="ten", items=answers))
+            return report
+
+        if extended:
+            return reviewed(hits)
+        return dict(class_order=reviewed(hits), family_first=reviewed(family_first(hits)))
+
+    def test_equal_overall_gain_can_hide_a_family_loss(self):
+        self.assertEqual(check_limits("family_first", self.roster, self.reports)["decision"], "adopt")
+        self.reports["a"] = self.orders(self.roster[0], keyed_gap=True, burst=True)
+        result = check_limits("family_first", self.roster, self.reports)
+        self.assertEqual(result["decision"], "retain")
+        self.assertEqual(result["failed"], ["gap top-ten recall"])
+
+    def test_extra_take_cannot_give_one_session_more_weight(self):
+        # The five takes gain 1, 1, 1, 0 and 2 marks. The last take belongs
+        # to the first session, giving session means of 1.5, 1, 1 and 0.
+        extra = dict(self.roster[0], recording="e")
+        self.reports["e"] = self.orders(extra, burst=True)
+        self.reports["d"] = self.orders(self.roster[3], impulse=False)
+        result = check_limits("family_first", [*self.roster, extra], self.reports)
+        self.assertEqual(result["decision"], "retain")
+        self.assertEqual(result["failed"], ["primary gain"])
+
+    def test_repeat_gains_and_measured_scans_cannot_replace_one_missing_review(self):
+        for row in self.roster:
+            self.reports[row["recording"]]["repeat-both"] = self.orders(row, extended=True)
+        self.assertEqual(check_limits("repeat-both", self.roster, self.reports)["decision"], "adopt")
+        self.reports["b"]["class_order"]["review"] = summarize([], None)
+        result = check_limits("repeat-both", self.roster, self.reports)
+        self.assertEqual(result["decision"], "insufficient evidence")
+        self.assertEqual(result["missing"], ["b class_order complete timed review"])
 
 
 class Scoring(unittest.TestCase):
