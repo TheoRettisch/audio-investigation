@@ -44,12 +44,13 @@ def spectral_comparison(directory, seed):
     return dict(method=summary["method"], windows=rows)
 
 
-def event_pairs(directory, seed):
+def event_pairs(directory, seed, *, sensitivity=False):
     rng = np.random.default_rng(seed)
     count = 4 * RATE
     clean = np.zeros((count, 5))
-    clean[:, 0] = rng.normal(0, 0.002, count)
-    clean[:, 1] = rng.normal(0, 0.04, count)
+    noise_levels = (0.002, 0.04)
+    for channel, sigma in enumerate(noise_levels):
+        clean[:, channel] = rng.normal(0, sigma, count)
     # Tile the stored words so a 64-frame periodic match really is exact.
     clean[:, 2] = np.tile(0.25 * np.sin(2 * np.pi * np.arange(64) / 64), count // 64)
     # Intentional attacks, a fade and silence are present in both copies.
@@ -67,10 +68,19 @@ def event_pairs(directory, seed):
                           anchor=start, preceding_20ms_rms_fs=float(np.sqrt(np.mean(before**2))),
                           **params))
 
-    for channel in (0, 1):
-        # Fixed strengths in FS keep the same intervention across both backgrounds.
-        for i, amplitude in enumerate((0.005, -0.02, 0.08, -0.2, 0.5)):
-            f = int(rng.integers(4800, 9600)) + 12000 * i
+    for channel, sigma in enumerate(noise_levels):
+        # Replay uses the same absolute strengths on both backgrounds. The
+        # sensitivity set straddles the margins at equal signal-to-noise ratios.
+        impulses = (0.005, -0.02, 0.08, -0.2, 0.5)
+        burst, peak = 0.4, 0.5
+        if sensitivity:
+            impulses = [sign * n * sigma for n in (3, 5, 7, 9, 13) for sign in (1, -1)]
+            for f, amplitude in ((55213, 9 * sigma), (60913, -13 * sigma)):
+                marked[f:f + 2400, channel] += amplitude
+                mark(channel, "step", f, 2400, change_fs=amplitude)
+            burst, peak = 17 * sigma, 16 * sigma
+        for i, amplitude in enumerate(impulses):
+            f = (4801 + 4800 * i if sensitivity else int(rng.integers(4800, 9600)) + 12000 * i)
             marked[f, channel] += amplitude
             mark(channel, "impulse", f, 1, change_fs=amplitude)
         for i, (depth, length) in enumerate(((15, 480), (25, 480), (40, 480), (40, 72))):
@@ -83,11 +93,11 @@ def event_pairs(directory, seed):
             f = 115213 + 9600 * i
             marked[f:f + length, channel] = clean[f - length:f, channel]
             mark(channel, "repeat", f, length, previous_start=f - length)
-        marked[168000:168240, channel] += rng.uniform(-0.4, 0.4, 240)
-        mark(channel, "burst", 168000, 240, uniform_bound_fs=0.4)
+        marked[168000:168240, channel] += rng.uniform(-burst, burst, 240)
+        mark(channel, "burst", 168000, 240, uniform_bound_fs=burst)
         n = np.arange(2400)
-        marked[180000:182400, channel] += 0.5 * np.cos(2 * np.pi * n / 16) * np.exp(-n / 480)
-        mark(channel, "ringing", 180000, 2400, frequency_hz=3000, decay_ms=10, peak_fs=0.5)
+        marked[180000:182400, channel] += peak * np.cos(2 * np.pi * n / 16) * np.exp(-n / 480)
+        mark(channel, "ringing", 180000, 2400, frequency_hz=3000, decay_ms=10, peak_fs=peak)
 
     for name, data in (("clean", clean), ("marked", marked)):
         path = directory / f"{name}.wav"
@@ -105,6 +115,7 @@ def event_pairs(directory, seed):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=20261213)
+    parser.add_argument("--sensitivity", action="store_true", help="probe both signs around the margins")
     args = parser.parse_args()
     directory = Path(tempfile.mkdtemp(prefix="artifact-calibration-"))
     report = {
@@ -114,11 +125,13 @@ if __name__ == "__main__":
         "environment": dict(python=platform.python_version(), numpy=np.__version__,
                             scipy=version("scipy"), soundfile=sf.__version__,
                             libsndfile=sf.__libsndfile_version__),
-        "events": event_pairs(directory, args.seed),
+        "events": event_pairs(directory, args.seed, sensitivity=args.sensitivity),
         "spectrum": spectral_comparison(directory, args.seed),
         "sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                    for p in directory.glob("*.wav")},
     }
+    if args.sensitivity:
+        report["generator_options"] = ["--sensitivity"]
     with (directory / "manifest.json").open("x") as stream:
         json.dump(report, stream, indent=2, allow_nan=False)
     print(directory)

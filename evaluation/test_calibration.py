@@ -10,8 +10,12 @@ import numpy as np
 from scipy.io import wavfile
 import soundfile as sf
 
+from audio_investigation import open_audio
+
+from .detectors import group_bursts
+from .impulses import additional
 from .inventory import coverage, validate
-from .measure import digest, measure, tolerances
+from .measure import VARIANTS, digest, measure, tolerances
 from .prepare import prepare, write_copy
 from .ranking import family_first, percentiles, question_scores
 from .review import summarize
@@ -114,6 +118,34 @@ class Preparation(unittest.TestCase):
             measure(pair)
 
 
+class ImpulseTrials(unittest.TestCase):
+    def test_equal_difference_flanks_can_have_different_prediction_errors(self):
+        samples = np.zeros(28)
+        settings = dict(cell_frames=4, flank_frames=8, floor_fs=0.001)
+
+        def extra(name):
+            return list(additional(samples, 100, 12, 16, settings | VARIANTS[name], set()))
+
+        # A 0.12 FS jump clears 14 dB but not 18 dB above 0.02 FS.
+        samples[20:] = np.tile([0, 0.02], 4)
+        samples[13] = -0.12
+        peak, = extra("adaptive")
+        self.assertEqual(peak["anchor_frame"], 113)
+        self.assertEqual(extra("residual"), [])
+        self.assertEqual(peak["evidence"]["jump_fs"], -0.12)
+        samples /= 4  # Same contrast in quiet material keeps the original margin.
+        self.assertEqual(extra("adaptive"), [])
+
+        # A ramp has the same absolute differences, but is perfectly predictable.
+        samples[20:] = np.arange(8) * 0.02
+        samples[13:15] = [0.06, 0.01]
+        self.assertEqual(extra("adaptive"), [])
+        peak, = extra("residual")
+        self.assertEqual(peak["anchor_frame"], 113)
+        self.assertAlmostEqual(peak["evidence"]["residual_fs"], 0.055)
+        self.assertAlmostEqual(peak["evidence"]["threshold_fs"], 0.001 * 10**0.9)
+
+
 class Matching(unittest.TestCase):
     def test_competing_bursts_use_each_hit_once_and_minimize_error(self):
         marks = {0: mark("burst", 100, 130), 1: mark("burst", 140, 170)}
@@ -167,6 +199,34 @@ class Matching(unittest.TestCase):
 
 
 class ReviewOrder(unittest.TestCase):
+    def test_only_visible_peak_gets_credit_until_a_return_inside_the_burst(self):
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "attack.wav"
+        samples = np.zeros((300, 3))
+        samples[100:130, 2] = 0.1
+        samples[[102, 110, 112], 2] = [0.5, 0.8, 0.6]
+        samples[111, 2] = 0  # One baseline sample before the next peak.
+        wavfile.write(path, 10000, samples)
+        first, best, later = [dict(hit("impulse", i, i + 1), demotion=0) for i in (102, 110, 112)]
+        other = dict(hit("impulse", 102, 103, channel=0), demotion=0)
+        tail = hit("ringing", 100, 250)
+        burst = dict(hit("burst", 100, 130, flank_rms_fs=[0, 0]), demotion=0)
+        hits = [best, other, later, first, tail, burst]
+        settings = dict(floor_fs=1e-12, cell_frames=10, return_within_frames=10)
+        with open_audio(path) as source:
+            review, groups = group_bursts(source, settings, hits)
+        self.assertEqual(review, [best, other, later, tail])
+        group, = groups
+        self.assertEqual(group["representative"], best["key"])
+        self.assertEqual(group["member_keys"], [best["key"], first["key"], burst["key"]])
+
+        summary = dict(settings=settings, support=dict(start_frame=0, stop_frame=300,
+                       audio_source_indices=[2, 0], changes=dict(anchor_ranges=[[1, 300]])))
+        events = dict(rate_hz=10000, channels=["one", "unused", "attack"],
+                      marks=[mark("impulse", i, i + 1) for i in (102, 110, 112)])
+        rows = outcomes(events, summary, dict(clean=[], marked=hits), tolerances(10000),
+                        review_order=dict(clean=[], marked=review))
+        self.assertEqual([r["outcome"] for r in rows], ["omitted", "visible", "visible"])
+
     def test_representatives_precede_fill_only_within_their_tier(self):
         gaps = [dict(hit("gap", a, a + 50, channel=0), demotion=0)
                 for a in range(100, 1300, 100)]

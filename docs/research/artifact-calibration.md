@@ -322,9 +322,10 @@ baseline. If they influence another adjustment, select a new holdout.
 
 ## Compare settings
 
-These are proposed trials. Use the same material and marks for every
-setting. Retain all candidates in local detail so a ranking comparison
-can use identical detections.
+The [independent detector trials](detector-trials.md) cover grouping,
+sensitivity and repeats. The broader proposals below use the same
+material and marks for every setting. Retain all candidates in local
+detail so a ranking comparison can use identical detections.
 
 | Decision | Comparison | Discriminating evidence |
 | --- | --- | --- |

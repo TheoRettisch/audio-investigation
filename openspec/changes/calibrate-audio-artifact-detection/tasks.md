@@ -26,11 +26,11 @@ the wider trials outside CI and all study data outside the checkout.
 
 ## 4. Evaluate independent detector changes
 
-- [ ] 4.1 Compare same-channel burst grouping against unchanged detail and ranking. Check reduced review items, retained member evidence, single credit per visible representative and separate resolved peaks across read boundaries.
-- [ ] 4.2 Compare 18 and 21 dB on matched development pairs. Reconcile the first seed's intentional-channel totals separately from impulse counts. Check dense and quiet recall and collateral changes to steps, bursts and ringing on fresh material.
-- [ ] 4.3 Trial adaptive thresholds and prediction residuals separately. Document the local reference, floor and context for each. Compare weak impulses of both signs against false alarms, legitimate attacks and localization error at fixed review order.
-- [ ] 4.4 Add 32 and 512 frames in separate repeat trials. Check new matches, remaining exclusions, periodic ambiguity and resource cost. Reuse existing native precision and mismatch checks.
-- [ ] 4.5 Record per-family results and select proposed variants on development data alone. Confirm any proposed combination in a separate run and document the shortlist recommendation independently of longer-term refinements.
+- [x] 4.1 Compare same-channel burst grouping against unchanged detail and ranking. Check reduced review items, retained member evidence, single credit per visible representative and separate resolved peaks across read boundaries.
+- [x] 4.2 Compare 18 and 21 dB on matched development pairs. Reconcile the first seed's intentional-channel totals separately from impulse counts. Check dense and quiet recall and collateral changes to steps, bursts and ringing on fresh material.
+- [x] 4.3 Trial adaptive thresholds and prediction residuals separately. Document the local reference, floor and context for each. Compare weak impulses of both signs against false alarms, legitimate attacks and localization error at fixed review order.
+- [x] 4.4 Add 32 and 512 frames in separate repeat trials. Check new matches, remaining exclusions, periodic ambiguity and resource cost. Reuse existing native precision and mismatch checks.
+- [x] 4.5 Record per-family results and select proposed variants on development data alone. Confirm any proposed combination in a separate run and document the shortlist recommendation independently of longer-term refinements.
 
 ## 5. Validate and decide for release 0.1
 

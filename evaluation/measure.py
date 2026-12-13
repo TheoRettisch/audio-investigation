@@ -17,6 +17,21 @@ ROOT = Path(__file__).resolve().parents[1]
 BASELINE = "543520b8d6068f3c3ae076dafbbdff22c69d9f6d"
 OPTIONS = dict(limit=10, transient_db=18, drop_db=20, min_gap_frames=None,
                repeat_frames=[64, 128, 256], counter_channel=None)
+VARIANTS = {
+    "baseline": {},
+    "margin-21": {"transient_db": 21},
+    "repeat-32": {"repeat_frames": [32, *OPTIONS["repeat_frames"]]},
+    "repeat-512": {"repeat_frames": [*OPTIONS["repeat_frames"], 512]},
+    "repeat-both": {"repeat_frames": [32, *OPTIONS["repeat_frames"], 512]},
+    "adaptive": {"impulse_trial": dict(
+        name="adaptive", revision=1, active_fs=0.01, active_db=14, context="changes.full_context",
+        reference="Larger median absolute first difference of the two guarded flanks",
+    )},
+    "residual": {"impulse_trial": dict(
+        name="residual", revision=1, residual_db=18, context="changes.full_context",
+        reference="Larger median absolute error from prediction by the mean of both neighbors",
+    )},
+}
 MEMBERS = ("clean", "marked")
 
 
@@ -51,10 +66,17 @@ def scan(archive, source_path, destination):
 
     if not Path(toolkit.__file__).is_relative_to(archive):
         raise ValueError("Pinned toolkit was not loaded")
-    selection = json.load(sys.stdin)
+    selection, variant = json.load(sys.stdin)
+    options = OPTIONS | VARIANTS[variant]
+    detect = toolkit.detect_events
+    if "impulse_trial" in options:
+        # Load the experiment only after binding the toolkit to the archive.
+        sys.path.insert(1, str(ROOT))
+        from evaluation.impulses import detect
+
     start = time.perf_counter()
     with toolkit.local_output(destination) as out, toolkit.open_audio(source_path) as source:
-        result = toolkit.detect_events(source.select(**selection), **OPTIONS, details=out)
+        result = detect(source.select(**selection), **options, details=out)
     elapsed = time.perf_counter() - start
     print(json.dumps(dict(elapsed_seconds=elapsed,
                           peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
@@ -134,14 +156,29 @@ def check_member(directory, member, manifest, trial):
             or any(support[k] != view[k] for k in ("start_frame", "stop_frame"))):
         raise ValueError(f"Wrong selection or support for {member}")
     settings = summary["settings"]
-    if any(settings[k] != v for k, v in dict(OPTIONS, min_gap_frames=settings["cell_frames"]).items()):
-        raise ValueError("Unexpected revision 1 settings")
+    expected = OPTIONS | VARIANTS[trial.get("variant", "baseline")]
+    expected["min_gap_frames"] = settings["cell_frames"]
+    if (any(k not in settings or settings[k] != v for k, v in expected.items())
+            or ("impulse_trial" in settings) != ("impulse_trial" in expected)):
+        raise ValueError("Unexpected detector settings for declared trial")
+    # Each second witness must fit and have room for its entire predecessor.
+    lengths = []
+    for length in expected["repeat_frames"]:
+        first, last = view["start_frame"] + length, view["stop_frame"] - length
+        bounds = (dict(status="searched", start_frame=first, stop_frame=last + 1)
+                  if first <= last else dict(status="insufficient_frames"))
+        lengths.append(dict(length_frames=length, **bounds))
+    if support["repeats"]["lengths"] != lengths:
+        raise ValueError("Repeat coverage differs from the declared search")
     return replay(summary, detail["records"])
 
 
-def load_pair(directory):
+def load_pair(directory, *, allow_variant=False):
     """Validate both sides, including the independent key, before releasing either."""
     trial = json.loads((directory / "trial.json").read_bytes())
+    variant = trial.get("variant", "baseline")
+    if variant not in VARIANTS or (variant != "baseline" and not allow_variant):
+        raise ValueError(f"Unexpected detector variant: {variant}")
     data = (directory.parent / "manifest.json").read_bytes()
     if trial["baseline"] != BASELINE or trial["manifest_sha256"] != hashlib.sha256(data).hexdigest():
         raise ValueError("Baseline or fixture manifest changed")
@@ -157,7 +194,9 @@ def load_pair(directory):
     return manifest, trial, ordered
 
 
-def measure(fixture, *, start_frame=0, stop_frame=None, channels=None):
+def measure(fixture, *, start_frame=0, stop_frame=None, channels=None, variant="baseline"):
+    if variant not in VARIANTS:
+        raise ValueError(f"Unknown detector variant: {variant}")
     fixture = fixture.resolve()
     if fixture.is_relative_to(ROOT):
         raise ValueError("Use a private fixture directory outside the checkout")
@@ -171,9 +210,10 @@ def measure(fixture, *, start_frame=0, stop_frame=None, channels=None):
     selection = dict(start_frame=start_frame,
                      stop_frame=events["frames"] if stop_frame is None else stop_frame,
                      channels=list(range(len(events["channels"]))) if channels is None else channels)
-    directory = Path(tempfile.mkdtemp(dir=fixture, prefix="revision-1-"))
+    prefix = "revision-1" if variant == "baseline" else variant
+    directory = Path(tempfile.mkdtemp(dir=fixture, prefix=f"{prefix}-"))
     scans = {}
-    trial = dict(baseline=BASELINE, manifest_sha256=hashlib.sha256(data).hexdigest(),
+    trial = dict(baseline=BASELINE, variant=variant, manifest_sha256=hashlib.sha256(data).hexdigest(),
                  platform=platform.platform(), selection=selection,
                  tolerances=tolerances(events["rate_hz"]), scans=scans)
     # Import the exact tree from local Git, including decoding and support logic.
@@ -186,12 +226,12 @@ def measure(fixture, *, start_frame=0, stop_frame=None, channels=None):
             path = directory / f"{member}.json"
             result = subprocess.check_output(
                 [sys.executable, "-IB", __file__, "_scan", archive, fixture / f"{member}.wav", path],
-                input=json.dumps(selection), text=True,
+                input=json.dumps([selection, variant]), text=True,
             )
             scans[member] = dict(json.loads(result), detail_sha256=digest(path))
     with (directory / "trial.json").open("x") as stream:
         json.dump(trial, stream, indent=2, allow_nan=False)
-    load_pair(directory)
+    load_pair(directory, allow_variant=True)
     return directory
 
 
@@ -201,6 +241,7 @@ if __name__ == "__main__":
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("fixture", type=Path)
+        parser.add_argument("--variant", choices=VARIANTS, default="baseline")
         parser.add_argument("--start-frame", type=int, default=0)
         parser.add_argument("--stop-frame", type=int)
         parser.add_argument("--channels", type=int, nargs="+")

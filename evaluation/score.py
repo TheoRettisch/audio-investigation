@@ -108,13 +108,14 @@ def match(marks, hits, limits, controls):
     return results
 
 
-def outcomes(events, summary, ordered, limits):
+def outcomes(events, summary, ordered, limits, *, review_order=None):
     marks = dict(enumerate(events["marks"]))
     reasons = {i: exclusion(m, summary) for i, m in marks.items()}
     eligible = {i: m for i, m in marks.items() if not reasons[i]}
     controls = compatible(marks, ordered["clean"], limits)
     full = match(eligible, ordered["marked"], limits, controls)
-    top = match(eligible, ordered["marked"][:10], limits, controls)
+    review = ordered if review_order is None else review_order
+    top = match(eligible, review["marked"][:10], limits, controls)
     rows = []
     for i, mark in marks.items():
         row = dict(index=i, mark=mark, background=events["channels"][mark["channel"]],
@@ -199,7 +200,7 @@ def classify(hit, member, labels, negatives, credit):
     return "other"
 
 
-def review_load(events, clean, ordered, rows, families):
+def review_load(events, clean, ordered, rows, families, *, review_order=None):
     """Count every candidate. Only the untouched member supplies negative time."""
     regions = events["control_regions"]
     negatives = {f: negative_regions(clean, f, regions) for f in families}
@@ -215,7 +216,8 @@ def review_load(events, clean, ordered, rows, families):
                 for field in ("duplicates", "withheld"):
                     credit.update(dict.fromkeys(row[stage][field], field))
         counts = defaultdict(Counter)
-        for member, hits in ordered.items():
+        review = ordered if stage == "full" or review_order is None else review_order
+        for member, hits in review.items():
             for hit in hits if stage == "full" else hits[:10]:
                 family = hit["category"]
                 label = classify(hit, member, regions, negatives[family],
@@ -239,10 +241,10 @@ def missing_review():
                 stopping_reason=None, reason="not_observed")
 
 
-def score(manifest, trial, ordered):
+def score(manifest, trial, ordered, *, review_order=None):
     events, scans = manifest["events"], trial["scans"]
     clean, marked = (scans[m]["summary"] for m in MEMBERS)
-    rows = outcomes(events, marked, ordered, trial["tolerances"])
+    rows = outcomes(events, marked, ordered, trial["tolerances"], review_order=review_order)
     families = sorted(set(marked["settings"]["priority"]["classes"]) - {"counter"})
     rate = events["rate_hz"]
     by_family = {f: recall([r for r in rows if r["mark"]["family"] == f], rate) for f in families}
@@ -269,7 +271,7 @@ def score(manifest, trial, ordered):
                      for (f, d, s), group in by_strength.items()],
         reassignments=[dict(key=k, full_mark=full[k], top_mark=i)
                        for k, i in top.items() if k in full and full[k] != i],
-        candidates=review_load(events, clean, ordered, rows, families),
+        candidates=review_load(events, clean, ordered, rows, families, review_order=review_order),
     )
 
 
