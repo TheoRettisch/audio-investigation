@@ -311,7 +311,7 @@ class Acceptance(unittest.TestCase):
         self.reports = {r["recording"]: self.orders(r) for r in self.roster}
 
     @staticmethod
-    def orders(row, *, keyed_gap=False, burst=False, impulse=True, extended=False):
+    def orders(row, *, keyed_gap=False, burst=False, impulse_frame=6000, extended=False):
         # Ten gaps fill class order. Family first can surface an impulse
         # and a burst at the cost of the last gaps.
         widths = dict(gap=[100, 100], impulse=[1] * 4, step=[500] * 2, burst=[50] * 2,
@@ -345,8 +345,8 @@ class Acceptance(unittest.TestCase):
                 a = next(m["start"] for m in marks if m["stop"] - m["start"] == n)
                 hits.append(hit("repeat", a, a + n, channel=0, previous_frames=[a - n, a],
                                 repeated_frames=[a, a + n]))
-        if impulse:
-            hits.append(hit("impulse", 6000, 6001, channel=0))
+        if impulse_frame is not None:
+            hits.append(hit("impulse", impulse_frame, impulse_frame + 1, channel=0))
         if burst:
             hits.append(hit("burst", 18000, 18050, channel=0))
         hits = [dict(h, demotion=0) for h in hits]
@@ -369,12 +369,25 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(result["decision"], "retain")
         self.assertEqual(result["failed"], ["gap top-ten recall"])
 
+    def test_mean_gain_cannot_hide_a_losing_session(self):
+        # An unkeyed impulse displaces a marked gap in session a. Seven
+        # sessions gain one mark and two gain two. Both the overall gain
+        # (+5 points) and the gap loss (−5 points) meet the frozen limits.
+        self.reports["a"] = self.orders(self.roster[0], keyed_gap=True, impulse_frame=47000)
+        for name in "efghij":
+            row = dict(self.roster[0], recording=name, session=name)
+            self.roster.append(row)
+            self.reports[name] = self.orders(row, burst=name in "ef")
+        result = check_limits("family_first", self.roster, self.reports)
+        self.assertEqual(result["decision"], "retain")
+        self.assertEqual(result["failed"], ["session agreement"])
+
     def test_extra_take_cannot_give_one_session_more_weight(self):
         # The five takes gain 1, 1, 1, 0 and 2 marks. The last take belongs
         # to the first session, giving session means of 1.5, 1, 1 and 0.
         extra = dict(self.roster[0], recording="e")
         self.reports["e"] = self.orders(extra, burst=True)
-        self.reports["d"] = self.orders(self.roster[3], impulse=False)
+        self.reports["d"] = self.orders(self.roster[3], impulse_frame=None)
         result = check_limits("family_first", [*self.roster, extra], self.reports)
         self.assertEqual(result["decision"], "retain")
         self.assertEqual(result["failed"], ["primary gain"])

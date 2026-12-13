@@ -95,6 +95,13 @@ to check planning and checkpoint behavior from frame counts. Keep project
 recordings at their source. Evaluate representative real recordings in place
 after portable checks.
 
+For 0.1, report the [artifact calibration decisions](research/artifact-calibration.md#release-decisions-on-13-december-2026)
+separately. **General shortlist quality remains unresolved.** Neither
+family-first ranking nor the wider repeat search has qualified on unseen
+recordings. Verify revision 1 by [tracing an omitted event](listening-evaluation.md#find-an-event-outside-the-top-ten)
+when intentional gaps fill all ten places. Report the limited search
+and review scope even when that check passes.
+
 Use short user requests to evaluate the skill. Choose focused checks for
 distinct failure modes and reuse existing coverage where it suffices.
 

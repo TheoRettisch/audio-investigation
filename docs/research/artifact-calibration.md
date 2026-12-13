@@ -340,13 +340,43 @@ Checking the complete roster with no validation reports returned
 **insufficient evidence** for each proposal. Without authorized access
 to the lossless sources, there are no verified holdout pairs, timed
 reviews or worker measurements. Counts and paired differences by
-recording, session and family are unavailable. The one-time comparison
-has not started.
+recording, session and family are unavailable. The reservation alone
+cannot establish four qualifying sessions, 20 verified marks per
+recording with at least 16 eligible, or mixed lists longer than ten
+in at least two sessions. The one-time comparison has not started.
 
 Three development sessions supplied a separate rehearsal with verified
 copies and timed visual reviews. The private report keeps those paired
 counts, differences and costs separate from validation. The controls
 were unlabeled, so false-alarm rates remain unavailable.
+
+### Release decisions on 13 December 2026
+
+**Keep revision 1 for release 0.1.** Neither proposal qualified. The
+[development gains](detector-trials.md#general-shortlist) remain provisional.
+The [holdout shortfalls](#holdout-status-on-13-december-2026) leave the
+paired gains unavailable, including for individual sessions and families.
+
+| Comparison with revision 1 | Frozen requirements | Holdout decision |
+| --- | --- | --- |
+| B · General shortlist | Gain ≥5 percentage points in top-ten recall of all injections with identical scans, full detail and assignments | **Insufficient evidence.** No paired lists or measured gain. Keep class order and ten places across channels. The best general order remains unresolved. |
+| C · Repeat coverage | Gain ≥20 percentage points in full recall of all repeat injections, recover exact 32- and 512-frame repeats in at least two sessions per length and lose ≤5 points in overall top-ten recall | **Insufficient evidence.** No verified witnesses or measured changes in recall. Keep 64, 128 and 256 frames. |
+
+Neither comparison has measurements for the remaining [frozen limits](artifact-trial-plan.md#scoring-and-family-limits).
+Both need at least two improving sessions and none losing on the primary
+measure. Each family must keep every full match, lose at most five points
+in mean top-ten recall and meet its localization limits. Neither alarm
+rate nor duplicate count may rise at either stage. The 90 active seconds
+per selection and policy, 30 seconds and 131072 KiB per worker, and C's
+1.5× paired scan time ceiling all remain untested on the holdout.
+
+With complete evidence, a losing session blocks adoption even at the
+required mean gain. With missing evidence, keep the same defaults and
+leave validation open. If results inform retuning, preserve the original
+inventory and plan privately. In the next inventory carry every opened
+session and its derivatives as development material. [Check the split](#reserve-source-groups-before-tuning)
+against that history and freeze a new plan for fresh unseen sessions.
+The check relies on the supplied provenance and cannot detect omitted history.
 
 ## Compare settings
 

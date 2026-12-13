@@ -2,12 +2,23 @@
 
 ## Artifact analysis
 
-Which legitimate attacks prompt click candidates, and which weak events
-disappear on unfamiliar material? Follow the [calibration protocol](research/artifact-calibration.md)
-to compare thresholds, repeat lengths, review order and spectral windows.
-Reserve whole recordings for an authorized evaluation after tuning. Keep
-the defaults provisional until their review cost and recall are known
-across those backgrounds. Generated checks alone cannot resolve this.
+Can family-first ranking improve general top-ten recall by at least five
+percentage points on unchanged detections? Separately, does adding 32-
+and 512-frame searches improve full repeat recall by at least 20 percentage
+points within the [family and cost limits](research/artifact-trial-plan.md#scoring-and-family-limits)?
+Both [decisions on 13 December 2026](research/artifact-calibration.md#release-decisions-on-13-december-2026)
+had insufficient evidence. Revision 1 still prioritizes classes across
+ten places and searches 64, 128 and 256 frames. Intentional gaps can
+hide detected clicks from that list.
+
+The 12 reserved sessions remain unopened. Authorization for source access,
+documented intentional silence, independent negative intervals, verified
+pairs and timed reviews are outstanding. After any tuning informed by
+holdout results, use fresh unseen sessions.
+
+Which legitimate attacks trigger candidates and which weak events
+disappear on unfamiliar material? Continue [threshold and spectral window trials](research/artifact-calibration.md#compare-settings)
+on development recordings.
 
 ## Native listening
 

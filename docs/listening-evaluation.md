@@ -60,6 +60,33 @@ new file, with six 4800-frame RMS windows starting at frame 48000 and no
 loudness blocks because the role is unknown. Expect the answer to give
 the result and path while keeping the series local.
 
+## Find an event outside the top ten
+
+Use the [generated development set](research/artifact-calibration.md#generate-a-development-set)
+with seed 20261213. From its private directory, try this numerical request.
+
+```text
+$audio-investigation Scan all of marked.wav with the default settings.
+Is the possible click near 1.138 s on zero-based channel 0 in the top
+ten? Check the full detail and compare that spot with clean.wav.
+```
+
+Verify the scan with a fresh detail path.
+
+```bash
+~/.venvs/audio-investigation/bin/audio-investigation events marked.wav --details mixed.json
+```
+
+Revision 1 fills all ten places with intentional gaps on channel 3.
+Check the omitted count against the full records. On channel 0 the
+scan finds an impulse at [54611, 54612). Bind that record to its own
+summary and [select a solo](../toolkit/README.md#prepare-a-candidate-solo)
+with 960 frames before and 959 after. Within [53651, 55571) only frame
+54611 differs from the control, by +0.5 FS. Expect the answer to
+distinguish a shortlist omission from a missed detection and leave
+audibility open. This check cannot resolve [general shortlist quality](open-questions.md#artifact-analysis)
+on unfamiliar recordings.
+
 ## Check listening and measurement together
 
 In a text-only session try the following request.
