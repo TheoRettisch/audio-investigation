@@ -2,18 +2,18 @@
 
 ## Context
 
-See the [proposal](proposal.md) and [offline architecture](../../../docs/architecture.md#offline-analysis).
-The [foundation](../archive/2026-12-12-establish-audio-investigation-foundation/design.md)
+See the [proposal](proposal.md) and [offline architecture](../../../../docs/architecture.md#offline-analysis).
+The [foundation](../2026-12-12-establish-audio-investigation-foundation/design.md)
 validates the whole file. `Selection._blocks()` supplies checked native
 values when available and binary64 linear FS in the requested column order.
 `Selection.summary()` keeps the clock, file digest, interpretation and
 operations. An open source is checked again on context exit.
 
-The [third increment](../archive/2026-12-13-add-offline-signal-analysis/design.md)
+The [third increment](../2026-12-13-add-offline-signal-analysis/design.md)
 retains exact statistics and loudness data for later export. Its 100 ms
-window counts cannot locate a 10 ms gap. The [second increment](../archive/2026-12-12-add-native-audio-listening/design.md)
+window counts cannot locate a 10 ms gap. The [second increment](../2026-12-12-add-native-audio-listening/design.md)
 already maps, filters, renders and accounts for excerpts. Its copies can
-cancel a transient or remove a high band. In the [listening trials](../../../docs/research/native-listening.md#what-the-experiments-found),
+cancel a transient or remove a high band. In the [listening trials](../../../../docs/research/native-listening.md#what-the-experiments-found),
 timing estimates were imprecise and some late cues were missed. These
 observations motivate independent localization and controls.
 
@@ -420,7 +420,7 @@ Use the scenarios as representative oracles. Proposed checks follow.
   Qualify ambiguous attacks even if flagged. Put an excursion below a
   raised criterion and verify that a known mark can be missed. Check a
   fresh seed after tuning. For comparisons of settings and shortlist
-  policies follow the [calibration protocol](../../../docs/research/artifact-calibration.md).
+  policies follow the [calibration protocol](../../../../docs/research/artifact-calibration.md).
   Hold out entire recordings before tuning. A new seed on the same
   background checks repeatability within that background only.
 - **Sequences.** Use independently packed signed words and an off-grid
@@ -455,14 +455,14 @@ Use the scenarios as representative oracles. Proposed checks follow.
   and padding. Existing recovery, budget and presentation tests own
   settlement, matching and overlap. Check the new binding and propagation
   without repeating those matrices.
-- **Installed skill.** Follow [installed evaluation](../../../docs/listening-evaluation.md)
+- **Installed skill.** Follow [installed evaluation](../../../../docs/listening-evaluation.md)
   from an unrelated directory. Inspect actual choices and reported scopes
   on fresh material, including an unavailable presentation path, prior
   clues and a saved first impression. Verify actual audio receipt
   separately when available.
   For a suspected late event try placing its center 0.75 s into a
   prompted copy when the selection permits. Check the rendered position
-  after speed changes and padding. Use the [placement study](../../../docs/listening-evaluation.md#compare-event-positions)
+  after speed changes and padding. Use the [placement study](../../../../docs/listening-evaluation.md#compare-event-positions)
   to compare equal-duration crops and vary the remaining context.
   Record unavailable live checks as outstanding. Keep private observations
   outside this checkout. No prescribed subjective wording or scores.
@@ -492,8 +492,8 @@ dependency declaration together. Keep user exports and existing runs intact.
 
 - Which changes improve recall on unfamiliar recordings at comparable
   review cost, especially around legitimate attacks? Retain the proposed
-  settings until [held-out evaluation](../../../docs/open-questions.md#artifact-analysis)
+  settings until [held-out evaluation](../../../../docs/open-questions.md#artifact-analysis)
   supports a versioned change.
 - Does an earlier position or more context after the event reduce misses
-  on each verified presentation path? Keep the [live checks](../../../docs/open-questions.md#native-listening)
+  on each verified presentation path? Keep the [live checks](../../../../docs/open-questions.md#native-listening)
   open for unverified conditions. Both studies can continue beyond 0.1.

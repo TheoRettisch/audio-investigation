@@ -4,7 +4,7 @@
 
 A listener can point to a rough time, and aggregate statistics can count
 zeros, yet neither locates a brief interruption on a particular channel.
-[Step 4 of release 0.1](../../../docs/roadmap.md#recommended-openspec-sequence)
+[Step 4 of release 0.1](../../../../docs/roadmap.md#recommended-openspec-sequence)
 connects those questions to repeatable inspection of the supplied samples.
 
 ## What Changes
@@ -50,7 +50,7 @@ connects those questions to repeatable inspection of the supplied samples.
 ## Impact
 
 Extend `toolkit/`, `skill/`, usage and evaluation guidance and focused
-checks. Reuse NumPy, SciPy and the validated [source selection](../../specs/source-selection/spec.md).
+checks. Reuse NumPy, SciPy and the validated [source selection](../../../specs/source-selection/spec.md).
 Propose headless Matplotlib for requested images. Preserve existing
 `inspect`, `analyze` and `render` behavior, including the statistics memory
 budget. Listening, accounting, concealment and recovery rules continue
