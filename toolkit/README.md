@@ -480,6 +480,72 @@ for the full Zstandard expansion or 8 bytes per decoded MP3 sample across
 all channels. A recoverable allocation failure gives `resource_exhausted`.
 If the OS kills the process, error reporting and cleanup cannot be guaranteed.
 
+## Stream local investigation outputs
+
+Compute investigation results on an **open selection**. After a successful
+close, `result.summary()` returns a fresh snapshot without reopening the
+recording. The shared summary keeps `input`, source and selected durations
+in seconds, the method revision and software versions, settings, units,
+actual support, findings and limitations. Use absolute frames and source
+indices to locate evidence. A missing measurement has JSON `null` and a
+matching `_reason`. For example, zero linear amplitude has no finite dBFS
+level (`zero_amplitude`).
+
+For a summary alone, omit the output context. For full detail, enter
+`local_output(path)` **before** `open_audio`. Stream records during the
+scan. The compact result retains no record series for later export.
+The [statistics writer](#save-local-detail) still supports
+`result.write_details(path)` after close.
+
+This low-level example saves a channel map with a custom summary. It uses
+the same context order for a second export that ends without a result.
+
+```python
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from audio_investigation import RawPCM, local_output, open_audio
+
+with TemporaryDirectory() as directory:
+    root = Path(directory)
+    capture = root / "capture.pcm"
+    capture.write_bytes(bytes(960 * 3 * 2))
+    raw = RawPCM(48000, 3, "s16le", "interleaved")
+    path = root / "channels.json"
+    with local_output(path) as out:
+        with open_audio(capture, raw=raw) as source:
+            view = source.select(240, 720, channels=[2, 0])
+            for column, index in enumerate(view.channels):
+                out.record({"column": column, "source_index": index})
+            result = out.finish({"input": view.summary()})
+        assert not path.exists()
+
+    saved = json.loads(path.read_text())
+    assert saved["summary"] == result.summary()
+    assert [row["source_index"] for row in saved["records"]] == [2, 0]
+
+    with local_output(root / "unused.json") as out:
+        with open_audio(capture, raw=raw) as source:
+            out.record({"frames": source.metadata.frame_count})
+            # Leaving without finish() discards the stage.
+    assert set(root.iterdir()) == {capture, path}
+```
+
+Use one output per file. For an image, give a PNG encoder the binary
+stream from `with out.image() as stream:` and call `out.finish(summary)`
+after the encoder succeeds. Skip `finish` if there is no image. The result
+names a JSON file in `details` or an image in `output`.
+
+**Wait for both contexts to exit successfully** before reporting a result.
+Let failures propagate out of the contexts. The source gets a final
+identity check before the writer flushes, closes and publishes by hard
+link. An exception cancels publication. A path claimed during processing
+stays untouched. If only temporary link removal fails after publication,
+the warning identifies the leftover link and the completed file is valid.
+You own the published file. Choose a new path outside the checkout and
+allow disk space for all records, even those omitted from the summary.
+Short crops still incur [full validation and decoder storage](#open-compressed-recordings).
+
 ## Render a listening copy
 
 `render` accepts the same input, raw PCM and selection options as `inspect`.
@@ -783,9 +849,9 @@ later export. Use its `code` for program logic and `message` for details.
 | `invalid_raw` | Check each raw field and omit `raw` for a recognized container. |
 | `invalid_data` | Check for empty or truncated audio, inconsistent headers, decoding failures or non-finite samples. |
 | `invalid_selection` | Check for a nonempty frame interval within the recording and at least one distinct, in-range channel. Use integer indices. |
-| `invalid_analysis` | Choose a new detail path. Check the finite `quiet_dbfs` threshold and any source-indexed loudness weights. Use 0, 1 or 1.41, without duplicates, missing channels or role conflicts. Booleans and strings are invalid even on short inputs. |
-| `analysis_failed` | Check the selected values and their range. The calculation could not produce reliable binary64 measurements. |
-| `resource_exhausted` | Free memory or narrow the selection to reduce storage for RMS windows, ranking and loudness blocks. |
+| `invalid_analysis` | Check the settings and choose a new output path. Existing files and links, including source aliases, are refused. For statistics, check the finite `quiet_dbfs` threshold and source-indexed loudness weights. Use 0, 1 or 1.41, without duplicates, missing channels or role conflicts. Booleans and strings are invalid even on short inputs. |
+| `analysis_failed` | Check measurement ranges, strict JSON values and image encoder output. Non-finite numbers cannot be exported. |
+| `resource_exhausted` | Free memory or reduce the requested work. Recoverable allocation failures stop the operation without publishing partial results. |
 | `invalid_render` | Check the mix, speed, rate, band, gain, padding and WAV size. Use a new destination for every copy. |
 | `invalid_budget` | Check the integer frame counts, overlap, byte limits and work purpose. |
 | `accounting_hold` | Withhold presentation. Check the conversation binding, private storage and attempt history. Offline preparation remains available. |

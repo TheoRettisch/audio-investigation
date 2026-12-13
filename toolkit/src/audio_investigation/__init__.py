@@ -1,12 +1,13 @@
 """Tools for offline investigation of audio recordings."""
 
 from ._analysis import analyze
+from ._details import local_output
 from ._formats import AudioError, RawPCM
 from ._input import open_audio
 from ._mapping import map_interval, map_position
 from ._render import render, render_group
 
 __all__ = [
-    "AudioError", "RawPCM", "open_audio", "analyze", "render", "render_group",
+    "AudioError", "RawPCM", "open_audio", "analyze", "local_output", "render", "render_group",
     "map_interval", "map_position",
 ]

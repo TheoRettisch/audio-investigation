@@ -1,32 +1,18 @@
 """Numerical measurements on the original source grid."""
 
-from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field
-from importlib.metadata import version
 import math
 from numbers import Real
-from platform import python_version
 
 import numpy as np
 
 from ._details import publish_details
 from ._formats import AudioError
 from ._loudness import Loudness
+from ._results import input_fields, memory_guard, method_versions
 from ._selection import Selection
 from ._statistics import Statistics
-
-
-@contextmanager
-def memory_guard(operation):
-    """Cover temporary buffers and Python objects outside the pre-sized arrays."""
-    try:
-        yield
-    except MemoryError as exc:
-        raise AudioError(
-            "resource_exhausted",
-            f"Insufficient memory for {operation}. Reduce the selection or free memory.",
-        ) from exc
 
 
 @dataclass(frozen=True)
@@ -71,7 +57,6 @@ def analyze(selection: Selection, *, quiet_dbfs=None, loudness_weights=None) -> 
     """
     if not isinstance(selection, Selection):
         raise AudioError("invalid_selection", "Supply a selection from source.select()")
-    info = selection.metadata
     quiet_dbfs = _quiet_threshold(quiet_dbfs)
     try:
         with np.errstate(over="raise", invalid="raise", divide="raise", under="ignore"):
@@ -89,15 +74,9 @@ def analyze(selection: Selection, *, quiet_dbfs=None, loudness_weights=None) -> 
 
     sections = loudness.filter.sections.tolist() if loudness.count else []
     return Analysis({
-        "input": selection.summary(),
-        "source_duration_seconds": info.frame_count / info.rate_hz,
-        "selected_duration_seconds": selection.frame_count / info.rate_hz,
+        **input_fields(selection),
         "method": {
-            "revision": 5,
-            "toolkit_version": version("audio-investigation"),
-            "python_version": python_version(),
-            "numpy_version": np.__version__,
-            "scipy_version": version("scipy"),
+            **method_versions(5),
             "amplitude": "linear FS",
             "peak": "absolute sample peak",
             "rms": "root mean square including DC",

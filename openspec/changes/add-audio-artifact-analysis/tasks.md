@@ -8,9 +8,9 @@ where a new caller or evidence boundary can fail.
 
 ## 1. Investigation results and local outputs
 
-- [ ] 1.1 Add the shared [offline result conventions](specs/offline-signal-analysis/spec.md) for open selections. Check a reordered crop after source close for the original digest, raw clock, channel indices, durations, method revision, units and strict JSON reasons. Preserve the existing statistics summary and storage contract.
-- [ ] 1.2 Provide the staged local output context for streamed detail and images. Reuse existing publication safeguards. Check that a late source failure, a failed final close and an occupied or aliased destination leave no new result or unfinished stage. Preserve completed output if only temporary link cleanup fails.
-- [ ] 1.3 Document the new result lifetime, optional file ownership, failure codes and decoder costs in the toolkit README. Check the documented context order against a temporary successful publication and a discarded stage.
+- [x] 1.1 Add the shared [offline result conventions](specs/offline-signal-analysis/spec.md) for open selections. Check a reordered crop after source close for the original digest, raw clock, channel indices, durations, method revision, units and strict JSON reasons. Preserve the existing statistics summary and storage contract.
+- [x] 1.2 Provide the staged local output context for streamed detail and images. Reuse existing publication safeguards. Check that a late source failure, a failed final close and an occupied or aliased destination leave no new result or unfinished stage. Preserve completed output if only temporary link cleanup fails.
+- [x] 1.3 Document the new result lifetime, optional file ownership, failure codes and decoder costs in the toolkit README. Check the documented context order against a temporary successful publication and a discarded stage.
 
 ## 2. Spectra and time-frequency evidence
 

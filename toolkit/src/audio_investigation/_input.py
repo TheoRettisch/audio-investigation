@@ -63,10 +63,13 @@ class AudioSource:
         """Select a half-open frame range and ordered source channels without reading samples."""
         return Selection(self, start_frame, stop_frame, channels)
 
-    def _read_values(self, start, count):
+    def _check_open(self):
         if self._decoder.closed:
             raise AudioError("io_error", "Read samples inside the open_audio context")
         self._check()
+
+    def _read_values(self, start, count):
+        self._check_open()
         try:
             self._decoder.seek(start)
             values = _decode(self._decoder, count, self.metadata.precision_bits)

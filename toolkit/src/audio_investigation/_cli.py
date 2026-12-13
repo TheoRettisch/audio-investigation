@@ -5,7 +5,7 @@ import json
 import sys
 
 from . import AudioError, RawPCM, analyze, open_audio, render
-from ._analysis import memory_guard
+from ._results import memory_guard
 
 
 def _channels(value):
