@@ -11,7 +11,7 @@ from unittest.mock import patch
 import numpy as np
 import soundfile as sf
 
-from audio_investigation import AudioError, RawPCM, analyze, open_audio, render
+from audio_investigation import AudioError, RawPCM, analyze, open_audio, render, spectrum
 from audio_investigation._cli import main
 
 
@@ -108,9 +108,59 @@ class RecordingCommands(unittest.TestCase):
         self.assertEqual(summary, {**expected.summary(), "details": str(output)})
         self.assertEqual(json.loads(output.read_text())["summary"], summary)
 
-    def assert_analysis_error(self, code, *options):
+    def test_spectrum_selects_a_high_band_and_streams_the_last_short_hop(self):
+        time = np.arange(9650) / 48000
+        samples = np.ones((58000, 3), dtype="<f8")
+        samples[48000:57650, 1] = (
+            0.5 * np.sin(2 * np.pi * 17000 * time) + 0.8 * np.sin(2 * np.pi * 13000 * time)
+        )
+        self.path.write_bytes(samples.tobytes())
         output = self.path.with_suffix(".json")
-        status = main(["analyze", str(self.path), "--details", str(output), *options])
+        status = main([
+            "spectrum", str(self.path),
+            "--raw-rate-hz", "48000", "--raw-channels", "3",
+            "--raw-format", "f64le", "--raw-layout", "interleaved",
+            "--start-frame", "48000", "--stop-frame", "57650", "--channels", "1",
+            "--window", "boxcar", "--window-frames", "2400", "--hop-frames", "2400",
+            "--fft-frames", "4800", "--band-hz", "16000", "18000",
+            "--fundamental-hz", "1000", "--test-alias-hz", "31000", "--details", str(output),
+        ])
+        self.assertEqual(status, 0, self.stderr.getvalue())
+        summary = json.loads(self.stdout.getvalue())
+        item, = summary["findings"]
+        self.assertEqual(item["source_index"], 1)
+        self.assertEqual(item["strongest_bin"]["frequency_hz"], 17000)
+        self.assertAlmostEqual(item["strongest_bin"]["density_fs2_hz"], 0.125 / 20, delta=1e-9)
+        self.assertEqual(item["lines"][0]["harmonic"]["order"], 17)
+        self.assertEqual(item["alias"]["status"], "matched")
+        support = summary["support"]
+        self.assertEqual((support["first_hz"], support["last_hz"]), (16000, 18000))
+        self.assertEqual((support["slice_count"], support["final_hop_frames"]), (5, 50))
+        self.assertEqual(support["final_overlap_frames"], 2350)
+        detail = json.loads(output.read_text())
+        self.assertEqual(detail["summary"], summary)
+        axis, *slices, aggregate = detail["records"]
+        self.assertEqual(axis["frequency_hz"], list(range(16000, 18001, 10)))
+        self.assertEqual([row["start_frame"] for row in slices], [48000, 50400, 52800, 55200, 55250])
+        for row in slices:
+            self.assertEqual(row["source_index"], 1)
+            self.assertEqual(row["stop_frame"] - row["start_frame"], 2400)
+            self.assertEqual(row["center_frame"], row["start_frame"] + 1200)
+            self.assertAlmostEqual(row["peak_fs"][100], 0.5, delta=1e-9)
+        self.assertEqual(aggregate["prominent_slices"][100], 5)
+        self.assertIn([1698, 1703], aggregate["background_excluded_bin_ranges"])
+        with open_audio(self.path, raw=RawPCM(48000, 3, "f64le", "interleaved")) as source:
+            expected = spectrum(
+                source.select(48000, 57650, [1]), window="boxcar", window_frames=2400,
+                hop_frames=2400, fft_frames=4800, band_hz=(16000, 18000),
+                fundamental_hz=1000, test_alias_hz=31000,
+            )
+        self.assertEqual(summary, {**expected.summary(), "details": str(output)})
+        self.assertEqual(set(output.parent.iterdir()), {self.path, output})
+
+    def assert_analysis_error(self, code, *options, command="analyze"):
+        output = self.path.with_suffix(".json")
+        status = main([command, str(self.path), "--details", str(output), *options])
         self.assertEqual(status, 1)
         self.assertEqual(self.stdout.getvalue(), "")
         error = json.loads(self.stderr.getvalue())
@@ -118,6 +168,11 @@ class RecordingCommands(unittest.TestCase):
         self.assertTrue(error["message"])
         self.assertEqual(list(output.parent.iterdir()), [self.path])
         return error["message"]
+
+    def test_spectrum_late_numerical_failure_discards_streamed_detail(self):
+        samples = np.repeat([0.5, 1e200], 4800)
+        sf.write(self.path, samples, 48000, format="WAV", subtype="DOUBLE")
+        self.assert_analysis_error("analysis_failed", "--hop-frames", "4800", command="spectrum")
 
     def test_analyze_rejects_repeated_weight_even_on_a_short_solo(self):
         sf.write(self.path, [0.25], 48000, format="WAV")

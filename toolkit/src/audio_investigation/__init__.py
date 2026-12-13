@@ -6,8 +6,9 @@ from ._formats import AudioError, RawPCM
 from ._input import open_audio
 from ._mapping import map_interval, map_position
 from ._render import render, render_group
+from ._spectrum import spectrum
 
 __all__ = [
-    "AudioError", "RawPCM", "open_audio", "analyze", "local_output", "render", "render_group",
-    "map_interval", "map_position",
+    "AudioError", "RawPCM", "open_audio", "analyze", "spectrum", "local_output", "render",
+    "render_group", "map_interval", "map_position",
 ]

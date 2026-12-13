@@ -546,6 +546,107 @@ You own the published file. Choose a new path outside the checkout and
 allow disk space for all records, even those omitted from the summary.
 Short crops still incur [full validation and decoder storage](#open-compressed-recordings).
 
+## Measure spectra over time
+
+Use `spectrum` on the original recording. It accepts the same raw description,
+frame bounds and ordered channels as `inspect`. Each channel has its own
+entry in `findings`. The default returns a summary and writes no files.
+
+For these examples use a one-second stereo `capture.wav` at 48 kHz with
+steady 0.5 FS peak sines at 13 kHz on channel 0 and 17 kHz on channel 1.
+First locate changes with short windows, then examine a steady line with
+longer windows.
+
+```bash
+audio-investigation spectrum capture.wav --channels 1 --band-hz 16000 18000 \
+  --window-frames 480 --hop-frames 240
+audio-investigation spectrum capture.wav --channels 1 --band-hz 16000 18000 \
+  --window-frames 4800 --fft-frames 19200 --test-alias-hz 31000
+```
+
+| Setting | Short windows | Longer windows with padding |
+| --- | ---: | ---: |
+| Complete slices | 199 | 19 |
+| Time observed per slice | 10 ms | 100 ms |
+| Time between centers | 5 ms | 50 ms |
+| FFT bin spacing | 100 Hz | 2.5 Hz |
+| Equivalent noise bandwidth | 150 Hz | 15 Hz |
+| Width between first nulls | 400 Hz | 40 Hz |
+
+The periodic Hann defaults to 100 ms rounded to the nearest frame, ties
+up, capped to the selection with a four-frame minimum. The default hop
+is half the window rounded down. Choose a hop from one frame through the
+window length. A shorter final hop places the last complete slice against
+the crop end and gives those samples more weight. Check `support` for the
+actual grid. Insufficient frames for a requested window or a band with
+no bin centers yields zero slices and a reason. Neither indicates silence.
+
+Hann attenuates edges and drops the first sample of each slice. Check
+endpoints directly. Try `--window boxcar` for whole cycles of a known
+tone, allowing for greater leakage off the grid. Neither window removes
+DC. The FFT defaults to the window length. Padding a 4800-frame window to
+19200 points reduces spacing from 10 to 2.5 Hz while preserving the 40 Hz
+main lobe. To distinguish components 5 Hz apart, seek a longer stationary
+interval. Both band edges include bin centers, from DC through Nyquist.
+
+### Read levels and test a fold
+
+For the longer window, expect a 17000 Hz line at about 0.5 FS peak
+(−6.02 dBFS) and 0.00833 FS²/Hz at its center. `peak_fs` estimates the
+peak of a coherent sinusoid and aggregates by root mean square across
+slices. `density_fs2_hz` averages one-sided power density in linear units.
+DC and even-length Nyquist appear once. Other positive frequencies include
+their negative partners. Level conversions use 20 log10 relative to 1 FS
+for peaks and 10 log10 relative to 1 FS²/Hz for densities. Zero power has
+no finite dB value. Summing densities times bin spacing over the full band
+gives window-weighted mean square, here 0.125 FS².
+
+The following check tests both channels before closing the source. For
+full detail choose a **new path** outside the checkout. Budget space for
+two arrays per channel per slice plus aggregate records. A narrow band
+can greatly reduce export size. Omit `details` and its outer context for
+a summary alone.
+
+```python
+from audio_investigation import local_output, open_audio, spectrum
+
+with local_output("fold.json") as out:
+    with open_audio("capture.wav") as source:
+        result = spectrum(source.select(channels=[1, 0]), window_frames=4800,
+                          band_hz=(12000, 18000), test_alias_hz=31000, details=out)
+
+summary = result.summary()
+print(summary["support"]["slice_count"])  # 19
+for track in summary["findings"]:
+    print(track["source_index"], track["strongest_bin"]["frequency_hz"],
+          track["alias"]["status"])
+```
+
+At this clock a hypothetical 31 kHz input folds to 17 kHz. The first
+channel in the selection gives `matched` within 20 Hz and the 13 kHz
+control gives `no_match`. A genuine 17 kHz tone fits the same observation.
+Keep `outside_band`, insufficient support and ambiguous matches separate
+from a measured disagreement. Supply `--fundamental-hz` to compare lines
+to integer multiples using the same half-main-lobe tolerance.
+
+The summary shows up to ten prominent lines per channel, ordered by
+density. Check `omitted_lines`. The fold check considers all of them.
+The search requires 15 dB contrast over nearby density outside the lobe
+and uses neighboring bins even beyond the requested band. A persistent
+unmatched line warrants a check for interference. It may be intentional.
+Frequency drift or leakage can reduce exact-bin persistence. The background
+is the median of time-averaged densities outside DC and prominent lobes.
+It requires at least eight remaining native frequency centers. Programme
+content contributes to this estimate, so it cannot establish device noise.
+
+With `--details NEW.json` or the [Python output context](#stream-local-investigation-outputs),
+the file contains the same `summary` and a `records` array. For measured
+selections the first record gives the shared frequency axis. Slice records
+give the absolute half-open frame interval, center, source index and values
+on that axis. Aggregate records include per-bin prominence counts, all
+line bins and half-open background exclusion ranges. Bin numbers are
+absolute FFT indices. Subtract `first_bin` for offsets in the exported arrays.
+
 ## Render a listening copy
 
 `render` accepts the same input, raw PCM and selection options as `inspect`.

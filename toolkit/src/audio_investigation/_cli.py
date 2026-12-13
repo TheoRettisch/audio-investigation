@@ -1,10 +1,11 @@
 """Command-line access to recording summaries, measurements and listening copies."""
 
 import argparse
+from contextlib import nullcontext
 import json
 import sys
 
-from . import AudioError, RawPCM, analyze, open_audio, render
+from . import AudioError, RawPCM, analyze, local_output, open_audio, render, spectrum
 from ._results import memory_guard
 
 
@@ -38,6 +39,14 @@ def _input_options(command):
     raw.add_argument("--raw-layout", help="interleaved")
 
 
+def _spectral_options(command):
+    command.add_argument("--window", default="hann", metavar="hann|boxcar")
+    command.add_argument("--window-frames", type=int, help="Complete observation length")
+    command.add_argument("--hop-frames", type=int, help="Nominal step between windows")
+    command.add_argument("--fft-frames", type=int, help="Transform length including zero padding")
+    command.add_argument("--band-hz", type=float, nargs=2, metavar=("LOW", "HIGH"))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="audio-investigation")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -55,6 +64,14 @@ def main(argv=None):
         help="Power weights by source index (0 for LFE, 1 or 1.41)",
     )
     analysis.add_argument("--details", metavar="PATH", help="Write windows and blocks to new JSON")
+    spectra = commands.add_parser(
+        "spectrum", help="Measure source-rate spectra and print JSON", allow_abbrev=False
+    )
+    _input_options(spectra)
+    _spectral_options(spectra)
+    spectra.add_argument("--fundamental-hz", type=float, help="Reference for harmonic matches")
+    spectra.add_argument("--test-alias-hz", type=float, help="Hypothetical frequency above Nyquist")
+    spectra.add_argument("--details", metavar="PATH", help="Stream all spectral slices to new JSON")
     copy = commands.add_parser(
         "render", help="Write a listening WAV and print its provenance", allow_abbrev=False
     )
@@ -71,18 +88,30 @@ def main(argv=None):
     copy.add_argument("--gain", type=float, default=1, help="Requested linear gain")
     copy.add_argument("--leading-frames", type=int, default=0, help="Leading zeros at output rate")
     copy.add_argument("--trailing-frames", type=int, default=0, help="Trailing zeros at output rate")
-    # argparse treats a separate -inf as an option. Keep signed non-finite
-    # thresholds on the same validation path as other numeric arguments.
+    # argparse treats a separate -inf as an option. Keep non-finite values
+    # on the same validation path as other numeric arguments.
     argv = list(sys.argv[1:] if argv is None else argv)
+    nonfinite = ("-inf", "-infinity", "-nan")
     for i in range(len(argv) - 2, 0, -1):
-        if argv[i] == "--quiet-dbfs" and argv[i + 1].lower() in ("-inf", "-infinity", "-nan"):
-            argv[i:i + 2] = [f"--quiet-dbfs={argv[i + 1]}"]
+        if argv[i] in ("--quiet-dbfs", "--fundamental-hz", "--test-alias-hz"):
+            if argv[i + 1].lower() in nonfinite:
+                argv[i:i + 2] = [f"{argv[i]}={argv[i + 1]}"]
+        elif argv[0] == "spectrum" and argv[i] == "--band-hz":
+            # Both signs are invalid. Multi-value options cannot use --flag=value.
+            for j in range(i + 1, min(i + 3, len(argv))):
+                if argv[j].lower() in nonfinite:
+                    argv[j] = argv[j][1:]
     args = parser.parse_args(argv)
 
     fields = (args.raw_rate_hz, args.raw_channels, args.raw_format, args.raw_layout)
     description = RawPCM(*fields) if any(value is not None for value in fields) else None
     try:
-        with memory_guard("recording access"), open_audio(args.path, raw=description) as source:
+        stream = args.command == "spectrum" and args.details is not None
+        with (
+            memory_guard("recording access"),
+            local_output(args.details) if stream else nullcontext() as details,
+            open_audio(args.path, raw=description) as source,
+        ):
             window = source.select(
                 start_frame=args.start_frame, stop_frame=args.stop_frame, channels=args.channels
             )
@@ -92,6 +121,14 @@ def main(argv=None):
                 result = analyze(
                     window, quiet_dbfs=args.quiet_dbfs, loudness_weights=args.loudness_weights
                 )
+            elif args.command == "spectrum":
+                # The result is already serialized before either context exits.
+                payload = spectrum(
+                    window, window=args.window, window_frames=args.window_frames,
+                    hop_frames=args.hop_frames, fft_frames=args.fft_frames, band_hz=args.band_hz,
+                    fundamental_hz=args.fundamental_hz, test_alias_hz=args.test_alias_hz,
+                    details=details,
+                ).payload
             else:
                 summary = render(
                     window, args.output, mix=args.weights or args.mix, rate_hz=args.rate_hz,
@@ -106,7 +143,8 @@ def main(argv=None):
                 summary = result.summary()
                 if export:
                     summary["details"] = args.details
-            payload = json.dumps(summary, allow_nan=False)
+            if args.command != "spectrum":
+                payload = json.dumps(summary, allow_nan=False)
         if export:
             result.write_details(args.details)
     except AudioError as exc:

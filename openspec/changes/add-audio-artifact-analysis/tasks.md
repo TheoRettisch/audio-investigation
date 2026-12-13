@@ -14,12 +14,12 @@ where a new caller or evidence boundary can fail.
 
 ## 2. Spectra and time-frequency evidence
 
-- [ ] 2.1 Implement the [spectral grid](specs/spectral-analysis/spec.md) using checked blocks. Verify the four known absolute windows of the cropped two-tone example, then a crop requiring a shorter final hop. Check an oversized explicit window, insufficient default support and invalid hop, FFT and band settings.
-- [ ] 2.2 Calculate one-sided line peaks, densities and linear averages with window metadata. Check the half-scale sine, integrated power, DC and Nyquist against analytic values. Verify that padding changes spacing without improving resolution, silence has no finite dB substitute and a near-unresolved pair is qualified.
-- [ ] 2.3 Estimate prominent lines, persistence and band background with explicit support and exclusions. Check seeded noise with and without a resolved line, the 6.02 dB change under amplitude doubling, an off-bin line and an insufficient background band.
-- [ ] 2.4 Add fundamental-relative matches and the optional alias hypothesis. Verify the 500 Hz series and unrelated 2130 Hz line, a 31 kHz hypothesis folding to 17 kHz and an unmatched 13 kHz control. Distinguish excluded bands, ambiguity and measured disagreement.
-- [ ] 2.5 Expose `spectrum` through Python and the thin CLI with optional streamed JSON detail. Extend CLI coverage to check actual source channel, frequency range, nondefault window and slice support against the generated signal before checking Python equality. Verify detail coordinates and summary-only cleanup.
-- [ ] 2.6 Add toolkit examples for choosing time versus frequency precision, interpreting levels and testing a possible fold. Run them from outside the checkout and compare units, peak and window counts with the fixture.
+- [x] 2.1 Implement the [spectral grid](specs/spectral-analysis/spec.md) using checked blocks. Verify the four known absolute windows of the cropped two-tone example, then a crop requiring a shorter final hop. Check an oversized explicit window, insufficient default support and invalid hop, FFT and band settings.
+- [x] 2.2 Calculate one-sided line peaks, densities and linear averages with window metadata. Check the half-scale sine, integrated power, DC and Nyquist against analytic values. Verify that padding changes spacing without improving resolution, silence has no finite dB substitute and a near-unresolved pair is qualified.
+- [x] 2.3 Estimate prominent lines, persistence and band background with explicit support and exclusions. Check seeded noise with and without a resolved line, the 6.02 dB change under amplitude doubling, an off-bin line and an insufficient background band.
+- [x] 2.4 Add fundamental-relative matches and the optional alias hypothesis. Verify the 500 Hz series and unrelated 2130 Hz line, a 31 kHz hypothesis folding to 17 kHz and an unmatched 13 kHz control. Distinguish excluded bands, ambiguity and measured disagreement.
+- [x] 2.5 Expose `spectrum` through Python and the thin CLI with optional streamed JSON detail. Extend CLI coverage to check actual source channel, frequency range, nondefault window and slice support against the generated signal before checking Python equality. Verify detail coordinates and summary-only cleanup.
+- [x] 2.6 Add toolkit examples for choosing time versus frequency precision, interpreting levels and testing a possible fold. Run them from outside the checkout and compare units, peak and window counts with the fixture.
 
 ## 3. Event candidates and digital sequences
 
