@@ -4,11 +4,12 @@
 checking what you hear against the original samples. Start with “What do you
 hear?” and follow up with “Where exactly does that second tick start?”
 
-The current **0.1 development build** supports file inspection, listening
-copies, native presentation, concealed pairs and temporary recovery. The
-[Python API and CLI](toolkit/README.md) work offline without Codex, audio
-hardware, project setup or a running service. General signal analysis,
-event detection, plots and automatic alignment are [pending](docs/roadmap.md).
+The current **0.1 development build** supports file inspection,
+[signal measurements](#measure-a-passage), listening copies, native
+presentation, concealed pairs and temporary recovery. The [Python API and
+CLI](toolkit/README.md) work offline without Codex, audio hardware, project
+setup or a running service. Event detection, spectral analysis, plots and
+automatic alignment are [pending](docs/roadmap.md).
 
 ## Install the personal skill in WSL
 
@@ -25,9 +26,41 @@ The skill requires explicit invocation. Open a new Codex session in any
 directory, select `$audio-investigation` and ask “What do you hear in
 /absolute/path/clip.wav?”
 
-Native listening requires a model-facing audio result. The [toolkit](toolkit/README.md)
-also works independently. See the [live evaluation](docs/listening-evaluation.md)
-for repeatable checks, including a concealed trial.
+Native listening requires a model-facing audio result. See the
+[installed skill checks](docs/listening-evaluation.md) for repeatable
+measurement and listening examples, including a concealed trial.
+
+## Measure a passage
+
+Ask about the original samples even when Codex cannot receive audio.
+Try this with the [three-channel example](docs/listening-evaluation.md#measure-a-known-selection)
+or your own recording. Channel indices start at zero.
+
+```text
+$audio-investigation What is the RMS of zero-based channel 2 in clip.wav
+from 1.00001 s to 1.59999 s?
+```
+
+At 48 kHz the covering interval is **[48000, 76800)**. The example
+measures **−9.0309 dBFS RMS**, including DC, relative to 1 FS. To check
+the same selection with the [installed toolkit](toolkit/README.md#measure-a-selection-from-the-command-line-or-python),
+run
+
+```bash
+~/.venvs/audio-investigation/bin/audio-investigation analyze clip.wav \
+  --channels 2 --start-frame 48000 --stop-frame 76800
+```
+
+You can also ask for sample peaks, DC offset, clipping indicators, digital
+silence, quiet windows, dynamics, channel correlation or integrated loudness
+in LUFS. For a multichannel capture, identify the programme tracks and
+speaker positions. Per-channel levels remain available with unknown roles.
+By default analysis writes no report. Ask for [local JSON detail](toolkit/README.md#save-local-detail)
+at a new path to keep individual windows and loudness blocks.
+
+For a combined request, try “Listen to the mono mix over that interval
+and measure channel 2.” Without audio delivery, the mix remains unheard.
+The RMS describes only the original channel 2.
 
 ## Try it with a three-second chime
 

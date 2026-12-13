@@ -1,5 +1,11 @@
 # Present one recording
 
+First check that `functions.exec` has `audio()` with an observable audio
+result. If unavailable, identify the unheard selection and stop before
+preparing or reserving. Continue requested [signal analysis](signal-analysis.md)
+separately in sighted work only. For [concealed trials](pairs.md), skip
+source preparation as a listener and keep all measurements in separate review.
+
 Use the installed WSL environment from any directory. In shell examples
 define this array in the same shell as the commands that use it.
 
@@ -16,10 +22,6 @@ needs each listed passage. For headerless input include e.g.
 only for confirmed packed signed little-endian 24-bit interleaved stereo.
 
 ## Before presenting
-
-Check that `functions.exec` has `audio()` with an observable audio result.
-If absent, report the selection unheard. Offline inspection still works with
-`~/.venvs/audio-investigation/bin/audio-investigation inspect PATH`.
 
 Run `"${listen[@]}" balance '{}'`. Keep the returned ledger ID across all
 work in this conversation. Check a known ID with `{"ledger":"ID"}`. Only on

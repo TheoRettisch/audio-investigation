@@ -1,6 +1,7 @@
 # Investigate a passage
 
-Use the shell array and presentation steps in [presentation](presentation.md).
+For measurements alone go directly to [signal analysis](signal-analysis.md).
+For listening use the shell array and steps in [presentation](presentation.md).
 Keep the initial answer before inspecting markers or measurements when
 possible. Record prior clues even if they came from the user. If the user
 asks only for a particular view, go directly to it.
@@ -62,7 +63,8 @@ Filter delay is compensated. Check edge flags and rounding. Label a split
 heard only in the slowed solo as a prompted impression, preserve the
 earlier description and use the mapped time as a search region. For exact
 claims independently locate events on the original samples or leave them
-unresolved. Record only intervals actually checked numerically with
-`run.examined(item, start, stop)`. Describe what was heard under each
-condition, measured on the source, inferred and left open. File validation
-and a listening copy's protective peak check do not establish a source fault.
+unresolved. Before recording numerical coverage, [match the original
+view and interval](signal-analysis.md#keep-listening-evidence-separate).
+Describe what was heard under each condition, measured on the source,
+inferred and left open. File validation and a listening copy's protective
+peak check do not establish a source fault.

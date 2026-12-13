@@ -113,10 +113,34 @@ Both exports were byte-identical with ten RMS windows and seven blocks.
 
 ## 5. Existing skill and user guidance
 
-- [ ] 5.1 Extend `skill/SKILL.md` discovery and routing and add `skill/references/signal-analysis.md` with the decision guidance in the design. Update diagnostics and presentation cross-references. Walk through metadata-only, numerical-only and simple impression prompts to verify each takes the appropriate path.
-- [ ] 5.2 Exercise the installed skill on the design's three-channel time request. Inspect the actual invocation and verify channel 2, frames [48000, 76800), RMS near −9.0309 dBFS, correct reference and no unrelated report or listening work. Check that an isolated endpoint is qualified and a multichannel capture prompts for missing assignments without inventing roles or withholding levels.
-- [ ] 5.3 Exercise a combined request with presentation unavailable. Verify separate measured and unheard scope, no invented receipt or charge, and no numerical credit for a different view. Check a sighted diagnostic follow-up preserves the initial judgment and that blind guidance keeps measurements out of the listener context.
-- [ ] 5.4 Update `README.md` and the installed evaluation guidance with repeatable numerical and missing-presentation examples. Check that supported analysis is discoverable, detail stays local and later event, spectrum, plot and alignment work remains identified as pending.
+- [x] 5.1 Extend `skill/SKILL.md` discovery and routing and add `skill/references/signal-analysis.md` with the decision guidance in the design. Update diagnostics and presentation cross-references. Walk through metadata-only, numerical-only and simple impression prompts to verify each takes the appropriate path.
+- [x] 5.2 Exercise the installed skill on the design's three-channel time request. Inspect the actual invocation and verify channel 2, frames [48000, 76800), RMS near −9.0309 dBFS, correct reference and no unrelated report or listening work. Check that an isolated endpoint is qualified and a multichannel capture prompts for missing assignments without inventing roles or withholding levels.
+- [x] 5.3 Exercise a combined request with presentation unavailable. Verify separate measured and unheard scope, no invented receipt or charge, and no numerical credit for a different view. Check a sighted diagnostic follow-up preserves the initial judgment and that blind guidance keeps measurements out of the listener context.
+- [x] 5.4 Update `README.md` and the installed evaluation guidance with repeatable numerical and missing-presentation examples. Check that supported analysis is discoverable, detail stays local and later event, spectrum, plot and alignment work remains identified as pending.
+
+### Section 5 verification, 13 December 2026
+
+Walked through the linked personal skill in this session with the
+[three-channel fixture](../../../docs/listening-evaluation.md#measure-a-known-selection)
+in a temporary directory. Used the editable WSL environment from section 3
+and Node 24.18.0. Metadata used `inspect`. A simple impression prepared
+the full normal-speed mean mix without analysis.
+
+- Traced the installed Python example to `select(48000, 76800, channels=[2])`
+  and `analyze` only. RMS including DC was −9.0309 dBFS relative to 1 FS.
+  The full channel's one positive endpoint hit left clipping and audible
+  impact open. Raw tracks 2 and 0 returned levels and `missing_assignment`
+  for both. Programme membership and positions are needed for LUFS.
+- With presentation withheld, the mix stayed unheard over [48000, 76800).
+  Measuring the solo added no attempts, receipts, judgments or charges.
+  In a separate simulated follow-up, the saved mix judgment and balance
+  survived. Only the matching solo gained numerical coverage. Three focused
+  presentation and recovery tests passed, including the opaque pair handoff.
+- Ran the published CLI example and checked unchanged input hashes.
+  Only explicit export added a file, with six RMS windows and no loudness
+  blocks. These walkthroughs used isolated test stores and simulated
+  delivery for the saved answer. Live delivery and independent clean-session
+  routing remain unverified.
 
 ## 6. Integrated verification
 

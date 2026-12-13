@@ -7,7 +7,8 @@ For preparation and review only, the coordinator uses
 
 Use just the neutral prompt, opaque handle and [presentation](presentation.md)
 steps. Resume as in [recovery](recovery.md). Never inspect paths, scripts,
-payload text, trial mappings, coverage, prior answers or results. If you have
+payload text, trial mappings, coverage, prior answers or results. Leave
+all measurements to separate review, even if presentation fails. If you have
 seen clues, say the pass is sighted or offer a user-initiated clean handoff.
 Random labels cannot undo prior knowledge.
 
