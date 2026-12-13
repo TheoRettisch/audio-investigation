@@ -18,6 +18,22 @@ an isolated conversation. The following checks remain open. Follow the
 outside the repository. Record the Codex version, interface and model when
 known so each finding stays tied to the conditions tested.
 
+### Can the combined workflow be replicated without prior clues?
+
+On 13 December 2026 the installed WSL caller delivered a full mix and a
+prompted slow solo separately through `functions.exec`. The first answer
+preceded the scan, but the listener knew the fixture design. Repeat with
+an unfamiliar recording and a separate coordinator. Verify that only
+opaque references and neutral instructions reach each clean listening
+context. The [placement study](listening-evaluation.md#compare-event-positions)
+passed offline render and mapping checks at both rates. Its live paired
+comparisons and fresh-background replications remain open at both rates.
+
+The missing middle passage was simulated. Repeat on an instrumented
+live path that can withhold a dispatched result. Check the remaining
+unheard interval after overlap, unchanged earlier answers and single
+charge for each possible call before retrying.
+
 ### Does the same ledger survive live compaction?
 
 Codex reports [manual compaction](https://learn.chatgpt.com/docs/app-server#trigger-thread-compaction)
