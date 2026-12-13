@@ -171,14 +171,12 @@ PY
 printf '%s\n' "$study"
 ```
 
-**Availability on 13 December 2026.** The new seed belongs to the same
-development group as the two replay seeds. No real material was supplied
-for this study. Both splits lack all eight conditions on both capture
-paths and independently verified real defects. Zero unseen groups could
-be reserved. Obtain and reserve those groups before tuning on real
-material. Generated results cannot qualify a release change. A separate
-split check rejected a WAV crop and FLAC re-encode with different digests
-by recording ID and again by session alone.
+**Generated study on 13 December 2026.** The new seed belongs to the same
+development group as the two replay seeds. That study had no real
+recordings or unseen groups. A separate split check rejected a WAV crop
+and FLAC re-encode with different digests by recording ID and again by
+session alone. See the [later inventory check](#holdout-status-on-13-december-2026)
+for the real recording reservations.
 
 ## Prepare a development pair
 
@@ -323,6 +321,32 @@ boundaries. Repeat a development run with a fresh seed after tuning.
 Keep recordings, keys, manifests, detail and results outside the
 checkout. Reserve unseen groups for one final comparison against the
 baseline. If they influence another adjustment, select a new holdout.
+
+### Holdout status on 13 December 2026
+
+**Validation remains outstanding** for both the general shortlist and
+the expanded repeat search. The private inventory reserved 12 unseen
+sessions by provenance and published SHA-256 digest. Access was limited
+to metadata. No holdout audio was downloaded or opened.
+
+The nine microphone and three digital sessions together list seven of
+the [eight required conditions](artifact-trial-plan.md#coverage-before-a-decision).
+Neither capture path documents intentional silence. The inventory also
+supplies no independently labeled negative intervals from which to
+establish one eligible clean channel-minute per family and method
+across at least two sessions.
+
+Checking the complete roster with no validation reports returned
+**insufficient evidence** for each proposal. Without authorized access
+to the lossless sources, there are no verified holdout pairs, timed
+reviews or worker measurements. Counts and paired differences by
+recording, session and family are unavailable. The one-time comparison
+has not started.
+
+Three development sessions supplied a separate rehearsal with verified
+copies and timed visual reviews. The private report keeps those paired
+counts, differences and costs separate from validation. The controls
+were unlabeled, so false-alarm rates remain unavailable.
 
 ## Compare settings
 
