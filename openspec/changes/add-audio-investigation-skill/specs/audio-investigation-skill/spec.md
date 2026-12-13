@@ -1,0 +1,182 @@
+# Spec Delta
+
+## Purpose
+
+Help a user investigate supplied recordings with one personal skill, choosing
+the least work that answers the question and keeping each conclusion tied to
+the evidence that supports it.
+
+## ADDED Requirements
+
+### Requirement: Use the installed skill across working directories
+
+The personal skill SHALL support explicit invocation as `$audio-investigation`
+in a new Codex session using the existing WSL Python environment. Its
+guidance and tools SHALL work outside the checkout without a project,
+device, adapter or running analysis service. The skill SHALL identify
+missing prerequisites and limit the failure to affected work.
+
+#### Scenario: An unrelated directory
+
+- **WHEN** a user explicitly invokes the installed skill on a readable local file from an unrelated directory
+- **THEN** the needed specialist guidance and installed operations are usable without reading project documentation, inspecting implementation code for instructions or changing import paths
+- **AND** file analysis runs without starting project code or probing equipment
+
+#### Scenario: A decoder is missing
+
+- **WHEN** an MP3 cannot be opened because the required decoder is unavailable and the user also asked for levels on a readable WAV
+- **THEN** the skill names the missing capability, withholds findings that depend on the MP3 and gives the independent WAV result
+
+### Requirement: Route by objective and disclose guidance progressively
+
+The skill SHALL distinguish a request for perception, a file fact, an
+investigation, a view, a saved derivative and a continuation. Load only
+the procedures needed at the current stage. Respect requested order and
+scope, resolve material ambiguity before affected work and avoid unrelated
+analysis, artifacts and listening state. Concealment and resume constraints
+SHALL take precedence over ordinary diagnostic routing.
+
+#### Scenario: A short unfamiliar file
+
+- **WHEN** the user asks only “What do you hear?” about a supported file that fits and presentation is available
+- **THEN** only common listening guidance is needed to present the whole file at normal speed and save the matched judgment
+- **AND** the response gives the impression directly with relevant mix or conversion limits, without a diagnostic survey, plot, report or prescribed headings
+
+#### Scenario: A plot is the answer
+
+- **WHEN** the user asks only for a spectrogram of channel 1 in a passage
+- **THEN** the skill returns the requested view with its actual scope and resolution or explains the unavailable support
+- **AND** it requires no separate event search, listening, ledger or investigation checkpoint
+
+#### Scenario: A copy is the answer
+
+- **WHEN** a user requests only a saved slowed solo on a text-only interface
+- **THEN** the skill can deliver the requested offline export at a fresh destination with the original scope and applied changes
+- **AND** it starts no presentation or listening run and gives no impression
+
+#### Scenario: Resume concealed pairs
+
+- **WHEN** an opaque continuation asks for judgments of concealed pairs
+- **THEN** the listener follows the protected continuation procedure without accessing file comparisons, mappings, earlier answers or review material
+- **AND** a missing trial structure prompts clarification without opening the key
+
+### Requirement: Carry the requested source through a change of method
+
+When combining results the skill SHALL verify the actual returned source
+identity and interpretation, absolute half-open bounds, ordered original
+channels and contributions, time basis and relevant settings. Retain the
+original and trace derived positions through each transformation. Keep
+different views and supports distinct. A changed input or ambiguous
+association SHALL stop the affected join without invalidating independent
+observations.
+
+#### Scenario: Measure one channel after hearing a mix
+
+- **WHEN** the user requests a mix from 1.00001 to 1.59999 seconds at 48 kHz followed by the RMS of original zero-based channel 2 there
+- **THEN** the skill preserves the first judgment before inspecting levels where feasible and binds both selections to [48000, 76800)
+- **AND** it reports the source solo RMS with reference and units without crediting the mix with that measurement or the solo with the mix judgment
+
+#### Scenario: A recording changes before a follow-up
+
+- **WHEN** the same path now names different bytes or the same raw bytes are interpreted at another rate
+- **THEN** the skill withholds the association to the previous result, identifies the conflict and preserves the earlier evidence
+- **AND** it neither presents the replacement as the old target nor credits the old selection with a new measurement
+
+#### Scenario: The requested roles are unclear
+
+- **WHEN** a request identifies two tracks of a multichannel capture for individual levels but leaves programme membership and speaker assignments unknown
+- **THEN** the skill reports the available levels for the named tracks and asks for the missing information needed for programme loudness without assigning roles from position
+
+### Requirement: Deepen the investigation only for a reason
+
+The skill SHALL select a further check when the requested precision,
+a conflict, limited coverage or a plausible alternative warrants it.
+Preserve contrary evidence, use appropriate independent controls when
+available and disclose missing support. Stop when the objective is met
+or further in-scope work is unlikely to resolve it. Identify a useful
+next discriminator for a material open question.
+
+#### Scenario: Locate a click absent from a short list
+
+- **WHEN** the reported region has no visible hit because intentional gaps occupy the first ten places
+- **THEN** the skill checks omissions, full evidence for the same scan and original samples on the relevant channel against available control material
+- **AND** it distinguishes a detected but omitted impulse from an unsearched region or a miss, locating the excursion by source frame and time without assigning that precision to perception
+
+#### Scenario: Investigate an apparent dropout
+
+- **WHEN** a short interruption is suspected and a corresponding control passage is available
+- **THEN** the skill checks the original interval, contiguous samples, both flanks where supported, relevant channels and the control
+- **AND** it distinguishes recorded zeros, reduced level, limited coverage and possible intent from lost delivery, omitted frames and a playback fault
+
+#### Scenario: Several attacks fit the description
+
+- **WHEN** comparable attacks also occur in an unaffected passage and the evidence cannot identify which one prompted the report
+- **THEN** the answer gives the supported candidate regions and competing explanation, leaves the perceived event and cause unresolved and identifies what narrower cue could distinguish them
+- **AND** it stops without declaring a defect, a clean recording or a need for equipment access
+
+### Requirement: Preserve the baseline across diagnostic transformations
+
+The skill SHALL keep a first impression when feasible before diagnostic
+clues, disclose prior clues and distinguish prompted and transformed
+passes. Preserve unmodified measurements and comparison results alongside
+requested adjustments. Check the support of a transformed view before
+using it and withhold conclusions that require an unsupported mapping.
+
+#### Scenario: Examine a high band by translation
+
+- **WHEN** a user asks to investigate and hear a suspected 17 kHz component in a 48 kHz recording
+- **THEN** the skill measures the source band and checks isolation, passband, images, time mapping and an available matched control before interpreting a translated solo
+- **AND** it relates a −15 kHz shift at half speed to 1 kHz in the copy and attributes any new impression only to that delivered condition, leaving direct audibility open
+
+#### Scenario: Timing is not identifiable
+
+- **WHEN** two mapped passages have competing plausible delays and the user requests alignment and an aligned view
+- **THEN** the skill reports useful original differences, both origins, timing ambiguity and the consequence for correspondence
+- **AND** it withholds an automatic shift and the dependent view without silently substituting another basis or attributing a residual to a fault
+
+#### Scenario: An independent reference is supplied later
+
+- **WHEN** the user provides an unaffected lead-in and asks if an edit moved
+- **THEN** the skill retains the original result, uses the reference for the requested fixed alignment and traces any remaining discrepancy to both target timelines
+- **AND** it states the transfer assumption, paired support and unmatched regions without fitting away the change or claiming physical latency
+
+### Requirement: Answer from attributable evidence when work is incomplete
+
+The skill SHALL distinguish heard, measured, inferred and unresolved
+findings in proportion to the question. Identify material limits by source,
+channel view, condition and interval. Only matched saved responses support
+listening claims. Continue independent requested file work where permitted.
+A missing capability, scan, plot or prepared copy SHALL NOT supply a
+judgment or establish that a defect is absent. Leave human audibility
+and preference open without human evidence.
+
+#### Scenario: Presentation is unavailable at the outset
+
+- **WHEN** the user requests an impression and a measurement on an interface without identifiable model-facing audio
+- **THEN** the skill identifies what could not be heard, leaves the impression open and gives any supported measurement separately
+- **AND** it initiates no automatic preparation, run, reservation or call
+
+#### Scenario: One member of a listening comparison is lost
+
+- **WHEN** both passages were measured but only A has a matching receipt and answer after both were dispatched
+- **THEN** the skill preserves A's judgment and both accounting obligations, identifies B's unanswered scope and leaves the listening comparison open
+- **AND** only eligible outstanding work can be retried under the existing listening budget and recovery rules
+
+### Requirement: Provide reproducible guidance for the installed workflows
+
+Users SHALL have practical installation, verification and troubleshooting
+instructions for the personal skill and independent Python and CLI use.
+Examples SHALL identify required inputs, expected observable results,
+limitations, output locations and how to continue interrupted work.
+They SHALL work without access to project evidence or private memory.
+
+#### Scenario: Check installation without an audio interface
+
+- **WHEN** a user follows the documented examples on a new selection outside the checkout without Codex
+- **THEN** the installed Python API and CLI independently produce consistent results for the same source, bounds, channels and units without presentation or listening state
+- **AND** the guidance distinguishes that success from verification of native listening
+
+#### Scenario: Choose what to retain
+
+- **WHEN** a user follows a listening example that pauses after a partial result
+- **THEN** the guidance explains the private temporary handle, what can disappear, what to keep for continuation and how to preserve originals, requested exports and accounting during cleanup

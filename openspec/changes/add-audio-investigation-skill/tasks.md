@@ -1,0 +1,43 @@
+# Tasks
+
+Follow the [skill contract](specs/audio-investigation-skill/spec.md),
+[recovery additions](specs/listening-recovery/spec.md) and
+[design](design.md). Use the existing WSL environment and private
+temporary directories outside the checkout and installation. Keep
+unavailable required checks open and continue independent work.
+
+## 1. Complete personal installation and objective routing
+
+- [ ] 1.1 Check the editable toolkit in `~/.venvs/audio-investigation`, the target of `~/.codex/skills/audio-investigation`, relative references and helper paths. Update the README and toolkit installation instructions for setup, refresh and mismatches. Verify `python -m pip check`, the imported checkout and installed CLI from an unrelated directory. Preserve any different installation.
+- [ ] 1.2 Refine `skill/SKILL.md` and the reference links using the [routing decisions](design.md#1-keep-one-dispatcher-and-put-each-procedure-in-one-place). Preserve explicit invocation. Walk a direct impression, a limited solo and a concealed resume from the installed layout. Verify the common path needs no diagnostic examples and the listener never opens coordinator guidance.
+- [ ] 1.3 Separate preparation for listening from explicit offline exports in the presentation, diagnostics and comparison guides. Add user examples for a requested view and saved copy. With audio unavailable, verify the plot and export routes each create only the requested file with correct selection and no run or reservation.
+- [ ] 1.4 Reconcile outdated planning language in the architecture, decisions and roadmap with the installed paths, supported formats and commands. Check links to the authoritative toolkit examples and keep proposed defaults, dated observations and later milestones distinct.
+
+## 2. Connect methods and interpret the evidence
+
+- [ ] 2.1 Give the installed guides one neutral selection convention and clear handling of ambiguous inputs, missing decoders and unavailable metrics. Exercise metadata, the [known RMS crop](../../../docs/listening-evaluation.md#measure-a-known-selection), incomplete raw input and missing programme roles. Check the actual bounds, ordered indices, units and supported partial answers with no listening state.
+- [ ] 2.2 Connect event, spectral and diagnostic guidance to source verification, controls, proportional follow-up and stopping. Walk the omitted impulse from full detail to original words, waveform and bound solo. Verify the same scan, channel, margins and mapping, and that changed evidence stops reuse.
+- [ ] 2.3 Document and check the measured high-band route through skill preparation. Use a focused caller check for the original cue, signed shift before speed, solo selection, output rate and mapped burst. Verify the unsuitable direct rate is refused without an attempt. Reuse existing renderer checks for filter rejection and image tolerances.
+- [ ] 2.4 Connect comparison guidance to explicit timing bases, mapped views, matched listening and unavailable exports. Exercise a weak or tied fit with no substitute file and the independent lead-in with a remaining discrepancy. Check both source maps and the preserved original against the [comparison examples](../../../docs/listening-evaluation.md#compare-two-recordings).
+- [ ] 2.5 Update combined-answer examples and guidance on numerical coverage. Inspect a successful mix followed by a narrower solo measurement and a mismatched source or view. Verify the initial answer survives, only actual matching support can receive numerical credit and absent or conflicting evidence stays unresolved.
+
+## 3. Preserve prompted work across interruptions
+
+- [ ] 3.1 Retain the checked event identity and per-window intersection with each committed sighted candidate item. Extend the existing split-candidate caller check to reopen without the preparation response. Verify a partial hit, a complete hit and a context-only tail against independent bounds, with no association in the ledger or listener handoff.
+- [ ] 3.2 Preserve the intended extent of a sighted split request. Expose unregistered portions and checked event links in private sighted review through the installed helper. Extend the interrupted-append check to verify the missing tail after the saved prefix is judged. Check earlier work, charges, cleanup, rejection of inconsistent links and how a legacy run without the new metadata is reported.
+- [ ] 3.3 Update recovery and presentation guidance for private reconciliation, empty handoffs, holds and cleanup. Exercise receipt without response at retry exhaustion and unknown destination usage. Confirm no false completion, replay, ledger reset or disclosure of earlier answers. Reuse recovery tests for settlement, matching and shared reservations.
+- [ ] 3.4 Document the neutral handoff and a practical resume example in the README and installed evaluation guide. Inspect protected and sighted handoffs for opaque references only. Verify unresolved state and original charges survive cleanup of a separate completed run.
+
+## 4. Evaluate the installed workflow
+
+- [ ] 4.1 Extend `docs/listening-evaluation.md` with the [eight short requests](design.md#5-exercise-short-requests-end-to-end), private fixture setup, independent oracles, evidence types and [release criteria](design.md#6-decide-release-readiness-explicitly). Walk the instructions without project data. Keep prompts separate from markers, anticipated answers and scoring.
+- [ ] 4.2 Run the portable examples from a fresh directory without project setup, display or import-path overrides. Compare installed Python and CLI on the same new selection against independent source values, then each other. Check an actionable failure, output files, source digests and cleanup. Reuse existing decoder and numerical coverage.
+- [ ] 4.3 Verify explicit skill discovery in a fresh session outside the checkout. Observe references, actual tool arguments, results and answer scope for the narrow routes, omitted click, ambiguous recording and uncertain comparison. Check the requested images and preserve provisional timing and detector limits. Where explicitly authorized and useful, use independent agent evaluation with withheld answers. Record isolation and any prior clues.
+- [ ] 4.4 Exercise the unavailable mix and solo request on a text-only or deliberately disabled path. Confirm no automatic preparation, impression, receipt or charge. Separately exercise pre-call rejection and simulated loss after dispatch with overlapping passages. Verify the actual unheard gap, surviving judgments, one charge per possible call and pending-only retries.
+- [ ] 4.5 With real model-facing delivery, evaluate the unfamiliar direct impression, suspected dropout and prompted translation. Verify matched receipts, first answers before diagnostic clues where feasible, controls, transformed-only attribution, brief direct reporting and the shared ledger. Use representative authorized recordings in place where appropriate after portable checks. Record any limits without using reserved study material.
+- [ ] 4.6 Interrupt a small live investigation after a committed answer. Continue in a verified isolated user-initiated conversation. Check the destination balance before dispatch, pending-only calls, preserved answers and original charges. Reconcile again without replay or duplicate cost. Keep this check outstanding if live receipt or isolation is unavailable.
+
+## 5. Determine release readiness
+
+- [ ] 5.1 Run `python -B -m unittest discover -s toolkit/tests` and the [installed caller checks](../../../docs/listening-evaluation.md#check-the-caller-offline) once for final integration in WSL. Run `openspec validate add-audio-investigation-skill --strict`. Record versions, results and skips, and resolve failures affecting required behavior.
+- [ ] 5.2 Check the working tree and installation for stray evidence. Record a nonprivate summary for each gate and objective with the reviewed revision, evidence type, limitations, blockers and next check for any outstanding item. Report both calibration decisions separately and general shortlist quality as unresolved. Confirm all required gates passed before declaring readiness. Leave versioning and publication untouched.
