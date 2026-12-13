@@ -327,9 +327,14 @@ class ListeningRecovery(unittest.TestCase):
 
         with patch.dict(os.environ, CODEX_THREAD_ID="used"):
             policy = Policy(100, 120)
-            used = Ledger.initialize(reconciled_bytes=50, policy=policy)
+            used = Ledger.initialize(reconciled_bytes=50, policy=Policy(90, 120))
             with Run.resume(handle) as run:
                 self.assertEqual(run.handoff(), {"handle": handle, "items": [interrupted, tail]})
+                # The interrupted call was charged elsewhere, so neither
+                # item can use this destination's retry allowance yet.
+                self.assertFalse(run.handoff(max_transport_bytes=10000)["items"])
+                used.set_policy(policy)
+                self.assertEqual(run.handoff(max_transport_bytes=10000)["items"], [interrupted])
                 again = self.submit(run, interrupted)
                 run.receipt(interrupted, again)
                 run.respond(interrupted, again, "uncertain")

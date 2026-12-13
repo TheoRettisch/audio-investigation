@@ -1566,11 +1566,12 @@ Use a new item and `condition="prompted"` for a diagnostic follow-up.
 Use `protected=` on creation for private JSON such as a seed and key.
 
 Within one `Run` context, `run.source(path, raw=...)` and verification share
-the validated recording for each path and interpretation. This keeps each
-decoder and any temporary expansion open until the context closes. Reuse
-checks the file identity, selection, channel contributions and WAV. A new
-context validates the original again. If a source changes, stop and reopen
-the run after reconciling it.
+the validated recording. Each decoder and any temporary expansion stay
+open until the context closes. A new context validates the original again.
+Follow-ups may change the selection and channel view, but a path already
+used in the run must retain its recording digest and interpretation,
+including the raw PCM description. Reconcile any change before appending.
+The installed caller reads the verified WAV at its recorded output path.
 
 ### Record attempts
 
@@ -1604,12 +1605,13 @@ ledger and use the saved handle. Never initialize a fresh ledger on the
 strength of a handle or a changed thread ID.
 
 ```python
+from audio_investigation.budget import MIB
 from audio_investigation.ledger import Ledger
 from audio_investigation.recovery import Run
 
 ledger = Ledger.current()
 with Run.resume(handle) as run:
-    handoff = run.handoff()
+    handoff = run.handoff(max_transport_bytes=MIB)
     balance = ledger.balance()
 ```
 
@@ -1622,8 +1624,15 @@ and subsequent opens. This preserves old obligations and still requires a
 known destination balance. A retry new to that ledger uses its ordinary
 allowance.
 
-Share only `handoff` with a fresh listener, alongside a neutral prompt. It
-contains the handle and opaque IDs of pending items with attempts left.
+With a transfer limit, `handoff` offers pending items that fit together
+against the current balance, skipping items that exceed either limit.
+The installed helper uses 1 MiB per base64 payload. Planning reserves
+nothing. Check again with `run.reserve` for every attempt. For finishing
+an already charged batch pass `finish=True` to both calls. Without a transfer
+limit, `run.handoff()` lists all retryable work offline.
+
+Share only `handoff` with a fresh listener, alongside a neutral prompt.
+It contains just the handle and opaque item IDs.
 Keep `run.review()`, `run.attempts()`, paths and diagnostics private.
 `run.pending()` includes unanswered items even after retries run out.
 Resolve conflicting responses in separate review without replacing the
@@ -1636,6 +1645,9 @@ For private [sighted review](../skill/references/recovery.md#private-sighted-rev
 The installed helper saves `requested_frames` with each prepared window
 and `candidate` for event solos. Without a saved extent, `intended` and
 `unregistered` are unknown. Keep any missing event association unverified.
+Matched comparisons require a saved request digest on each member and
+reciprocal links to the same passage. Older matched items without digests
+require reconciliation. Their saved answers remain in `run.review()`.
 
 For a pair added with `run.add_pair()` in an unprotected run, `requests`
 lists the source sections in playback order. They share one item ID and

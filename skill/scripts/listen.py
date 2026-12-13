@@ -52,10 +52,13 @@ def windows(selection, options, window_frames, overlap_frames):
             hi = mid - 1
     if not lo:
         raise ValueError("Even one frame exceeds the transfer limit. Check padding and speed")
+    # A short last (or only) window doesn't shrink the requested overlap limit.
+    if lo == count:
+        lo = window_frames or max(2, count)
     if overlap_frames is None:
         overlap_frames = max(1, min(lo // 4, selection.metadata.rate_hz // 2))
     return split(uuid4().hex, selection.start_frame, selection.stop_frame,
-                 window_frames=max(lo, 2) if count == 1 else lo, overlap_frames=overlap_frames)
+                 window_frames=lo, overlap_frames=overlap_frames)
 
 
 def select(source, *, start_frame=None, stop_frame=None, channels=None, seconds=None):
@@ -280,11 +283,12 @@ def reserve(run, items, finish=False):
     if len(items) > 1 and any(a["item_id"] in items for a in prior):
         raise ValueError("Retry one item at a time")
     tickets = []
-    try:
+    with ExitStack() as rollback:
         for item in items:
             attempt = run.reserve(item, max_transport_bytes=MAX_TRANSPORT, finish=finish)
             if attempt is None:
-                raise ValueError("No reservation. Replan a smaller subset or resume later")
+                return dict(deferred=True)
+            rollback.callback(run.end, item, attempt, "pre_call_rejected")
             ticket = dict(item=item, attempt=attempt)
             tickets.append(ticket)
             result = run.verify(item)
@@ -294,19 +298,14 @@ def reserve(run, items, finish=False):
                 raise ValueError("Copy changed during reservation")
             ticket.update(length=size.transport_bytes, chunk=CHUNK,
                           digest=hashlib.sha256(base64.b64encode(data)).hexdigest())
-    except Exception:
-        for ticket in tickets:
-            run.end(ticket["item"], ticket["attempt"], "pre_call_rejected")
-        raise
+        rollback.pop_all()
     return tickets
 
 
 def chunk(run, item, attempt, offset):
-    if (type(offset) is not int or not 0 <= offset < MAX_TRANSPORT or offset % CHUNK
-            or not any(a["item_id"] == item and a["attempt_id"] == attempt
-                       and a["state"] == "reserved" for a in run.attempts())):
+    if type(offset) is not int or not 0 <= offset < MAX_TRANSPORT or offset % CHUNK:
         raise ValueError("Invalid transfer request")
-    with (run.directory / f"{item}.wav").open("rb") as stream:
+    with run.reserved_output(item, attempt).open("rb") as stream:
         stream.seek(offset // 4 * 3)
         data = stream.read(CHUNK // 4 * 3)
     return dict(item=item, attempt=attempt, offset=offset, data=base64.b64encode(data).decode())
@@ -354,7 +353,7 @@ def main(action, request):
     opener = Run.resume if action == "resume" else Run.open
     with opener(handle, verified_isolated=isolated) as run:
         if action == "resume":
-            return run.handoff()
+            return run.handoff(max_transport_bytes=MAX_TRANSPORT, finish=request.get("finish", False))
         if action == "review" and run.protected:
             return review(run)
         if action == "sighted-review":

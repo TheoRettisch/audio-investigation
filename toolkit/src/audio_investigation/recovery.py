@@ -7,7 +7,10 @@ from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
-from ._checkpoint import checkpoint, encode, hold, opaque, request_digest, verified_mix, verify_request
+from ._checkpoint import (
+    checkpoint, encode, hold, opaque, request_digest, saved_render, source_binding, source_bindings,
+    verified_mix, verify_request,
+)
 from ._comparison_render import matched_copies, matched_passage
 from ._coverage import coverage, requests
 from ._formats import AudioError, RawPCM
@@ -59,6 +62,7 @@ class Run:
         self._db = db
         self._stack = stack
         self._sources = {}
+        self._bindings = None
         self.directory = directory
         self.handle = manifest["run_id"]
         self.question = manifest["question"]
@@ -73,7 +77,13 @@ class Run:
         # RawPCM equality alone treats invalid floats and booleans as integer fields.
         key = path, None if raw is None else encode(asdict(raw))
         if key not in self._sources:
-            self._sources[key] = self._stack.enter_context(open_audio(path, raw=raw))
+            source = self._stack.enter_context(open_audio(path, raw=raw))
+            if self._bindings is None:
+                self._bindings = source_bindings(self._db)
+            locator, identity = source_binding(source.select().summary()["source"])
+            if self._bindings.setdefault(locator, {identity}) != {identity}:
+                hold("Source or interpretation changed. Reconcile this recording")
+            self._sources[key] = source
         source = self._sources[key]
         source._check()
         return source
@@ -91,7 +101,8 @@ class Run:
                 "checkpoint_hold", "Checkpoint write unconfirmed. Stop and reconcile the attempt"
             ) from exc
 
-    def _checked_render(self, result):
+    def _render_record(self, result, item, parent, condition):
+        """Normalize and verify a new render before binding its private request."""
         copy = json.loads(encode(result))
         try:
             for section in [copy, *(s["render"] for s in copy.get("segments", []))]:
@@ -103,7 +114,9 @@ class Run:
         except (KeyError, TypeError) as exc:
             raise AudioError("checkpoint_hold", "Supply the complete render result") from exc
         self._verify(copy)
-        return copy
+        if "requested_frames" in copy or "comparison" in copy:
+            copy["request_sha256"] = request_digest(copy, item, parent, condition)
+        return encode(copy)
 
     def add(self, result, *, condition="initial", item_id=None, parent_id=None, batch_id=None):
         """Bind one render permanently. Pass split window IDs to retain the plan."""
@@ -113,12 +126,12 @@ class Run:
             opaque(parent_id)
         if not isinstance(condition, str) or not condition.strip():
             hold("Supply a listening condition")
-        copy = self._checked_render(result)
-        if "requested_frames" in copy:
-            copy["request_sha256"] = request_digest(copy, item, parent_id, condition)
+        if "comparison" in result:
+            hold("Register matched partners together with finish_matched")
+        record = self._render_record(result, item, parent_id, condition)
         with self._write() as db:
             db.execute("INSERT INTO items VALUES (?, ?, ?, ?, ?)",
-                       (item, batch, parent_id, condition, encode(copy)))
+                       (item, batch, parent_id, condition, record))
         return item
 
     @memory_guard("matched listening batch")
@@ -142,7 +155,8 @@ class Run:
                 side = "ab"[i % 2]
                 partner = items[i + 1 if side == "a" else i - 1]
                 render["comparison"] = dict(association, side=side, partner=partner)
-                rows.append((item, batch, batch, "prompted", encode(self._checked_render(render))))
+                record = self._render_record(render, item, batch, "prompted")
+                rows.append((item, batch, batch, "prompted", record))
                 members[item] = dict(side=side, partner=partner, mapping=render["mapping"])
             response = dict(handle=self.handle, status="completed", items=items,
                             comparison=dict(association, members=members))
@@ -212,13 +226,7 @@ class Run:
 
     def verify(self, item_id, *, raw=None):
         """Recheck the original and WAV before reuse, including any supplied raw clock."""
-        row = self._item(item_id)
-        result = self._verify(json.loads(row["render"]), raw)
-        if "requested_frames" in result or "request_sha256" in result:
-            digest = result.pop("request_sha256", None)
-            if digest != request_digest(result, item_id, row["parent_id"], row["condition"]):
-                hold("Listening request or candidate link changed. Reconcile this item")
-        return result
+        return self._verify(saved_render(self._db, self._item(item_id)), raw)
 
     def is_pair(self, item_id):
         """Use the saved presentation shape even if a source moved after dispatch."""
@@ -308,6 +316,14 @@ class Run:
         with self._write() as db:
             db.execute("UPDATE attempts SET state=? WHERE attempt_id=?", (state, attempt))
         return attempt if plan.eligible else None
+
+    def reserved_output(self, item_id, attempt_id):
+        """Verify the reserved WAV without decoding the original for every chunk."""
+        if self._local_attempt(item_id, attempt_id)["state"] != "reserved":
+            hold("Transfer requires a matching unused reservation")
+        result = saved_render(self._db, self._item(item_id))
+        Size.from_render(result)
+        return Path(result["output"]["path"])
 
     def dispatch(self, item_id, attempt_id):
         """Commit the one-way marker before the native call. Returns no audio evidence."""
@@ -461,14 +477,21 @@ class Run:
                 self._settle(row)
         return self.pending()
 
-    def handoff(self):
-        """Listener-safe references only. Keep the question and all review data private."""
-        items = []
+    def handoff(self, *, max_transport_bytes=None, finish=False):
+        """Return opaque references. Supply a transfer limit to plan against the destination."""
+        ledger = self._destination() if max_transport_bytes is not None else None
+        sizes = {}
         for item, status in self._pending_status():
             if status == "eligible":
-                self.verify(item)
-                items.append(item)
-        return {"handle": self.handle, "items": items}
+                output = self.verify(item)["output"]
+                sizes[item] = Size(output["frame_count"], output["channels"], output["file_bytes"])
+        if ledger is None:
+            # Offline preparation and protected review must see all retryable work.
+            return {"handle": self.handle, "items": list(sizes)}
+        plan = ledger._plan_handoff(
+            self.handle, sizes, max_transport_bytes=max_transport_bytes, finish=finish,
+        )
+        return {"handle": self.handle, "items": list(plan.eligible)}
 
     def examined(self, item_id, start, stop):
         """Record actual numerical inspection of this view on the original frame grid."""

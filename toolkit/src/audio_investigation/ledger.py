@@ -11,7 +11,7 @@ import stat
 from uuid import uuid4
 
 from ._formats import AudioError
-from .budget import Balance, Policy, Size, plan
+from .budget import Balance, Policy, Size, _plan, plan
 
 
 _ROOT = Path(f"/tmp/audio-investigation-{os.getuid()}")
@@ -113,6 +113,13 @@ def _balance(db):
                    Policy(ordinary, ceiling))
 
 
+def _charged_batches(db, run_id):
+    return {row[0] for row in db.execute("""
+        SELECT DISTINCT batch_id FROM attempts JOIN members USING (run_id, item_id)
+        WHERE run_id=? AND status='charged'
+    """, (run_id,))}
+
+
 @dataclass(frozen=True)
 class Ledger:
     """A handle bound to the current conversation, independent of the run directory."""
@@ -154,6 +161,30 @@ class Ledger:
             db.execute("UPDATE conversation SET ordinary_bytes=?, ceiling_bytes=?",
                        (policy.ordinary_bytes, policy.ceiling_bytes))
 
+    def _plan_handoff(self, run_id, sizes, *, max_transport_bytes, finish):
+        """Preview a fitting subset without creating attempts or holding capacity."""
+        with _transaction(self.ledger_id) as (db, _):
+            balance = _balance(db)
+            retries = {row[0] for row in db.execute(
+                "SELECT item_id FROM attempts WHERE run_id=?", (run_id,)
+            )}
+            if finish:
+                started = _charged_batches(db, run_id)
+                declared = {item for item, batch in db.execute(
+                    "SELECT item_id, batch_id FROM members WHERE run_id=?", (run_id,)
+                ) if batch in started}
+
+        def proposals():
+            for item, size in sizes.items():
+                if item in retries:
+                    yield item, size, "retry"
+                elif not finish:
+                    yield item, size, "ordinary"
+                elif item in declared:
+                    yield item, size, "finish"
+
+        return _plan(proposals(), balance, max_transport_bytes)
+
     def reserve(
         self, run_id, batch_id, attempts, *, max_transport_bytes, purpose="ordinary",
         remaining=(),
@@ -182,10 +213,7 @@ class Ledger:
             )}
             if known and not members <= known:
                 _hold("Cannot append new work to an existing batch")
-            if purpose == "finish" and not db.execute(
-                """SELECT 1 FROM attempts JOIN members USING (run_id, item_id)
-                   WHERE run_id=? AND batch_id=? AND status='charged'""", (run_id, batch_id)
-            ).fetchone():
+            if purpose == "finish" and batch_id not in _charged_batches(db, run_id):
                 _hold("Finishing requires a batch already underway")
             if purpose == "retry" and len(attempts) != 1:
                 _hold("Retry one previously attempted item at a time")

@@ -19,6 +19,8 @@ from audio_investigation import (
     AudioError, RawPCM, _input, candidate_binding, compare, detect_events, map_interval, map_position,
     open_audio, render,
 )
+from audio_investigation._checkpoint import request_digest
+from audio_investigation.budget import Policy
 from audio_investigation.ledger import Ledger
 from audio_investigation.recovery import Run
 
@@ -93,9 +95,20 @@ class Presentation(unittest.TestCase):
         self.fail("Caller did not return")
 
     def test_prompted_pass_uses_covering_bounds_without_replacing_initial_answer(self):
-        self.prepare()
+        self.prepare(window_frames=96000, overlap_frames=24000)
         pair, = self.present()["labels"]
         listen.main("observe", dict(handle=self.handle, **pair, evidence="received", answer="soft"))
+        original = self.path.read_bytes()
+        self.path.write_bytes(bytes(len(original)))
+        with self.assertRaisesRegex(AudioError, "Source"):
+            listen.prepare(**self.source, handle=self.handle, condition="prompted")
+        self.path.write_bytes(original)
+        with self.assertRaisesRegex(AudioError, "interpretation"):
+            listen.prepare(self.path, raw=dict(self.source["raw"], rate_hz=48000),
+                           handle=self.handle, condition="prompted")
+        with Run.open(self.handle) as run:
+            self.assertEqual(len(list(run.directory.glob("*.wav"))), 1)
+            self.assertFalse(run.sighted_review()["pending"])
         followup = listen.prepare(**self.source, handle=self.handle, condition="prompted",
                                   seconds=["0.10001", "0.20001"], channels=[1], speed=0.25)
         with Run.open(self.handle) as run:
@@ -211,6 +224,18 @@ class Presentation(unittest.TestCase):
             self.assertEqual(right["unheard"], [(4490, 5690)])
             self.assertEqual(right["outstanding"], [(4490, 5690)])
 
+            # Only the second member is pending. Its already judged partner
+            # must still agree with the original comparison.
+            with run._db:
+                run._db.execute("""
+                    UPDATE items SET render=json_set(render, '$.comparison.basis', 'original')
+                    WHERE item_id=?
+                """, (first,))
+        with self.assertRaisesRegex(AudioError, "changed"):
+            listen.main("sighted-review", dict(handle=self.handle))
+        with self.assertRaisesRegex(AudioError, "changed"):
+            listen.main("resume", dict(handle=self.handle, ledger=self.ledger.ledger_id))
+
     def test_matched_split_keeps_shared_gain_and_distinct_same_source_coverage(self):
         data = np.zeros((12000, 2), dtype="<i2")
         data[11000, 0] = 30000
@@ -240,6 +265,19 @@ class Presentation(unittest.TestCase):
             self.assertEqual([v["comparison"]["side"] for v in (left, right)], ["a", "b"])
             self.assertEqual(left["outstanding"], [(0, 12000)])
             self.assertEqual(right["outstanding"], [(0, 12000)])
+
+            # Make the second link individually valid but point back to the
+            # wrong A window. The first member still names this B window.
+            partner = copies[1]
+            partner["comparison"]["partner"] = tail_a
+            partner["request_sha256"] = request_digest(
+                partner, second, b["parent_id"], b["condition"],
+            )
+            with run._db:
+                run._db.execute("UPDATE items SET render=? WHERE item_id=?",
+                                (json.dumps(partner), second))
+            with self.assertRaisesRegex(AudioError, "partners disagree"):
+                run.verify(first)
 
     def test_detected_solo_reaches_the_padded_copy_only_after_binding_checks(self):
         words = np.zeros((80000, 3), dtype="<i2")
@@ -464,6 +502,35 @@ class Presentation(unittest.TestCase):
         self.assertEqual(result["calls"], [])
         self.assertEqual(self.ledger.balance().reserved, 48000)
 
+    def test_resume_offers_only_fitting_items_and_reservation_can_still_defer(self):
+        self.prepare(window_frames=8000, overlap_frames=100)
+        large, small = self.items
+        request = dict(handle=self.handle, ledger=self.ledger.ledger_id)
+        with patch.object(listen, "MAX_TRANSPORT", 12000):
+            self.assertEqual(listen.main("resume", request.copy())["items"], [small])
+        self.ledger.set_policy(Policy(20000, 20000))
+        for _ in range(2):
+            handoff = listen.main("resume", request.copy())
+            self.assertEqual(handoff, dict(handle=self.handle, items=[small]))
+        with Run.open(self.handle) as run:
+            self.assertFalse(run.attempts())
+            self.assertEqual(run.pending(), (large, small))
+
+        # A stale offer cannot spend the balance or consume a retry.
+        self.items = [small]
+        self.ledger.set_policy(Policy(16400, 20000))
+        result = self.present()
+        self.assertIn("deferred", result["error"])
+        self.assertFalse(result["calls"])
+        self.assertFalse(listen.main("resume", request.copy())["items"])
+        self.assertEqual(self.ledger.balance().projected(0), 0)
+
+        self.ledger.set_policy(Policy(20000, 48400))
+        pair, = self.present()["labels"]
+        listen.main("observe", dict(handle=self.handle, **pair, evidence="missing"))
+        self.assertEqual(listen.main("resume", request.copy())["items"], [small])
+        self.assertEqual(listen.main("resume", dict(request, finish=True))["items"], [large])
+
     def test_replacement_after_fetch_blocks_dispatch(self):
         self.prepare()
 
@@ -495,8 +562,12 @@ class Presentation(unittest.TestCase):
             self.assertEqual(run.pending(), tuple(self.items))
         self.assertEqual(self.ledger.balance().charged, 32000)
 
-    def test_throw_after_call_and_successful_retry(self):
-        self.prepare()
+    def test_python_handoff_survives_throw_after_call_and_successful_retry(self):
+        with Run.create("Describe") as run:
+            source = run.source(self.path, raw=RawPCM(**self.source["raw"]))
+            run.add(render(source.select(), run.directory / "copy.wav"))
+            handoff = run.handoff()
+        self.handle, self.items = handoff["handle"], handoff["items"]
         result = self.present(fail=True)
         self.assertIn("uncertain", result["error"])
         self.assertEqual(result["calls"], [24044])

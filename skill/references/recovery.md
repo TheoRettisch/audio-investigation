@@ -16,9 +16,11 @@ order or counts. Continue independent requested file work in sighted contexts.
 2. With the common shell array, run
    `"${listen[@]}" resume '{"handle":"RUN","ledger":"LEDGER"}'`.
    This reconciles interrupted attempts against their original ledgers,
-   verifies pending sources and copies and returns the handle and eligible
-   item IDs. Check the balance again after settlement. An empty list means
-   there is nothing to offer now. Leave completion to private review.
+   verifies pending sources and copies and returns only the handle and IDs
+   that fit together under the destination balance and transfer limit.
+   A large item can stay pending while a smaller one fits. The offer holds
+   no capacity. Check the balance again after settlement. An empty list
+   means there is nothing to offer now. Leave completion to private review.
    Stop on mismatches and resolve them privately. A [concealed listener](pairs.md#listener)
    leaves this to separate review. If a previous ledger is inaccessible,
    only a verified isolated destination can use `"verified_isolated":true`
@@ -61,10 +63,10 @@ and earlier judgments until the original evidence can be verified.
    evidence. Never infer it from a current rank or nearby time.
 3. Check `attempts`, `receipts`, `responses` and `judgments` by item and
    attempt. Flag conflicts and unsettled obligations. The `pending` map
-   includes `unreconciled`, `exhausted` and `eligible` items. Only
-   `resume` supplies IDs for another pass. A receipt without a matched
-   answer remains delivered and unanswered even after full measurement
-   or retry exhaustion.
+   includes `unreconciled`, `exhausted` and `eligible` items. Use `resume`
+   to check which eligible items fit another pass. A receipt without a
+   matched answer remains delivered and unanswered even after full
+   measurement or retry exhaustion.
 4. Read `coverage` by source, channel view and condition. Its `requested`
    union covers registered windows only. Report `presented`, `judged` and
    [numerical](signal-analysis.md#keep-listening-evidence-separate) support
@@ -86,10 +88,16 @@ split both members at shared boundaries and keep one gain. For shorter
 windows on one 48 kHz recording, use e.g.
 `"window_frames":96000,"overlap_frames":24000`. Place suspect events
 around 0.5–1 s into a window when useful.
-Every overlapping frame costs again. The ledger admits only fitting attempts.
-Try smaller pending pieces first when space runs low. Use `finish:true` in
-the JS request only for declared members of an already charged batch.
-Preserve bandwidth for the cue. If no suitable piece fits, pause.
+Every overlapping frame costs again. If the caller reports a deferral,
+no native call ran. Resume to check which items still fit. An unconfirmed
+reservation requires reconciliation before proceeding.
+
+To finish a batch already charged in this conversation, include
+`"finish":true` on both `resume` and the JS request. This limits the offer
+to declared members of underway batches and eligible retries. Retries
+use the upper allowance automatically only for items previously attempted
+in this conversation. Preserve bandwidth for the cue. If no suitable piece
+fits, pause.
 
 ## Handoff and cleanup
 

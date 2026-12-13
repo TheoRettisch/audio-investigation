@@ -59,6 +59,8 @@
   }
 
   const tickets = await call("reserve", {items: wanted, finish})
+  if (tickets?.deferred === true)
+    throw Error("Listening deferred by budget or transfer limit. Resume to check for fitting items.")
   check(Array.isArray(tickets) && tickets.length === wanted.length)
   const pairs = tickets.map(({item, attempt}, i) => {
     check(item === wanted[i] && uuid(attempt))

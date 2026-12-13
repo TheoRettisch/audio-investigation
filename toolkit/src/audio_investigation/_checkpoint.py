@@ -76,6 +76,23 @@ def encode(value):
         raise AudioError("checkpoint_hold", "Expected finite JSON checkpoint data") from exc
 
 
+def source_binding(info):
+    """Keep the locator separate from the recording digest and interpretation."""
+    return Path(info["path"]).resolve(), encode({k: v for k, v in info.items() if k != "path"})
+
+
+def source_bindings(db):
+    """Index the saved inputs once per open run, including completed trials."""
+    bindings = {}
+    for render, in db.execute("SELECT render FROM items"):
+        result = json.loads(render)
+        sections = [s["render"] for s in result["segments"]] if "segments" in result else [result]
+        for section in sections:
+            path, identity = source_binding(section["input"]["source"])
+            bindings.setdefault(path, set()).add(identity)
+    return bindings
+
+
 def verified_mix(result):
     """Check saved channel provenance even for coverage of historical evidence."""
     try:
@@ -96,9 +113,43 @@ def verified_mix(result):
 
 
 def request_digest(result, item, parent, condition):
-    """Bind the checked request to this window without retaining a detector scan."""
+    """Bind the checked request and its private associations to this window."""
     data = encode([item, opaque(parent), condition, result])
     return hashlib.sha256(data.encode()).hexdigest()
+
+
+def _bound_render(row):
+    result = json.loads(row["render"])
+    if "comparison" in result and "request_sha256" not in result:
+        hold("Missing comparison request digest. Reconcile this matched passage")
+    if {"requested_frames", "candidate", "comparison", "request_sha256"}.intersection(result):
+        digest = result.pop("request_sha256", None)
+        if digest != request_digest(result, row["item_id"], row["parent_id"], row["condition"]):
+            hold("Listening request or private link changed. Reconcile this item")
+    return result
+
+
+def saved_render(db, row):
+    """Check both ends of a matched link even when only one item is pending."""
+    result = _bound_render(row)
+    if "comparison" not in result:
+        return result
+    link = result["comparison"]
+    if not isinstance(link, dict):
+        hold("Invalid comparison link")
+    partner = opaque(link.get("partner"))
+    side = link.get("side")
+    if partner == row["item_id"] or side not in ("a", "b"):
+        hold("Invalid comparison side or partner")
+    other = db.execute("SELECT * FROM items WHERE item_id=?", (partner,)).fetchone()
+    if (other is None or row["batch_id"] != row["parent_id"]
+            or other["batch_id"] != row["batch_id"] or other["parent_id"] != row["parent_id"]
+            or other["condition"] != row["condition"]):
+        hold("Missing comparison partner or conflicting batch")
+    expected = dict(link, side="b" if side == "a" else "a", partner=row["item_id"])
+    if encode(_bound_render(other).get("comparison")) != encode(expected):
+        hold("Comparison partners disagree about the matched passage")
+    return result
 
 
 def verify_request(result, selection, mix):

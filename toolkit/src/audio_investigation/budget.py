@@ -158,11 +158,16 @@ class Plan:
 
 def plan(items, balance, *, max_transport_bytes, purpose="ordinary"):
     """Select in request order from an ID -> Size mapping, one transfer per item."""
+    return _plan(((item, size, purpose) for item, size in items.items()), balance, max_transport_bytes)
+
+
+def _plan(proposals, balance, max_transport_bytes):
+    """A continuation can interleave new work and necessary retries."""
     _count(max_transport_bytes, "Per-item base64 limit", 1)
     eligible = []
     deferred = []
     additional = 0
-    for item_id, size in items.items():
+    for item_id, size, purpose in proposals:
         proposed = additional + size.estimated_bytes
         if balance.allows(proposed, purpose=purpose) and size.transport_bytes <= max_transport_bytes:
             eligible.append(item_id)

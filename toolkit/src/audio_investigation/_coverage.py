@@ -1,8 +1,6 @@
 """Half-open source frame coverage, independent of presentation cost."""
 
-import json
-
-from ._checkpoint import encode, hold, verified_mix
+from ._checkpoint import encode, hold, saved_render, verified_mix
 
 
 def _union(intervals):
@@ -106,7 +104,7 @@ def _coverage_sections(db):
                       AND r.evidence='received') AS presented
         FROM items i LEFT JOIN judgments j USING(item_id) ORDER BY i.rowid
     """):
-        yield from _sections(row, json.loads(row["render"]))
+        yield from _sections(row, saved_render(db, row))
 
 
 def coverage(db):
