@@ -7,10 +7,10 @@ the wider trials outside CI and all study data outside the checkout.
 
 ## 1. Reproduce revision 1 and score both stages
 
-- [ ] 1.1 Add an offline runner beside `evaluation/calibration.py` for matched control and marked scans. Pin revision 1, save the manifest, full detail, timings and peak memory, and verify that replay recovers the exact summary keys and omissions. Reject incomplete or misbound detail.
-- [ ] 1.2 Implement family-specific matching and control checks. Use a small independent example with competing matches to verify maximum count, minimum error, duplicate attribution and withheld control credit. Check original indices and rate-derived tolerances on a reordered crop.
-- [ ] 1.3 Derive eligibility and negative exposure from each scan's settings and support. Report full and top-ten recall, misses, exclusions, omissions, timing, duplicates and alarm rates by recording and family. Check the four-mark example and unavailable rates at zero exposure.
-- [ ] 1.4 Document the replay commands in the [protocol](../../../docs/research/artifact-calibration.md). Run both development seeds in fresh temporary directories and reconcile any differences from the [study](design.md#context), including the six unsupported marks and zero default top-ten matches. Record versions and keep historical scores out of regression assertions.
+- [x] 1.1 Add an offline runner beside `evaluation/calibration.py` for matched control and marked scans. Pin revision 1, save the manifest, full detail, timings and peak memory, and verify that replay recovers the exact summary keys and omissions. Reject incomplete or misbound detail.
+- [x] 1.2 Implement family-specific matching and control checks. Use a small independent example with competing matches to verify maximum count, minimum error, duplicate attribution and withheld control credit. Check original indices and rate-derived tolerances on a reordered crop.
+- [x] 1.3 Derive eligibility and negative exposure from each scan's settings and support. Report full and top-ten recall, misses, exclusions, omissions, timing, duplicates and alarm rates by recording and family. Check the four-mark example and unavailable rates at zero exposure.
+- [x] 1.4 Document the replay commands in the [protocol](../../../docs/research/artifact-calibration.md). Run both development seeds in fresh temporary directories and reconcile any differences from the [study](design.md#context), including the six unsupported marks and zero default top-ten matches. Record versions and keep historical scores out of regression assertions.
 
 ## 2. Reserve recordings and prepare independent controls
 

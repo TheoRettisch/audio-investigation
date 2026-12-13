@@ -62,7 +62,9 @@ def event_pairs(directory, seed):
     marks = []
 
     def mark(channel, family, start, length, **params):
+        before = clean[start - RATE // 50:start, channel]
         marks.append(dict(channel=channel, family=family, start=start, stop=start + length,
+                          anchor=start, preceding_20ms_rms_fs=float(np.sqrt(np.mean(before**2))),
                           **params))
 
     for channel in (0, 1):
@@ -82,10 +84,10 @@ def event_pairs(directory, seed):
             marked[f:f + length, channel] = clean[f - length:f, channel]
             mark(channel, "repeat", f, length, previous_start=f - length)
         marked[168000:168240, channel] += rng.uniform(-0.4, 0.4, 240)
-        mark(channel, "burst", 168000, 240)
+        mark(channel, "burst", 168000, 240, uniform_bound_fs=0.4)
         n = np.arange(2400)
         marked[180000:182400, channel] += 0.5 * np.cos(2 * np.pi * n / 16) * np.exp(-n / 480)
-        mark(channel, "ringing", 180000, 2400, frequency_hz=3000, decay_ms=10)
+        mark(channel, "ringing", 180000, 2400, frequency_hz=3000, decay_ms=10, peak_fs=0.5)
 
     for name, data in (("clean", clean), ("marked", marked)):
         path = directory / f"{name}.wav"
@@ -93,8 +95,11 @@ def event_pairs(directory, seed):
         decoded, rate = sf.read(path)
         if rate != RATE or not np.array_equal(decoded, data):
             raise ValueError("Fixture failed round-trip verification")
+    labels = ["negative", "negative", "ambiguous", "intentional", "intentional"]
     return dict(rate_hz=RATE, frames=count, marks=marks,
-                channels=["quiet noise", "dense noise", "periodic", "intentional", "silent"])
+                channels=["quiet noise", "dense noise", "periodic", "intentional", "silent"],
+                control_regions=[dict(channel=i, start=0, stop=count, label=label)
+                                 for i, label in enumerate(labels)])
 
 
 if __name__ == "__main__":
@@ -104,6 +109,8 @@ if __name__ == "__main__":
     directory = Path(tempfile.mkdtemp(prefix="artifact-calibration-"))
     report = {
         "seed": args.seed,
+        "recording": f"synthetic-{args.seed}", "session": "generated-noise-and-attacks",
+        "split": "development",
         "environment": dict(python=platform.python_version(), numpy=np.__version__,
                             scipy=version("scipy"), soundfile=sf.__version__,
                             libsndfile=sf.__libsndfile_version__),
