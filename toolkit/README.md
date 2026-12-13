@@ -605,6 +605,42 @@ local to that scan. Use `source_index`, `channel_role`, absolute
 interval, missing context, signed values, references, thresholds and timing
 precision. On MP3 the clock and all comparisons refer to decoded samples.
 
+### Prepare a candidate solo
+
+Continue the example with the omitted `early` record. For a shortlisted
+event use the chosen record from `found["candidates"]` with its own parent
+summary. Keep the compact binding private. It can travel through JSON
+without the rest of the candidate list.
+
+```python
+from audio_investigation import candidate_binding, candidate_selection, map_interval, render
+
+binding = candidate_binding(detail["summary"], early)
+with open_audio("events.pcm", raw=raw) as source:
+    solo, event = candidate_selection(source, binding, before_frames=14400, after_frames=11999)
+    copy = render(solo, "early.wav", speed=0.25, rate_hz=24000, leading_frames=2400)
+
+print(solo.channels, solo.start_frame, solo.stop_frame)  # (2,) 48000 72000
+print(event["event_frames"])   # [60000, 60001)
+print(event["before_frames"])  # requested 14400, actual 12000, missing 2400
+print(map_interval(copy, 26400, 26402))  # source frames [60000, 60001)
+print(map_interval(copy, 0, 2400))       # None
+```
+
+`candidate_selection` checks the open recording, reconstructed scan,
+method revision, settings, scan IDs and event key before returning a
+selection for [rendering](#render-a-listening-copy). Reopen the same path
+with the same interpretation. Use absolute paths across working directories.
+Changed bytes, a different raw clock, an unselected channel or an event
+outside the scan fail with `invalid_selection`. This check binds reported
+coordinates to the scan without rerunning the detector.
+
+Both margins default to zero and take nonnegative integer **source**
+frames. Only context can shrink at a scan boundary. Check `before_frames`
+and `after_frames` for missing context. Keep the returned `event` with the
+render result for review. Padding counts **output** frames and supplies
+no source evidence. Preparation alone gives no listening judgment.
+
 ### Choose sensitivity and check support
 
 Revision 1 uses provisional screening settings. Python keywords replace

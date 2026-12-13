@@ -6,11 +6,13 @@ import heapq
 import json
 import math
 from numbers import Real
+from pathlib import Path
 
 import numpy as np
 
 from ._details import LocalOutput
 from ._formats import AudioError
+from ._input import AudioSource
 from ._levels import _missing
 from ._results import integer_setting, investigation_result, memory_guard
 from ._selection import Selection
@@ -180,8 +182,83 @@ def _scan_id(view, settings):
     # detector settings independently of destination and review budget.
     source = view.summary()
     del source["source"]["path"]
-    binding = ["events", _REVISION, source, settings]
+    binding = ["events", _REVISION, source, {k: v for k, v in settings.items() if k != "limit"}]
     return hashlib.sha256(json.dumps(binding, sort_keys=True, allow_nan=False).encode()).hexdigest()
+
+
+def _event_key(hit):
+    return f"{hit['source_index']}/{hit['category']}/{hit['start_frame']}/{hit['stop_frame']}"
+
+
+def candidate_binding(summary, candidate):
+    """Package one shortlist or detail record for checking against an open source."""
+    try:
+        return {
+            "input": summary["input"], "method": summary["method"], "settings": summary["settings"],
+            "scan_id": summary["findings"]["scan_id"], "candidate": candidate,
+        }
+    except (KeyError, TypeError) as exc:
+        raise AudioError("invalid_selection", "Supply the parent event scan summary") from exc
+
+
+def _checked_event(source, binding):
+    try:
+        parent = binding["input"]
+        bounds = parent["selection"]
+        view = source.select(bounds["start_frame"], bounds["stop_frame"], bounds["channels"])
+        actual = view.summary()
+        # Run.source anchors relative paths, without resolving symlinks or '..'.
+        path = parent["source"]["path"]
+        if Path(path).absolute() != Path(source.metadata.path).absolute():
+            raise AudioError("invalid_selection", "Candidate recording path differs from the scan")
+        actual["source"]["path"] = path
+        if json.dumps(actual, sort_keys=True) != json.dumps(parent, sort_keys=True):
+            raise AudioError("invalid_selection", "Recording, interpretation or scan selection changed")
+
+        method = binding["method"]
+        if (method["name"] != "events" or type(method["revision"]) is not int
+                or method["revision"] != _REVISION):
+            raise AudioError("invalid_selection", "Unsupported candidate scan method or revision")
+        identifier = _scan_id(view, binding["settings"])
+        hit = binding["candidate"]
+        if identifier != binding["scan_id"] or identifier != hit["scan_id"]:
+            raise AudioError("invalid_selection", "Candidate does not match the event scan")
+        index, start, stop = hit["source_index"], hit["start_frame"], hit["stop_frame"]
+        if type(index) is not int or index not in view.channels:
+            raise AudioError("invalid_selection", "Candidate channel was not scanned")
+        if (type(start) is not int or type(stop) is not int
+                or not view.start_frame <= start < stop <= view.stop_frame):
+            raise AudioError("invalid_selection", "Candidate interval must lie within the scan")
+        if (hit["category"] not in _ORDER or hit["key"] != _event_key(hit)
+                or hit["channel_role"] != source.metadata.channel_roles[index]
+                or type(hit["anchor_frame"]) is not int or not start <= hit["anchor_frame"] < stop):
+            raise AudioError("invalid_selection", "Inconsistent candidate key, channel or anchor")
+        return view, hit
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise AudioError("invalid_selection", "Supply a complete event scan and candidate binding") from exc
+
+
+def candidate_selection(source, binding, *, before_frames=0, after_frames=0):
+    """Return a renderable solo and its separate event and source-frame context."""
+    if not isinstance(source, AudioSource):
+        raise AudioError("invalid_selection", "Supply a recording from open_audio()")
+    source._check_open()
+    before = integer_setting(before_frames, "before_frames", 0)
+    after = integer_setting(after_frames, "after_frames", 0)
+    view, hit = _checked_event(source, binding)
+    start, stop = hit["start_frame"], hit["stop_frame"]
+    solo = source.select(max(view.start_frame, start - before), min(view.stop_frame, stop + after),
+                         [hit["source_index"]])
+
+    def margin(requested, actual):
+        return {"requested": requested, "actual": actual, "missing": requested - actual}
+
+    return solo, {
+        "scan_id": hit["scan_id"], "key": hit["key"], "source_index": hit["source_index"],
+        "event_frames": [start, stop],
+        "before_frames": margin(before, start - solo.start_frame),
+        "after_frames": margin(after, solo.stop_frame - stop),
+    }
 
 
 def _order(hit):
@@ -204,7 +281,7 @@ def _rank(scan, limit, details):
             ambiguous = category == "zero_run" or hit["evidence"].get("ambiguity")
             hit.update(
                 scan_id=identifier,
-                key=f"{index}/{category}/{hit['start_frame']}/{hit['stop_frame']}",
+                key=_event_key(hit),
                 channel_role=info.channel_roles[index],
                 anchor_seconds=hit["anchor_frame"] / info.rate_hz,
                 demotion=2 if ambiguous else int(bool(hit["edge_flags"])),

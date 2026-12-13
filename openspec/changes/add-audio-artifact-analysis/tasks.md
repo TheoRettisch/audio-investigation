@@ -41,10 +41,10 @@ where a new caller or evidence boundary can fail.
 
 ## 5. Candidate excerpts and listening transformations
 
-- [ ] 5.1 Add [candidate selection](specs/listening-excerpts/spec.md) to the toolkit. Reconstruct the scan binding and constrain only the requested context. Verify the solo, missing margin and retained event bounds. Reject replaced bytes, a changed raw clock, mismatched scan, unselected channel and out-of-range event before rendering.
-- [ ] 5.2 Connect the checked selector to `skill/scripts/listen.py` preparation. Extend the caller checks with a detected, reordered and cropped impulse. Decode the slowed padded copy, check placement near output frame 26400 and map its interval back to [60000, 60001). Verify padding has no source, the initial judgment survives and a rejected binding adds no item or charge.
-- [ ] 5.3 Exercise a candidate in a split overlap through the real planner. Check both item intersections and maps, single source coverage per matching view and separate presentation costs using existing run and budget helpers. Verify the private association stays out of concealed handoffs.
-- [ ] 5.4 Document the Python handoff and extend diagnostic guidance for a measured high band. Run the localized 17 kHz burst and matched 13 kHz control through the chosen band, −15 kHz shift and half speed. Check encoded 1 kHz amplitude, control rejection, common gain, temporal mapping and edge limits. Verify an unsuitable direct rate cannot silently lose the cue.
+- [x] 5.1 Add [candidate selection](specs/listening-excerpts/spec.md) to the toolkit. Reconstruct the scan binding and constrain only the requested context. Verify the solo, missing margin and retained event bounds. Reject replaced bytes, a changed raw clock, mismatched scan, unselected channel and out-of-range event before rendering.
+- [x] 5.2 Connect the checked selector to `skill/scripts/listen.py` preparation. Extend the caller checks with a detected, reordered and cropped impulse. Decode the slowed padded copy, check placement near output frame 26400 and map its interval back to [60000, 60001). Verify padding has no source, the initial judgment survives and a rejected binding adds no item or charge.
+- [x] 5.3 Exercise a candidate in a split overlap through the real planner. Check both item intersections and maps, single source coverage per matching view and separate presentation costs using existing run and budget helpers. Verify the private association stays out of concealed handoffs.
+- [x] 5.4 Document the Python handoff and extend diagnostic guidance for a measured high band. Run the localized 17 kHz burst and matched 13 kHz control through the chosen band, −15 kHz shift and half speed. Check encoded 1 kHz amplitude, control rejection, common gain, temporal mapping and edge limits. Verify an unsuitable direct rate cannot silently lose the cue.
 
 ## 6. Specialist guidance and installed skill
 

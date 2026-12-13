@@ -12,7 +12,13 @@ import unittest
 import wave
 from unittest.mock import patch
 
-from audio_investigation import AudioError, RawPCM, _input, render
+import numpy as np
+import soundfile as sf
+
+from audio_investigation import (
+    AudioError, RawPCM, _input, candidate_binding, detect_events, map_interval, map_position,
+    open_audio, render,
+)
 from audio_investigation.ledger import Ledger
 from audio_investigation.recovery import Run
 
@@ -62,6 +68,7 @@ class Presentation(unittest.TestCase):
         plan = listen.prepare(**self.source, **options)
         self.handle = plan["handle"]
         self.items = plan["items"]
+        return plan
 
     def present(self, *, change=None, identified=False, fail=False):
         request = dict(handle=self.handle, ledger=self.ledger.ledger_id, items=self.items)
@@ -99,14 +106,99 @@ class Presentation(unittest.TestCase):
             self.assertEqual(copy["output"]["frame_count"], 4 * 2401)
             self.assertEqual(run.coverage()[1]["unheard"], [(2400, 4801)])
 
-    def test_split_preparation_and_resume_validate_the_recording_once_per_action(self):
+    def test_detected_solo_reaches_the_padded_copy_only_after_binding_checks(self):
+        words = np.zeros((80000, 3), dtype="<i2")
+        words[60000] = [-24576, 0, 24576]
+        words[54000, 1] = 32767
+        words.tofile(self.path)
+        self.source["raw"].update(rate_hz=48000, channels=3)
+        self.prepare(start_frame=48000, stop_frame=76800, channels=[2, 0])
+        pair, = self.present()["labels"]
+        listen.main("observe", dict(handle=self.handle, **pair, evidence="received", answer="quiet"))
+        balance = self.ledger.balance()
+
+        with open_audio(self.path, raw=RawPCM(**self.source["raw"])) as source:
+            scan = detect_events(source.select(48000, 76800, [2, 0])).summary()
+        hit, = (h for h in scan["findings"]["candidates"]
+                if h["category"] == "impulse" and h["source_index"] == 2)
+        binding = candidate_binding(scan, hit)
+        request = dict(**self.source, handle=self.handle, candidate_binding=binding,
+                       before_frames=14400, after_frames=11999, speed=0.25,
+                       rate_hz=24000, leading_frames=2400)
+        with self.assertRaisesRegex(AudioError, "scan"):
+            listen.prepare(**{**request, "candidate_binding": dict(binding, scan_id="other")})
+        for conflict in (dict(channels=[0]), dict(seconds=[1, 1.5]), dict(mix=[-1])):
+            with self.subTest(conflict=conflict), self.assertRaisesRegex(ValueError, "candidate"):
+                listen.prepare(**request, **conflict)
+        with Run.open(self.handle) as run:
+            self.assertEqual(run.pending(), ())
+            self.assertEqual({p.stem for p in run.directory.glob("*.wav")}, {pair["item"]})
+        self.assertEqual(self.ledger.balance(), balance)
+
+        result = listen.main("prepare", json.loads(json.dumps(request)))
+        item, = result["items"]
+        event = result["candidate"]
+        self.assertEqual(event["key"], hit["key"])
+        self.assertEqual(event["before_frames"]["missing"], 2400)
+        self.assertEqual(event["excerpts"][item]["intersection_frames"], [60000, 60001])
+        with Run.open(self.handle) as run:
+            self.assertEqual(run.review()["judgments"][pair["item"]]["answer"], "quiet")
+            self.assertEqual(run.pending(), (item,))
+            followup = run.coverage()[1]
+            self.assertEqual(followup["condition"], "prompted")
+            self.assertEqual(followup["unheard"], [(48000, 72000)])
+            copy = run.verify(item)
+            self.assertEqual(copy["input"]["selection"]["channels"], [2])
+            self.assertEqual(copy["mapping"], event["excerpts"][item]["mapping"])
+            audio, rate = sf.read(copy["output"]["path"])
+            self.assertEqual((rate, audio.shape), (24000, (50400,)))
+            peak = int(np.argmax(abs(audio)))
+            self.assertAlmostEqual(peak, 26400, delta=1)
+            self.assertGreater(audio[peak], 0.7)
+            self.assertIsNone(map_interval(copy, 0, 2400))
+            self.assertEqual(map_position(copy, 26400)["source_frame"], 60000)
+            mapped = map_interval(copy, 26400, 26402)
+            self.assertEqual((mapped["source_start_frame"], mapped["source_stop_frame"]),
+                             (60000, 60001))
+        self.assertEqual(self.ledger.balance(), balance)
+
+    def test_split_candidate_maps_and_costs_with_one_validation_per_action(self):
+        words = np.fromfile(self.path, dtype="<i2").reshape(-1, 2)
+        words[3800:4280, 1] = 0
+        words.tofile(self.path)
+        with open_audio(self.path, raw=RawPCM(**self.source["raw"])) as source:
+            scan = detect_events(source.select(channels=[1])).summary()
+        gap, = (h for h in scan["findings"]["candidates"] if h["category"] == "gap")
         with patch.object(_input, "_validate", wraps=_input._validate) as validate:
-            self.prepare(window_frames=1600, overlap_frames=100)
-            self.assertGreater(len(self.items), 1)
+            plan = self.prepare(candidate_binding=candidate_binding(scan, gap),
+                                before_frames=2800, after_frames=3120, leading_frames=120,
+                                window_frames=3000, overlap_frames=600)
             self.assertEqual(validate.call_count, 1)
             handoff = listen.main("resume", dict(handle=self.handle, ledger=self.ledger.ledger_id))
-            self.assertEqual(handoff["items"], self.items)
+            self.assertEqual(handoff, dict(handle=self.handle, items=self.items))
             self.assertEqual(validate.call_count, 2)
+
+        first, second, tail = self.items
+        excerpts = plan["candidate"]["excerpts"]
+        self.assertIsNone(excerpts[tail]["intersection_frames"])
+        # The gap straddles the end of [1000, 4000) and fits inside [3400, 6400).
+        with Run.open(self.handle) as run:
+            for item, output, expected in (
+                (first, (2920, 3120), [3800, 4000]),
+                (second, (520, 1000), [3800, 4280]),
+            ):
+                self.assertEqual(excerpts[item]["intersection_frames"], expected)
+                attempt = run.reserve(item, max_transport_bytes=listen.MAX_TRANSPORT)
+                copy = run.dispatch(item, attempt)
+                self.assertEqual(excerpts[item]["mapping"], copy["mapping"])
+                mapped = map_interval(copy, *output)
+                self.assertEqual([mapped["source_start_frame"], mapped["source_stop_frame"]], expected)
+                listen.observe(run, item, attempt, "received", answer="simulated")
+                self.assertEqual(self.ledger.attempt(attempt)["estimated_bytes"], 3120 * 4)
+            view, = run.coverage()
+            self.assertEqual(view["judged"], [(1000, 6400)])
+            self.assertEqual(view["unheard"], [(6400, 7400)])
+            self.assertEqual(self.ledger.balance().charged, 2 * 3120 * 4)
         with self.assertRaisesRegex(AudioError, "changed"), Run.resume(self.handle) as run:
             self.path.write_bytes(bytes(self.path.stat().st_size))
             run.handoff()

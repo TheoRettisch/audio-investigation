@@ -14,7 +14,7 @@ import shutil
 import sys
 from uuid import uuid4
 
-from audio_investigation import RawPCM, render_group
+from audio_investigation import RawPCM, candidate_selection, render_group
 from audio_investigation.budget import MIB, Size, forecast, split
 from audio_investigation.ledger import Ledger
 from audio_investigation.recovery import Run
@@ -22,6 +22,7 @@ from audio_investigation.recovery import Run
 
 MAX_TRANSPORT = MIB
 CHUNK = 24576  # base64 characters, aligned to three-byte input groups
+_UNSET = object()
 
 
 def estimate(selection, frames, options):
@@ -85,16 +86,36 @@ def preparation(question, *, handle=None, protected=None):
         rollback.pop_all()
 
 
+def _excerpt(event, mapping):
+    start, stop = event["event_frames"]
+    first = max(start, mapping["source_start_frame"])
+    end = min(stop, mapping["source_stop_frame"])
+    return dict(intersection_frames=[first, end] if first < end else None, mapping=mapping)
+
+
 def prepare(path, *, raw=None, start_frame=None, stop_frame=None, channels=None,
-            seconds=None, handle=None,
+            seconds=None, handle=None, candidate_binding=_UNSET,
             question="What do you hear?", condition="initial",
             window_frames=None, overlap_frames=None, **options):
     options.setdefault("rate_hz", 24000)
     description = None if raw is None else RawPCM(**raw)
     with preparation(question, handle=handle) as run:
         source = run.source(path, raw=description)
-        selection = select(source, start_frame=start_frame, stop_frame=stop_frame,
-                           channels=channels, seconds=seconds)
+        event = None
+        if candidate_binding is _UNSET:
+            if "before_frames" in options or "after_frames" in options:
+                raise ValueError("Source context requires a candidate binding")
+            selection = select(source, start_frame=start_frame, stop_frame=stop_frame,
+                               channels=channels, seconds=seconds)
+        else:
+            manual = (start_frame, stop_frame, channels, seconds)
+            if "mix" in options or any(value is not None for value in manual):
+                raise ValueError("A candidate defines its own interval and solo channel")
+            selection, event = candidate_selection(
+                source, candidate_binding, before_frames=options.pop("before_frames", 0),
+                after_frames=options.pop("after_frames", 0),
+            )
+            condition = "prompted"
         plan = windows(selection, options, window_frames, overlap_frames)
         results = render_group([
             (source.select(w.start_frame, w.stop_frame, selection.channels),
@@ -113,8 +134,15 @@ def prepare(path, *, raw=None, start_frame=None, stop_frame=None, channels=None,
                     if w.item_id not in saved:
                         (run.directory / f"{w.item_id}.wav").unlink(missing_ok=True)
             raise
-        return dict(handle=run.handle, items=[w.item_id for w in plan],
-                    selection=selection.summary()["selection"])
+        response = dict(handle=run.handle, items=[w.item_id for w in plan],
+                        selection=selection.summary()["selection"])
+        if event is not None:
+            # Only the sighted coordinator gets the link to the detector evidence.
+            response["candidate"] = dict(event, excerpts={
+                w.item_id: _excerpt(event, result["mapping"])
+                for w, result in zip(plan, results, strict=True)
+            })
+        return response
 
 
 def pairs(reference, candidate, positive, **options):

@@ -7,7 +7,10 @@ from unittest.mock import patch
 import numpy as np
 import soundfile as sf
 
-from audio_investigation import AudioError, RawPCM, detect_events, local_output, open_audio
+from audio_investigation import (
+    AudioError, RawPCM, candidate_binding, candidate_selection, detect_events, local_output,
+    open_audio,
+)
 
 
 def candidates(view, **options):
@@ -192,6 +195,55 @@ class Events(unittest.TestCase):
         for hit in more["candidates"]:
             self.assertIn(hit, detail["records"])
             self.assertEqual(hit["scan_id"], one["scan_id"])
+        # An omitted record is usable without reranking or widening the scan.
+        early = next(h for h in detail["records"] if h["start_frame"] == 5000)
+        with open_audio(self.path) as source:
+            solo, _ = candidate_selection(source, candidate_binding(detail["summary"], early))
+            self.assertEqual(solo.samples.item(), -0.2)
+
+    def test_candidate_preserves_event_and_clips_only_context_to_scan(self):
+        words = np.zeros((80000, 3), dtype="<i2")
+        words[60000] = [-24576, 32767, 24576]
+        self.path.write_bytes(words.tobytes())
+        raw = RawPCM(48000, 3, "s16le", "interleaved")
+        with open_audio(self.path, raw=raw) as source:
+            scan = detect_events(source.select(48000, 76800, [2, 0]), transient_db=21).summary()
+        hit = next(h for h in scan["findings"]["candidates"]
+                   if h["category"] == "impulse" and h["source_index"] == 2)
+        binding = candidate_binding(scan, hit)
+        with open_audio(self.path, raw=raw) as source:
+            solo, event = candidate_selection(source, binding, before_frames=14400, after_frames=11999)
+            self.assertEqual((solo.start_frame, solo.stop_frame, solo.channels), (48000, 72000, (2,)))
+            self.assertEqual(solo.samples[12000, 0], 0.75)
+            self.assertEqual(event["event_frames"], [60000, 60001])
+            self.assertEqual(event["before_frames"], dict(requested=14400, actual=12000, missing=2400))
+            self.assertEqual(event["after_frames"], dict(requested=11999, actual=11999, missing=0))
+            for options in (dict(before_frames=True), dict(after_frames=-1), dict(before_frames=1.5)):
+                with self.subTest(options=options), self.assertRaises(AudioError) as caught:
+                    candidate_selection(source, binding, **options)
+                self.assertEqual(caught.exception.code, "invalid_analysis")
+
+            for changes in (
+                dict(settings=dict(scan["settings"], transient_db=18)),
+                dict(method=dict(scan["method"], revision=0)),
+                dict(scan_id="other"),
+                dict(candidate=dict(hit, scan_id="other")),
+                dict(candidate=dict(hit, key="0/impulse/60000/60001")),
+                dict(candidate=dict(hit, source_index=1, key="1/impulse/60000/60001")),
+                dict(candidate=dict(hit, stop_frame=76801, key="2/impulse/60000/76801")),
+            ):
+                with self.subTest(changes=changes), self.assertRaises(AudioError) as caught:
+                    candidate_selection(source, {**binding, **changes})
+                self.assertEqual(caught.exception.code, "invalid_selection")
+
+        with open_audio(self.path, raw=RawPCM(44100, 3, "s16le", "interleaved")) as source:
+            with self.assertRaisesRegex(AudioError, "interpretation"):
+                candidate_selection(source, binding)
+        words[0, 1] = 1  # Same shape, even the samples in the crop still agree.
+        self.path.write_bytes(words.tobytes())
+        with open_audio(self.path, raw=raw) as source:
+            with self.assertRaisesRegex(AudioError, "Recording"):
+                candidate_selection(source, binding)
 
     def test_validate_settings_before_insufficient_support(self):
         sf.write(self.path, np.zeros(1), 48000, subtype="DOUBLE")

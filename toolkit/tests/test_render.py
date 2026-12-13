@@ -157,8 +157,9 @@ class ListeningCopies(unittest.TestCase):
     def test_isolated_translation_and_images(self):
         t = np.arange(14400) / 48000
         # Both tones would produce 2 kHz with an unfiltered cosine mixer.
-        tones = [0.5 * np.cos(2 * np.pi * f * t) for f in (17000, 13000)]
-        sf.write(self.path, np.column_stack(tones), 48000, subtype="DOUBLE")
+        tones = np.column_stack([0.5 * np.cos(2 * np.pi * f * t) for f in (17000, 13000)])
+        tones[:2400] = tones[12000:] = 0
+        sf.write(self.path, tones, 48000, subtype="DOUBLE")
         with open_audio(self.path) as source:
             for rate, speed in ((48000, 1), (16000, 1), (16000, 0.5)):
                 output = self.directory / f"{rate}-{speed}.wav"
@@ -171,10 +172,20 @@ class ListeningCopies(unittest.TestCase):
                 if rate == 48000:
                     # An unwanted sum component at 32 kHz folds to 16 kHz.
                     self.assertLess(amplitude(probe, rate, 16000), 0.0005)
-            ops = result["operations"]
-            self.assertEqual([op["op"] for op in ops[:3]], ["mix", "translate", "resample"])
-            self.assertEqual(ops[1]["source_band_hz"], [16500, 17500])
-            self.assertEqual(ops[1]["shift_hz"], -15000)
+                if speed == 0.5:
+                    ops = result["operations"]
+                    self.assertEqual([op["op"] for op in ops[:3]], ["mix", "translate", "resample"])
+                    self.assertEqual(ops[1]["source_band_hz"], [16500, 17500])
+                    self.assertEqual(ops[1]["shift_hz"], -15000)
+                    # A steady line alone cannot expose uncompensated translation delay.
+                    # At 16 kHz the 50–250 ms burst now spans 100–500 ms.
+                    center = np.average(np.arange(len(audio)), weights=audio[:, 0] ** 2)
+                    self.assertAlmostEqual(center, 4800, delta=1)
+                    region = map_interval(result, 1600, 8000)
+                    self.assertEqual((region["source_start_frame"], region["source_stop_frame"]),
+                                     (2400, 12000))
+                    self.assertFalse(region["filter_edge"])
+                    self.assertTrue(map_position(result, 0)["filter_edge"])
 
     def test_band_needs_transition_room_at_each_stage(self):
         sf.write(self.path, [0.0], 48000)
