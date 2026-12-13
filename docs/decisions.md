@@ -145,7 +145,8 @@ uses provisional defaults. The installed caller's 1 MiB base64 item
 limit is separate from the conversation allowance and the [4 MiB planning
 example](../toolkit/README.md#plan-listening-work-offline). The [synthetic
 observations of 12 December](research/native-listening.md#what-the-experiments-found)
-apply to that model, interface and material. Release verification remains open.
+apply to that model, interface and material. The [0.1 readiness review](listening-evaluation.md#release-review-on-13-december-2026)
+passed for `e126a9c` on the tested WSL installation and single-item audio path.
 
 ## Proposals and open questions
 
@@ -154,7 +155,7 @@ documented alongside the methods they inform.
 
 | Area | What remains to decide or verify |
 | --- | --- |
-| [Release verification](roadmap.md#verification-strategy) | Verify installed routing, live presentation, unavailable audio and isolated continuation for the reviewed revision. The [later milestones](roadmap.md#later-milestones) remain tentative. |
+| [Release verification](roadmap.md#verification-strategy) | Repeat affected checks when the model, interface or installation changes. The [later milestones](roadmap.md#later-milestones) remain tentative. |
 | [Native listening experiments](research/native-listening.md#what-the-experiments-found) | Validate the audio budget and context isolation, investigate late misses and replicate stereo results as the interface evolves. |
 | [Project interfaces](architecture.md#project-integrations) and [private memory](architecture.md#evidence-and-private-memory) | Decide adapter paths, capability schema and command contracts. Select long-term storage formats and controls for reviewing and revising preferences. |
 | [Acoustic methods](acoustics.md) | Evaluate alignment confidence, filter compensation limits and prediction errors against repeat measurements. Keep the estimator, position layout, band definitions and numerical cutoffs provisional. Consider simultaneous microphones if changes over time confound sequential measurements. |

@@ -1,7 +1,8 @@
 # Roadmap
 
-The [decision record](decisions.md) sets direction. The scope of 0.1 is
-agreed. Release verification is still in progress. Use the [OpenSpec
+The [decision record](decisions.md) sets direction. The installed build
+at `e126a9c` [passed the 0.1 readiness review](listening-evaluation.md#release-review-on-13-december-2026).
+Versioning and publication remain separate. Use the [OpenSpec
 workspace](../openspec/changes/) for actual changes and status. Roadmap
 names and later milestone numbers are planning proposals.
 
@@ -79,9 +80,9 @@ checks on the [installed workflow](listening-evaluation.md) for release.
 
 6. **Skill integration and release verification** — `add-audio-investigation-skill`
 
-   Complete routing, progressive disclosure and end-to-end evaluation.
-   Verify proportionate answers, truthful reporting of evidence and limits,
-   and recovery across the release scenarios before declaring readiness.
+   The [eight requests](listening-evaluation.md#requests-to-send) checked
+   routing, proportionate answers, evidence and limits, including live
+   recovery and deliberately unavailable presentation.
 
 ## Verification strategy
 

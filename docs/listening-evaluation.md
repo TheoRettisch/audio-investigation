@@ -588,6 +588,54 @@ originals and requested exports. Keep only a nonprivate summary in the
 repository. Continue independent checks when blocked. All four gates must
 pass for readiness. Versioning and publication are separate.
 
+## Release review on 13 December 2026
+
+**Ready for the 0.1 offline analyst scope.** Revision `e126a9c` passed
+all four gates and eight requests with no outstanding release blockers.
+This decision covers the linked skill and editable toolkit 0.1.0.dev0
+on WSL2 with Ubuntu 26.04 LTS. Versioning and publication remain separate.
+
+The live evidence comes from section 4 of `add-audio-investigation-skill`.
+The user-initiated Codex sessions
+reported `gpt-6.3-astra`. Each live call used one item through
+`functions.exec` and `audio()`. The toolkit and caller code were unchanged
+between those checks and final integration. The revised first-use ledger
+instructions were checked with isolated stores after the live passes.
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| Installed access | Passed | Fresh explicit invocation outside the checkout reached `inspect` alone. Python and CLI each matched stored samples on an asymmetric crop in channel order 2, 0. Checked missing raw rate, named outputs and source digests. Rechecked the link, import, CLI and `pip check`. |
+| Offline integration | Passed | All 176 toolkit and 15 installed caller tests passed without skips, as did strict change validation. File-only checks covered levels, detail, plots and a slowed solo without listening state. Simulated failures preserved committed work and exposed missing coverage. |
+| Presentation and continuity | Passed | Live requests 1, 3, 4 and 6 had identifiable audio and matching saved responses. One ledger covered multiple runs. Verified the isolated destination balance, the original charges and no remaining reservations. Disabled presentation and induced loss were checked separately. |
+| Usability and reporting | Passed | Walked setup through recovery. Short requests stayed focused. Follow-ups preserved the original evidence, distinguished measurements from impressions and left uncertain causes open. |
+
+| [Request](#requests-to-send) | Result | Evidence and limits |
+| --- | --- | --- |
+| 1. Direct impression | Passed | Unprimed live session. After path clarification, the full normal-speed mono item received one brief answer and one charge. This session opened in the checkout. Discovery elsewhere was verified separately. |
+| 2. Omitted click | Passed | Offline, then a prompted live solo. Ten channel 3 gaps filled the shortlist. The impulse was among 138 omitted detections. Full detail, waveform and control located the +0.5 FS excursion at channel 0 frame 54611. The solo retained the scan and both margins. |
+| 3. Suspected dropout | Passed | Sighted live check. The first impression stayed uncertain. Channel 1 had 480 consecutive zeros (10 ms) between active flanks. The control was nonzero. Intent, lost frames and playback failure remain open. |
+| 4. High band | Passed | Sighted live follow-up to the spectrogram and source measurement. Shifting 17 kHz by −15 kHz before half speed gave 1 kHz. Verified the source map and 13 kHz control rejection. Only the transformed copy supports the impression. |
+| 5. Alignment | Passed | Offline. Weak competing fits within ±480 frames yielded no shift or aligned plot. The independent lead-in explained +120 of +144 frames, leaving +24 on 47,880 paired frames if timing transfers. Target similarity was weak and screening remains provisional. |
+| 6. Continuation | Passed | Live isolated handoff. Only the pending item ran. Both answers survived and two further reconciliations added no cost. Separately, simulated middle loss left [5000, 8000) unheard. Only the missing item was retried. |
+| 7. Mix and solo | Passed | Presentation disabled before preparation. The mix over [48000, 76800) stayed unheard with no run, receipt or charge. The −9.0309 dBFS RMS measurement applied only to source channel 2. |
+| 8. Ambiguous attack | Passed | Independent offline review with the origin withheld. Four attacks matched the control sample for sample. The spacing suggested intentional sound, while a shared fault remained possible. A narrower time cue could identify the target. |
+
+**Detector revision 1 stays in place.** The [calibration decisions](research/artifact-calibration.md#release-decisions-on-13-december-2026)
+remain separate.
+
+- **Family-first ranking — insufficient evidence.** No paired holdout
+  gain was available. Keep class order and ten places across channels.
+  General shortlist quality remains unresolved.
+- **Wider repeat search — insufficient evidence.** No verified holdout
+  witnesses or recall changes were available. Keep 64, 128 and 256 frames.
+
+These checks used generated material. Representative project recordings,
+reserved validation sessions, grouped delivery, real compaction and live
+loss replication were outside this review. The live checks establish
+delivery and attributable judgments. General perceptual accuracy and
+human audibility remain open. Repeat affected checks when the interface,
+model or installation changes.
+
 ## Compare event positions
 
 **Coordinator procedure.** Keep this section, the generator, keys, measurements

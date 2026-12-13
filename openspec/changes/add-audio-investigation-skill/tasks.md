@@ -39,8 +39,8 @@ unavailable required checks open and continue independent work.
 
 ## 5. Determine release readiness
 
-- [ ] 5.1 Run `python -B -m unittest discover -s toolkit/tests` and the [installed caller checks](../../../docs/listening-evaluation.md#check-the-caller-offline) once for final integration in WSL. Run `openspec validate add-audio-investigation-skill --strict`. Record versions, results and skips, and resolve failures affecting required behavior.
-- [ ] 5.2 Check the working tree and installation for stray evidence. Record a nonprivate summary for each gate and objective with the reviewed revision, evidence type, limitations, blockers and next check for any outstanding item. Report both calibration decisions separately and general shortlist quality as unresolved. Confirm all required gates passed before declaring readiness. Leave versioning and publication untouched.
+- [x] 5.1 Run `python -B -m unittest discover -s toolkit/tests` and the [installed caller checks](../../../docs/listening-evaluation.md#check-the-caller-offline) once for final integration in WSL. Run `openspec validate add-audio-investigation-skill --strict`. Record versions, results and skips, and resolve failures affecting required behavior.
+- [x] 5.2 Check the working tree and installation for stray evidence. Record a nonprivate summary for each gate and objective with the reviewed revision, evidence type, limitations, blockers and next check for any outstanding item. Report both calibration decisions separately and general shortlist quality as unresolved. Confirm all required gates passed before declaring readiness. Leave versioning and publication untouched.
 
 ## Section 1 checks on 13 December 2026
 
@@ -217,4 +217,32 @@ passed.
   Duplicate creation and conflicting IDs preserved a reservation. Unknown
   usage created no ledger. The two live passes preceded this wording change.
 
-Final integration and the release decision remain in section 5.
+## Section 5 checks on 13 December 2026
+
+Reviewed `e126a9c` on WSL2 (Ubuntu 26.04 LTS, kernel 6.18.58.1),
+Python 3.14.4, editable toolkit 0.1.0.dev0, NumPy 2.5.5, SciPy 1.18.1,
+SoundFile 0.14.0 with libsndfile 1.2.2, Matplotlib 3.11.2, Zstandard
+0.26.0, SQLite 3.46.1, FFmpeg and ffprobe 8.0.1-3ubuntu2, Node 24.18.0
+and OpenSpec 2.2.0.
+
+**Final integration passed.** With private temporary directories and
+`PYTHONPATH` and display variables unset, all 176 toolkit tests and
+15 installed caller tests passed with no skips. The caller tests
+simulate the native boundary. Strict change validation and `pip check`
+passed.
+
+**Evidence review.** Rechecked the editable import and CLI from outside
+the checkout. The personal link resolved to the tracked skill. Found no
+stray evidence in the working tree, ignored files or installation.
+
+For request 8 the user authorized one independent offline evaluation.
+A fresh agent with no inherited conversation received the installed
+skill, the question and two generated WAVs without the key or scan.
+Its four candidate times and exact channel 3 match agreed with independent
+sample checks. A separate interval starting at 1.1 s showed a similar
+decay. Verified both digests and removed the temporary set.
+
+**Ready for the 0.1 offline analyst scope.** The [release review](../../../docs/listening-evaluation.md#release-review-on-13-december-2026)
+records all four gates and eight requests as passed, the limits of the
+section 4 live evidence and both calibration decisions. No required
+checks remain open. Versioning and publication are unchanged.
