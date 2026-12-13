@@ -1,6 +1,7 @@
 """Comparison of independently selected original recording channels."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from fractions import Fraction
 import hashlib
 from itertools import zip_longest
@@ -437,16 +438,34 @@ def _match_gain(views, grids, parent, settings):
     return fit
 
 
-def _comparison_id(inputs, settings, method):
+def comparison_inputs(a, b):
+    inputs = {}
+    for side, view in (("a", a), ("b", b)):
+        with on_side(side.upper()):
+            if not isinstance(view, Selection):
+                raise AudioError("invalid_selection", "Supply a selection from source.select()")
+            view._source._check_open()
+            inputs[side] = input_fields(view)
+    return inputs
+
+
+def selection_binding(fields):
     # Bind the interpretation and crop as well as the bytes. Paths are locators.
-    binding = [method, settings]
-    for side in ("a", "b"):
-        view = inputs[side]["input"]
-        source = view["source"].copy()
-        del source["path"]
-        binding.append([source, view["selection"]])
+    view = fields["input"]
+    source = view["source"].copy()
+    del source["path"]
+    return [source, view["selection"]]
+
+
+def comparison_id(inputs, settings, method):
+    binding = [method, settings, selection_binding(inputs["a"]), selection_binding(inputs["b"])]
     encoded = json.dumps(binding, sort_keys=True, allow_nan=False).encode()
     return hashlib.sha256(encoded).hexdigest()
+
+
+@dataclass(frozen=True)
+class Comparison(Investigation):
+    """Distinguish the immutable result of compare() from general local output summaries."""
 
 
 @memory_guard("recording comparison")
@@ -454,7 +473,7 @@ def compare(
     a: Selection, b: Selection, *, pairs=None, timing="none", max_lag_frames=None,
     reference=None, lag_frames=None, resample=False, match_gain=None,
     spectrum=False, band_hz=None, window_ms=None, events=False, event_tolerance_ms=None, limit=None,
-) -> Investigation:
+) -> Comparison:
     """Compare open selections using ordered (A, B) source channel indices.
 
     Only two solo selections imply a correspondence. A supplied positive
@@ -469,13 +488,7 @@ def compare(
     Set events=True to associate native detections within event_tolerance_ms
     (default 1 ms). The display limit never restricts the search.
     """
-    inputs = {}
-    for side, view in (("a", a), ("b", b)):
-        with on_side(side.upper()):
-            if not isinstance(view, Selection):
-                raise AudioError("invalid_selection", "Supply a selection from source.select()")
-            view._source._check_open()
-            inputs[side] = input_fields(view)
+    inputs = comparison_inputs(a, b)
     if not isinstance(resample, bool):
         raise AudioError("invalid_analysis", "resample must be a boolean")
     mapping = _correspondence(a, b, pairs)
@@ -504,8 +517,8 @@ def compare(
             "A filtered peak cannot establish an exact onset. Filter mismatch, sub-frame "
             "timing and clock error can contribute to residuals. Compare levels on like support."
         )
-    return Investigation(strict_json({
-        "comparison_id": _comparison_id(inputs, settings, method),
+    return Comparison(strict_json({
+        "comparison_id": comparison_id(inputs, settings, method),
         "inputs": inputs,
         "method": method,
         "settings": settings,

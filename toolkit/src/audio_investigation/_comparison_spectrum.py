@@ -18,16 +18,22 @@ def spectrum_settings(a, b, requested, band, duration):
         if band is not None or duration is not None:
             raise AudioError("invalid_analysis", "band_hz and window_ms require spectrum=True")
         return {"spectrum": False}
+    rates = {"a": a.metadata.rate_hz, "b": b.metadata.rate_hz}
+    return {"spectrum": True, **spectral_settings(rates, band, duration)}
+
+
+def spectral_settings(rates, band, duration):
+    """Choose one physical band and aperture on the two displayed clocks."""
     ms = 100.0 if duration is None else milliseconds_setting(duration, "window_ms")
     seconds = Fraction(str(ms)) / 1000
     lengths = {}
-    for side, view in (("a", a), ("b", b)):
-        frames = math.floor(seconds * view.metadata.rate_hz + Fraction(1, 2))
+    for side, rate in rates.items():
+        frames = math.floor(seconds * rate + Fraction(1, 2))
         if frames < 4:
             raise AudioError("invalid_analysis", f"{side.upper()}: window_ms needs at least four frames")
         lengths[side] = frames
     return {
-        "spectrum": True, "band_hz": _band(band, min(a.metadata.rate_hz, b.metadata.rate_hz)),
+        "band_hz": _band(band, min(rates.values())),
         "window_ms": ms, "window_frames": lengths,
     }
 

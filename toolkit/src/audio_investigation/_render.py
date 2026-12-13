@@ -1,6 +1,6 @@
 """Prepare and verify listening copies without changing the source selection."""
 
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import hashlib
 import logging
 import math
@@ -13,10 +13,34 @@ import numpy as np
 from ._formats import AudioError
 from ._mapping import time_map
 from ._processing import _finite, process
+from ._results import Investigation, memory_guard, strict_json
 
 
 # Rounding 0.99 FS to the nearest word would slightly exceed the ceiling.
 _PEAK_WORD = math.floor(0.99 * 32768)
+
+
+def _destinations(outputs):
+    """Preflight all names before reading samples. Publication still uses no-replace links."""
+    paths = []
+    seen = set()
+    for output in outputs:
+        try:
+            path = os.fsdecode(output)
+        except TypeError as exc:
+            raise AudioError("invalid_render", "Supply a new output file path") from exc
+        if not path or "\0" in path:
+            raise AudioError("invalid_render", "Supply a valid output file path")
+        # Preserve '..' across symlinks, even if the working directory changes.
+        target = path if os.path.isabs(path) else os.path.join(os.getcwd(), path)
+        if os.path.lexists(target):
+            raise AudioError("invalid_render", f"Choose a new output path. Already exists: {path}")
+        resolved = os.path.realpath(target)
+        if resolved in seen:
+            raise AudioError("invalid_render", f"Repeated listening destination: {path}")
+        seen.add(resolved)
+        paths.append((path, target))
+    return paths
 
 
 def _remove_staged(staged, path):
@@ -64,6 +88,8 @@ def _rollback(staged, path):
             os.unlink(path)
     except FileNotFoundError:
         pass
+    except OSError as exc:
+        raise AudioError("io_error", f"Cannot roll back listening copy {path}: {exc}") from exc
 
 
 def _publish(files):
@@ -75,6 +101,8 @@ def _publish(files):
                 raise AudioError(
                     "invalid_render", f"Choose a new output path. Already exists: {path}"
                 ) from exc
+            except OSError as exc:
+                raise AudioError("io_error", f"Cannot publish listening copy {path}: {exc}") from exc
             rollback.callback(_rollback, staged, path)
         rollback.pop_all()
 
@@ -116,45 +144,103 @@ def render_group(
     leading_frames=0, trailing_frames=0, gain=1,
 ):
     """Render (open selection, new path) pairs at one safe gain, returning results in order."""
-    requested = _finite(gain, "Linear gain")
-    if requested <= 0:
-        raise AudioError("invalid_render", "Linear gain must be positive")
     items = list(items)
     if not items:
         raise AudioError("invalid_render", "Supply at least one selection and output path")
-
-    def prepare(selection):
-        return process(
-            selection, mix=mix, rate=rate_hz, speed=speed, cue_hz=cue_hz,
-            band_hz=band_hz, shift_hz=shift_hz, leading=leading_frames, trailing=trailing_frames,
+    with ExitStack() as stack:
+        paths = _destinations(output for _, output in items)
+        results, files = _stage_group(
+            stack, [selection for selection, _ in items], paths,
+            requested=requested_gain(gain), mix=mix, rate_hz=rate_hz, speed=speed,
+            cue_hz=cue_hz, band_hz=band_hz, shift_hz=shift_hz,
+            leading_frames=leading_frames, trailing_frames=trailing_frames,
         )
+        _publish(files)
+    return results
+
+
+def requested_gain(gain):
+    requested = _finite(gain, "Linear gain")
+    if requested <= 0:
+        raise AudioError("invalid_render", "Linear gain must be positive")
+    return requested
+
+
+def _stage_group(
+    stack, selections, paths, *, requested, rate_hz, cue_hz, mix="mono", speed=1,
+    band_hz=None, shift_hz=0, leading_frames=0, trailing_frames=0,
+):
+    """Measure a common peak, verify each encoding and defer all publication."""
+    def prepare(selection, path):
+        try:
+            return process(
+                selection, mix=mix, rate=rate_hz, speed=speed, cue_hz=cue_hz,
+                band_hz=band_hz, shift_hz=shift_hz, leading=leading_frames, trailing=trailing_frames,
+            )
+        except AudioError as exc:
+            raise AudioError(exc.code, f"{path}: {exc.message}") from exc
 
     # Only groups need a separate peak pass. Keep one excerpt in memory at a time.
     worst = None
-    if len(items) > 1:
-        worst = max(_peak(prepare(selection)[0]) for selection, _ in items)
+    if len(selections) > 1:
+        worst = max(_peak(prepare(s, path)[0]) for s, (path, _) in zip(selections, paths, strict=True))
 
     results = []
     files = []
-    try:
-        with ExitStack() as stack:
-            for selection, output in items:
-                try:
-                    path = os.fsdecode(output)
-                except TypeError as exc:
-                    raise AudioError("invalid_render", "Supply a new output file path") from exc
-                if not path or "\0" in path:
-                    raise AudioError("invalid_render", "Supply a valid output file path")
-                samples, operations, rate = prepare(selection)
-                words = _encode(samples, operations, requested, worst)
-                staged, info = _stage(stack, path, rate, words)
-                files.append((staged, path))
-                results.append({
-                    "input": selection.summary(), "operations": operations, "output": info,
-                    "mapping": time_map(selection, operations),
-                })
-                del samples, words
-            _publish(files)
-    except (OSError, wave.Error, EOFError) as exc:
-        raise AudioError("io_error", f"Cannot write listening copy: {exc}") from exc
-    return results
+    for selection, (path, target) in zip(selections, paths, strict=True):
+        samples, operations, rate = prepare(selection, path)
+        words = _encode(samples, operations, requested, worst)
+        try:
+            staged, info = _stage(stack, target, rate, words)
+        except (OSError, wave.Error, EOFError) as exc:
+            raise AudioError("io_error", f"Cannot write listening copy {path}: {exc}") from exc
+        info["path"] = path
+        files.append((staged, target))
+        results.append({
+            "input": selection.summary(), "operations": operations, "output": info,
+            "mapping": time_map(selection, operations),
+        })
+        del samples, words
+    return results, files
+
+
+class PairedOutput:
+    """Keep both WAVs private until their maps and summary have been verified."""
+
+    def __init__(self, stack, paths):
+        self._stack = stack
+        self._paths = paths
+        self._files = None
+        self._complete = False
+
+    def require_empty(self):
+        if self._stack is None or self._files is not None:
+            raise AudioError("invalid_render", "Use one open paired_output per comparison")
+
+    def stage(self, solos, settings):
+        self.require_empty()
+        renders, self._files = _stage_group(
+            self._stack, solos, self._paths, requested=settings["gain"],
+            rate_hz=settings["rate_hz"], cue_hz=settings["cue_hz"],
+        )
+        return renders
+
+    def finish(self, summary):
+        if self._stack is None or self._files is None or self._complete:
+            raise AudioError("invalid_render", "Finish one staged pair of listening copies")
+        result = Investigation(strict_json(summary))
+        self._complete = True
+        return result
+
+
+@contextmanager
+def paired_output(path_a, path_b):
+    """Enter outside both open_audio contexts. Publish only a complete matched pair."""
+    with memory_guard("matched listening copies"), ExitStack() as stack:
+        outputs = PairedOutput(stack, _destinations((path_a, path_b)))
+        try:
+            yield outputs
+            if outputs._complete:
+                _publish(outputs._files)
+        finally:
+            outputs._stack = None

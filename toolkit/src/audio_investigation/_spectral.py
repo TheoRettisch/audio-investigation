@@ -34,18 +34,17 @@ def _band(band_hz, rate):
     raise AudioError("invalid_analysis", f"band_hz requires 0 <= LOW < HIGH <= {rate / 2} Hz")
 
 
-class SpectralGrid:
+class WindowGrid:
+    """Complete spectral windows over a block stream on one stated clock."""
+
     def __init__(
-        self, selection, *, window="hann", window_frames=None, hop_frames=None,
+        self, selection, rate_hz, *, window="hann", window_frames=None, hop_frames=None,
         fft_frames=None, band_hz=None,
     ):
-        if not isinstance(selection, Selection):
-            raise AudioError("invalid_selection", "Supply a selection from source.select()")
-        selection._source._check_open()
         if not isinstance(window, str) or window not in ("hann", "boxcar"):
             raise AudioError("invalid_analysis", "Choose window='hann' or 'boxcar'")
         self.selection = selection
-        self.rate = selection.metadata.rate_hz
+        self.rate = rate_hz
         self.window = window
         available = selection.frame_count
         if window_frames is None:
@@ -197,3 +196,11 @@ class SpectralGrid:
             if not np.isfinite(density).all() or np.any((magnitude != 0) & (density == 0)):
                 raise ArithmeticError("spectral density outside binary64 range")
             yield start, peak, density
+
+
+class SpectralGrid(WindowGrid):
+    def __init__(self, selection, **settings):
+        if not isinstance(selection, Selection):
+            raise AudioError("invalid_selection", "Supply a selection from source.select()")
+        selection._source._check_open()
+        super().__init__(selection, selection.metadata.rate_hz, **settings)

@@ -70,19 +70,24 @@ class NativeInterval:
         }
 
 
+def paired_interval(support, timing):
+    """Elapsed support on the originals, including any grid edge losses."""
+    if "shared_duration_seconds_ratio" in support:
+        duration = Fraction(*support["shared_duration_seconds_ratio"])
+        return NativeInterval(Fraction(0), duration, Fraction(0), timing)
+    first, stop = support["a"]["paired_grid_frames"]
+    rate = support["grid_rate_hz"]
+    return NativeInterval(
+        Fraction(first, rate), Fraction(stop, rate), Fraction(support["lag_frames"], rate), timing,
+    )
+
+
 def native_intervals(views):
     """Conversion and gain alone do not introduce new timing hypotheses."""
-    duration = Fraction(*views["original"]["support"]["shared_duration_seconds_ratio"])
-    yield "original", NativeInterval(Fraction(0), duration, Fraction(0), "selection_starts")
+    yield "original", paired_interval(views["original"]["support"], "selection_starts")
     aligned = views.get("aligned")
     if aligned and aligned["pairs"]:
-        support = aligned["support"]
-        first, stop = support["a"]["paired_grid_frames"]
-        rate = support["grid_rate_hz"]
-        yield "aligned", NativeInterval(
-            Fraction(first, rate), Fraction(stop, rate), Fraction(support["lag_frames"], rate),
-            aligned["operations"][0]["basis"],
-        )
+        yield "aligned", paired_interval(aligned["support"], aligned["operations"][0]["basis"])
 
 
 class Grid:

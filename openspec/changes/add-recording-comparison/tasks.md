@@ -68,11 +68,25 @@ removed its index and produced no partial result.
 
 ## 5. Produce requested views and matched excerpts
 
-- [ ] 5.1 Add checked comparison reuse for exports. Verify a replaced B, altered raw interpretation or incorrect pair prevents output before rendering. Keep the earlier result usable and check that neither source can serve as a destination.
-- [ ] 5.2 Implement [paired waveforms and spectrograms](specs/signal-visualization/spec.md). Verify original and shifted marker times, absolute frame and cell mappings, common scales and unmatched tails. Inspect a headless output of each kind and confirm unsupported or unrequested views leave no image.
-- [ ] 5.3 Implement [matched excerpts](specs/listening-excerpts/spec.md) from both original selections. Check inward rounding at unequal rates, the disclosed context loss, a passage with no shared boundaries and the two exact 24 kHz marker positions after independent alignment.
-- [ ] 5.4 Share group gain, encoding and staged publication for the two outputs. Decode both WAVs to verify sign, headroom and the original level ratio after a numerical gain fit. Check an excluded cue, a late second-path collision and source validation failure leave no partial pair. Run existing rendering checks.
-- [ ] 5.5 Add Python plot and listening examples to the toolkit guide. Run both against the generated crops and verify only the named files appear, the reported paths and maps agree with them and preparation creates no listening obligation.
+- [x] 5.1 Add checked comparison reuse for exports. Verify a replaced B, altered raw interpretation or incorrect pair prevents output before rendering. Keep the earlier result usable and check that neither source can serve as a destination.
+- [x] 5.2 Implement [paired waveforms and spectrograms](specs/signal-visualization/spec.md). Verify original and shifted marker times, absolute frame and cell mappings, common scales and unmatched tails. Inspect a headless output of each kind and confirm unsupported or unrequested views leave no image.
+- [x] 5.3 Implement [matched excerpts](specs/listening-excerpts/spec.md) from both original selections. Check inward rounding at unequal rates, the disclosed context loss, a passage with no shared boundaries and the two exact 24 kHz marker positions after independent alignment.
+- [x] 5.4 Share group gain, encoding and staged publication for the two outputs. Decode both WAVs to verify sign, headroom and the original level ratio after a numerical gain fit. Check an excluded cue, a late second-path collision and source validation failure leave no partial pair. Run existing rendering checks.
+- [x] 5.5 Add Python plot and listening examples to the toolkit guide. Run both against the generated crops and verify only the named files appear, the reported paths and maps agree with them and preparation creates no listening obligation.
+
+### Section 5 verification, 13 December 2026
+
+Ran the toolkit guide examples outside the checkout in WSL with the
+editable toolkit 0.1.0.dev0, Python 3.14.4, NumPy 2.5.5, SciPy 1.18.1,
+Matplotlib 3.11.2 (Agg), SoundFile 0.14.0 and libsndfile 1.2.2. Used
+48 kHz PCM16 crops with a seeded broadband lead-in on channel 1,
+A channel 2 at frame 60000 and B channel 0 at frame 108144. The lead-in
+gave +120 frames. The original waveform placed the peaks at 250 and
+253 ms. The aligned spectrogram traced the peak windows to [57600, 62400)
+and [105720, 110520). The 24 kHz copies retained the move at output
+frames 1200 and 1212. Checked both PNGs, WAV digests and decoded samples,
+unchanged inputs and exactly four named outputs. No presentation or
+listening work was started.
 
 ## 6. Connect the CLI and personal skill
 

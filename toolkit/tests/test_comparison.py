@@ -10,7 +10,9 @@ from unittest.mock import patch
 import numpy as np
 import soundfile as sf
 
-from audio_investigation import AudioError, RawPCM, compare, detect_events, open_audio
+from audio_investigation import (
+    AudioError, RawPCM, compare, detect_events, map_position, open_audio, paired_output, render_comparison,
+)
 
 
 class RecordingComparison(unittest.TestCase):
@@ -274,15 +276,26 @@ class RecordingComparison(unittest.TestCase):
         sf.write(self.a, a, 48000, subtype="PCM_16")
         self.b.write_bytes(b.tobytes())
         raw = RawPCM(48000, 4, "s16le", "interleaved")
-        with open_audio(self.a) as x, open_audio(self.b, raw=raw) as y:
+        paths = self.a.with_name("left.wav"), self.a.with_name("right.wav")
+        with paired_output(*paths) as out, open_audio(self.a) as x, open_audio(self.b, raw=raw) as y:
             left = x.select(48000, 96000, [2, 3, 0])
             right = y.select(96000, 144120, [0, 2, 3])
             options = dict(pairs=[(2, 0), (0, 2), (3, 3)], timing="align", max_lag_frames=480)
-            summary = compare(left, right, reference=((1, 24000, 48000), (1, 72080, 96000)),
-                              events=True, **options).summary()
+            result = compare(left, right, reference=((1, 24000, 48000), (1, 72080, 96000)),
+                             events=True, **options)
+            copies = render_comparison(
+                left, right, result, basis="aligned", view_pair=(2, 0),
+                excerpt_frames=(57600, 62400), outputs=out,
+            )
             # A different explicit reference is silent, despite a perfect target pair.
             failed = compare(left, right, reference=((1, 0, 24000), (1, 48000, 72000)),
                              **options).summary()
+        summary = result.summary()
+        for side, path, frame, peak in (("a", paths[0], 60000, 1200), ("b", paths[1], 108120, 1212)):
+            render = copies.summary()["renders"][side]
+            self.assertEqual(map_position(render, 1200)["source_frame"], frame)
+            samples, rate = sf.read(path)
+            self.assertEqual((rate, samples.shape, samples.argmax()), (24000, (2400,), peak))
         timing = summary["timing"]
         self.assertEqual(timing["applied_lag_frames"], 120)
         self.assertEqual(timing["support"]["a"]["paired_frames"], [24000, 47880])

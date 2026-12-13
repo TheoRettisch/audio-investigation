@@ -813,6 +813,105 @@ Cropping to the event changes detector context and the scan ID.
 Comparison uses a private temporary SQLite index whose disk usage
 grows with detections. An index failure stops the comparison.
 
+### Plot a mapped pair
+
+Use the [48 kHz lead-in example](#estimate-a-delay-without-fitting-away-the-change)
+with the later impulses at A frame 60000 and B frame 108144. Keep the
+`compare` result itself for follow-up. You can reopen the recordings with
+the same interpretations, bounds and channel order. Each export checks
+both selections. With multiple mapped pairs, specify `view_pair=(2, 0)`
+to follow A channel 2 and B channel 0.
+
+Enter `local_output` **before** opening either recording. Use one fresh
+destination per plot and check the result after all contexts close.
+
+```python
+from audio_investigation import compare, local_output, open_audio, plot_comparison
+
+def targets(left, right):
+    return left.select(48000, 96000, [2]), right.select(96000, 144120, [0])
+
+with open_audio("a.wav") as left, open_audio("b.wav") as right:
+    a, b = targets(left, right)
+    result = compare(a, b, timing="align", max_lag_frames=480,
+                     reference=((1, 24000, 48000), (1, 72080, 96000)))
+
+for kind, basis, path in (("waveform", "original", "before.png"),
+                          ("spectrogram", "aligned", "aligned.png")):
+    with local_output(path) as out, open_audio("a.wav") as left, open_audio("b.wav") as right:
+        a, b = targets(left, right)
+        view = plot_comparison(a, b, result, kind=kind, basis=basis, output=out)
+    report = view.summary()
+    if report["status"] == "completed":
+        print(report["output"], report["panels"]["b"]["peak"])
+    else:
+        print(report["reason"])
+```
+
+`original` is the default. It shows the full selections at their recorded
+rates, including unmatched tails. The waveform peaks here are at 250 and
+253 ms. Derived plots show only paired rows. Choose `common_rate` for
+explicit conversion at zero shift, `aligned` for an applied delay or
+`gain_matched` for the numerical B multiplier on its fitted timing basis.
+An unavailable view or insufficient window support leaves no PNG.
+
+Each panel maps grid row `k` to `grid_origin_frame + k * source_frames_per_grid_frame`.
+Divide that position by `source_rate_hz` for file seconds. Elapsed time is
+`elapsed_origin_seconds_ratio + k / grid_rate_hz`. Read ratios as
+`[numerator, denominator]`. Waveform column bounds follow
+`settings.column_edge_grid_frame`. The peak gives the first absolute
+maximum and its signed value. A spectral peak identifies an entire
+window. Use adjacent entries in `column_slice_edges` and `row_bin_edges`
+for a cell's half-open slice and bin ranges. The last slice ends at
+the displayed stop, even after a shorter hop. Set `window_ms` and
+`band_hz` on the spectrogram call to change the default 100 ms Hann
+and common Nyquist band. A 100 ms window cannot locate a 0.5 ms move.
+
+### Prepare matched listening copies
+
+Continue with `result` and `targets` above. Enter `paired_output` with
+two new paths before opening either source. Both WAVs stay private
+until the contexts close successfully. A handled failure publishing
+the second file rolls back the first if it still belongs to this call.
+
+```python
+from audio_investigation import map_position, paired_output, render_comparison
+
+with paired_output("left.wav", "right.wav") as outputs:
+    with open_audio("a.wav") as left, open_audio("b.wav") as right:
+        a, b = targets(left, right)
+        copies = render_comparison(a, b, result, basis="aligned", outputs=outputs,
+                                   excerpt_frames=(57600, 62400), rate_hz=24000)
+
+matched = copies.summary()
+if matched["status"] == "completed":
+    for side, copy in matched["renders"].items():
+        print(copy["output"]["path"], matched["passage"][side]["actual_frames"],
+              map_position(copy, 1200)["source_frame"])
+else:
+    print(matched["reason"])
+```
+
+With the lead-in's +120 frames, B contributes [105720, 110520). Each
+copy has 2400 frames. Output frame 1200 maps to A frame 60000 and B
+frame 108120. B's impulse stays at output frame 1212. Use `map_interval`
+on either render for covering source bounds and filter edge warnings.
+
+Give `excerpt_frames` in absolute A frames. Choose `original` (default),
+`common_rate` or `aligned` timing. The toolkit intersects the request
+with paired coverage and rounds inward to shared native boundaries.
+`passage` records each requested span, actual crop and lost margins.
+At 44.1 and 48 kHz shared boundaries recur every 147 and 160 frames
+respectively. Without a contained interval neither copy is published.
+
+Rendering reads the two original solos at normal speed. The default
+rate is the lowest of 24 kHz and the two source rates. Set `cue_hz` to
+reject a cue outside the shared passband. Both PCM16 WAVs use the same
+positive linear `gain` (default 1) and joint protective attenuation.
+Check the gain operations and `encoded_headroom_fs` for the applied
+levels. A numerical gain fit stays separate. Preparation starts no
+listening run, reserves no budget and gives no presentation or judgment.
+
 ## Stream local investigation outputs
 
 Compute investigation results on an **open selection**. After a successful

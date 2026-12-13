@@ -42,34 +42,44 @@ def _time_axis(panels, selection):
     panels[-1].set_xlabel(title)
 
 
-def _canvas(selection, kind, caption):
+def _panel_canvas(kind, caption, info, labels):
     # Attach Agg directly, without pyplot or changing the caller's backend.
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.figure import Figure
 
     # Whole and quarter inches avoid truncating a row on conversion back to pixels.
-    height = 125 + _PITCH * len(selection.channels)
+    height = 125 + _PITCH * len(labels)
     figure = Figure(figsize=(_WIDTH / 100, height / 100), dpi=100, facecolor="white")
     canvas = FigureCanvasAgg(figure)
-    info = selection.metadata
     figure.text(0.04, 1 - 37 / height, kind.capitalize(), size=17, weight="bold", color="#17324a")
     figure.text(
         0.96, 1 - 35 / height,
-        f"SHA-256 {info.sha256[:12]}    /    {info.rate_hz} Hz    /    "
-        f"Frames [{selection.start_frame}, {selection.stop_frame})",
+        info,
         ha="right", color="#44596d",
     )
     figure.text(0.04, 1 - 65 / height, caption, color="#44596d")
     panels = []
-    for i, channel in enumerate(selection.channels):
+    for i, label in enumerate(labels):
         bottom = height - 116 - _ROWS - i * _PITCH
         axis = figure.add_axes((104 / _WIDTH, bottom / height, _COLUMNS / _WIDTH, _ROWS / height))
-        role = info.channel_roles[channel]
-        label = f"Channel {channel}" + (f"  ·  {role}" if role else "")
         axis.set_title(label, loc="left", size=10, weight="bold", color="#17324a")
         axis.spines[["left", "right"]].set_visible(False)
         axis.tick_params(labelsize=9, colors="#44596d")
         panels.append(axis)
+    return canvas, panels
+
+
+def _canvas(selection, kind, caption):
+    info = selection.metadata
+    labels = []
+    for channel in selection.channels:
+        role = info.channel_roles[channel]
+        labels.append(f"Channel {channel}" + (f"  ·  {role}" if role else ""))
+    description = (
+        f"SHA-256 {info.sha256[:12]}    /    {info.rate_hz} Hz    /    "
+        f"Frames [{selection.start_frame}, {selection.stop_frame})"
+    )
+    canvas, panels = _panel_canvas(kind, caption, description, labels)
     _time_axis(panels, selection)
     return canvas, panels
 
@@ -101,6 +111,22 @@ def _extrema(selection, edges):
     return low.T, high.T
 
 
+def _draw_waveform(axis, edges, lo, hi, limit, samples):
+    axis.set_ylabel("Amplitude (FS)")
+    axis.set_ylim(-limit, limit)
+    axis.set_axisbelow(True)
+    axis.grid(color="#dce4ea")
+    color = "#006b78"
+    if samples:
+        axis.plot(edges[:-1], lo, ".-", color=color, lw=0.9,
+                  ms=6 if len(lo) <= 150 else 2, clip_on=False, zorder=3)
+    else:
+        centers = (edges[:-1] + edges[1:]) / 2
+        axis.vlines(centers, lo, hi, color=color, lw=1, snap=False)
+        # Zero-length vertical strokes disappear on constant passages.
+        axis.plot(centers, lo, ".", color=color, ms=1.5)
+
+
 def _waveform(selection):
     edges = _edges(selection.frame_count, _COLUMNS)
     columns = len(edges) - 1
@@ -118,19 +144,7 @@ def _waveform(selection):
     canvas, panels = _canvas(selection, "waveform", caption)
     findings = []
     for axis, channel, lo, hi in zip(panels, selection.channels, low, high):
-        axis.set_ylabel("Amplitude (FS)")
-        axis.set_ylim(-limit, limit)
-        axis.set_axisbelow(True)
-        axis.grid(color="#dce4ea")
-        color = "#006b78"
-        if samples:
-            axis.plot(edges[:-1], lo, ".-", color=color, lw=0.9,
-                      ms=6 if columns <= 150 else 2, clip_on=False, zorder=3)
-        else:
-            centers = (edges[:-1] + edges[1:]) / 2
-            axis.vlines(centers, lo, hi, color=color, lw=1, snap=False)
-            # Zero-length vertical strokes disappear on constant passages.
-            axis.plot(centers, lo, ".", color=color, ms=1.5)
+        _draw_waveform(axis, edges, lo, hi, limit, samples)
         findings.append({
             "source_index": channel, "min_fs": float(lo.min()), "max_fs": float(hi.max()),
             "min_column": int(lo.argmin()), "max_column": int(hi.argmax()),
@@ -201,6 +215,42 @@ def _peak_density(grid, columns, rows):
     return cells, findings
 
 
+def _spectrogram_cells(grid, pixels):
+    def center(index):
+        # The last complete slice can be closer than one nominal hop.
+        return min(index * grid.hop, grid.selection.frame_count - grid.length) + grid.length / 2
+
+    columns, x = _cells(range(grid.count), center, 0, grid.selection.frame_count, pixels)
+    rows, y = _cells(range(grid.first, grid.stop), grid.hz, *grid.band, _ROWS)
+    with np.errstate(over="raise", invalid="raise", divide="raise", under="ignore"):
+        cells, findings = _peak_density(grid, columns, rows)
+    return columns, x, rows, y, cells, findings
+
+
+def _ceiling(maximum):
+    return max(0, math.ceil(math.log10(maximum)) * 10) if maximum else 0
+
+
+def _draw_density(axis, x, y, values, band, ceiling):
+    levels = np.full_like(values, _FLOOR_DB / 10)
+    np.log10(values, out=levels, where=values > 0)
+    # A frame stroke can completely cover a one-pixel Nyquist row.
+    axis.set_frame_on(False)
+    mesh = axis.pcolormesh(x, y, 10 * levels.T, cmap="magma", vmin=_FLOOR_DB, vmax=ceiling)
+    axis.set_yticks(np.linspace(*band, 5))
+    axis.ticklabel_format(axis="y", useOffset=False)
+    axis.set_ylim(*band)
+    axis.set_ylabel("Frequency (Hz)")
+    return mesh
+
+
+def _colorbar(canvas, panels, mesh):
+    figure = canvas.figure
+    first, last = panels[0].get_position(), panels[-1].get_position()
+    bar = figure.add_axes((0.89, last.y0, 0.018, first.y1 - last.y0))
+    figure.colorbar(mesh, cax=bar, label="Power density (dB re 1 FS²/Hz)")
+
+
 def _spectrogram(grid):
     selection = grid.selection
     settings = grid.settings()
@@ -216,16 +266,8 @@ def _spectrogram(grid):
         result["findings"] = [{"source_index": c, "status": grid.reason} for c in selection.channels]
         return None, result
 
-    def center(index):
-        # The last complete slice can be closer than one nominal hop.
-        return min(index * grid.hop, selection.frame_count - grid.length) + grid.length / 2
-
-    columns, x = _cells(range(grid.count), center, 0, selection.frame_count, _COLUMNS)
-    rows, y = _cells(range(grid.first, grid.stop), grid.hz, *grid.band, _ROWS)
-    with np.errstate(over="raise", invalid="raise", divide="raise", under="ignore"):
-        cells, result["findings"] = _peak_density(grid, columns, rows)
-    maximum = cells.max()
-    ceiling = max(0, math.ceil(math.log10(maximum)) * 10) if maximum else 0
+    columns, x, rows, y, cells, result["findings"] = _spectrogram_cells(grid, _COLUMNS)
+    ceiling = _ceiling(cells.max())
     settings.update(
         reduction="max_linear_density", columns=len(columns) - 1, rows=len(rows) - 1,
         slices_per_column=_widths(columns), bins_per_row=_widths(rows),
@@ -249,20 +291,20 @@ def _spectrogram(grid):
     )
     canvas, panels = _canvas(selection, "spectrogram", caption)
     for axis, values in zip(panels, cells):
-        levels = np.full_like(values, _FLOOR_DB / 10)
-        np.log10(values, out=levels, where=values > 0)
-        # A frame stroke can completely cover a one-pixel Nyquist row.
-        axis.set_frame_on(False)
-        mesh = axis.pcolormesh(x, y, 10 * levels.T, cmap="magma", vmin=_FLOOR_DB, vmax=ceiling)
-        axis.set_yticks(np.linspace(*grid.band, 5))
-        axis.ticklabel_format(axis="y", useOffset=False)
-        axis.set_ylim(*grid.band)
-        axis.set_ylabel("Frequency (Hz)")
-    figure = canvas.figure
-    first, last = panels[0].get_position(), panels[-1].get_position()
-    bar = figure.add_axes((0.89, last.y0, 0.018, first.y1 - last.y0))
-    figure.colorbar(mesh, cax=bar, label="Power density (dB re 1 FS²/Hz)")
+        mesh = _draw_density(axis, x, y, values, grid.band, ceiling)
+    _colorbar(canvas, panels, mesh)
     return canvas, result
+
+
+def _save_png(canvas, output, settings):
+    width, height = canvas.get_width_height()
+    settings.update(
+        renderer="Matplotlib Agg", matplotlib_version=version("matplotlib"),
+        width_pixels=width, height_pixels=height,
+        panel_width_pixels=_COLUMNS, panel_height_pixels=_ROWS,
+    )
+    with output.image() as stream:
+        canvas.print_png(stream)
 
 
 @memory_guard("plotting")
@@ -300,14 +342,7 @@ def plot(
             canvas, result = _spectrogram(grid)
         result["settings"]["kind"] = kind
         if canvas is not None:
-            width, height = canvas.get_width_height()
-            result["settings"].update(
-                renderer="Matplotlib Agg", matplotlib_version=version("matplotlib"),
-                width_pixels=width, height_pixels=height,
-                panel_width_pixels=_COLUMNS, panel_height_pixels=_ROWS,
-            )
-            with output.image() as stream:
-                canvas.print_png(stream)
+            _save_png(canvas, output, result["settings"])
     except (ArithmeticError, ValueError, RuntimeError) as exc:
         raise AudioError("analysis_failed", f"Cannot plot {kind}: {exc}") from exc
     return investigation_result(
