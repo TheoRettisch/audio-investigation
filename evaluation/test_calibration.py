@@ -1,5 +1,6 @@
 """Small control and scoring checks. The development recordings are run separately."""
 
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -39,8 +40,13 @@ class Inventory(unittest.TestCase):
                     authorized=True, capture="digital", conditions=["speech"], split="development")
         encode = dict(crop, id="encode", recording="take2", sha256="b" * 64,
                       session="B", split="holdout", unseen=True)
-        report = coverage(validate([crop, encode]))
-        self.assertEqual(report["sessions"]["holdout"], {"B": ["encode"]})
+        alias = dict(encode, id="alias")
+        report = coverage(validate([crop, encode, alias]))
+        self.assertEqual(report["sessions"]["holdout"], {"B": ["encode", "alias"]})
+        with self.assertRaisesRegex(ValueError, "recording"):
+            validate([encode, dict(alias, recording="take3")])
+        with self.assertRaisesRegex(ValueError, "session"):
+            validate([encode, dict(alias, session="C")])
         for field in ("session", "recording", "sha256"):
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "split by " + field):
                 validate([crop, {**encode, field: crop[field]}])
@@ -302,12 +308,16 @@ class ReviewOrder(unittest.TestCase):
 class Acceptance(unittest.TestCase):
     """Exercise the decision on simulated reports only, without opening a recording."""
 
+    @staticmethod
+    def source(name, *, session=None):
+        return dict(recording=name, session=session or name, split="holdout", unseen=True,
+                    sha256=hashlib.sha256(name.encode()).hexdigest(), authorized=True,
+                    capture="microphone" if name == "a" else "digital",
+                    conditions=["speech", "acoustic_instruments", "percussion", "dense_music",
+                                "quiet", "intentional_silence", "fades", "sharp_attacks"])
+
     def setUp(self):
-        self.roster = [dict(recording=name, session=name, split="holdout", unseen=True,
-                            authorized=True, capture="digital" if i else "microphone",
-                            conditions=["speech", "acoustic_instruments", "percussion", "dense_music",
-                                        "quiet", "intentional_silence", "fades", "sharp_attacks"])
-                       for i, name in enumerate("abcd")]
+        self.roster = [self.source(name) for name in "abcd"]
         self.reports = {r["recording"]: self.orders(r) for r in self.roster}
 
     @staticmethod
@@ -362,6 +372,11 @@ class Acceptance(unittest.TestCase):
             return reviewed(hits)
         return dict(class_order=reviewed(hits), family_first=reviewed(family_first(hits)))
 
+    def test_identical_source_cannot_supply_a_fourth_session(self):
+        self.roster[3]["sha256"] = self.roster[2]["sha256"]
+        with self.assertRaisesRegex(ValueError, "source digest"):
+            check_limits("family_first", self.roster, self.reports)
+
     def test_equal_overall_gain_can_hide_a_family_loss(self):
         self.assertEqual(check_limits("family_first", self.roster, self.reports)["decision"], "adopt")
         self.reports["a"] = self.orders(self.roster[0], keyed_gap=True, burst=True)
@@ -375,7 +390,7 @@ class Acceptance(unittest.TestCase):
         # (+5 points) and the gap loss (−5 points) meet the frozen limits.
         self.reports["a"] = self.orders(self.roster[0], keyed_gap=True, impulse_frame=47000)
         for name in "efghij":
-            row = dict(self.roster[0], recording=name, session=name)
+            row = self.source(name)
             self.roster.append(row)
             self.reports[name] = self.orders(row, burst=name in "ef")
         result = check_limits("family_first", self.roster, self.reports)
@@ -385,7 +400,7 @@ class Acceptance(unittest.TestCase):
     def test_extra_take_cannot_give_one_session_more_weight(self):
         # The five takes gain 1, 1, 1, 0 and 2 marks. The last take belongs
         # to the first session, giving session means of 1.5, 1, 1 and 0.
-        extra = dict(self.roster[0], recording="e")
+        extra = self.source("e", session="a")
         self.reports["e"] = self.orders(extra, burst=True)
         self.reports["d"] = self.orders(self.roster[3], impulse_frame=None)
         result = check_limits("family_first", [*self.roster, extra], self.reports)
@@ -492,3 +507,27 @@ class Scoring(unittest.TestCase):
         load = review_load(events, summary, dict(clean=clean, marked=[]), [], ["impulse"])
         self.assertIsNone(load["impulse"]["full"]["alarms_per_channel_minute"])
         self.assertEqual(load["impulse"]["full"]["rate_reason"], "no_eligible_clean_exposure")
+
+    def test_detector_ambiguity_does_not_override_control_labels(self):
+        summary = dict(settings=dict(cell_frames=1, repeat_frames=[32]), support=dict(
+            start_frame=0, stop_frame=62000, source_indices=[0], audio_source_indices=[0],
+            zero_runs=dict(status="searched", start_frame=0, stop_frame=62000),
+            repeats=dict(lengths=[dict(length_frames=32, status="searched",
+                                       start_frame=32, stop_frame=61969)])))
+        events = dict(rate_hz=1000, control_regions=[
+            dict(channel=0, start=100, stop=60100, label="negative"),
+            dict(channel=0, start=60100, stop=62000, label="ambiguous"),
+        ])
+        run = hit("zero_run", 200, 300, channel=0)
+        repeat = hit("repeat", 400, 432, channel=0, ambiguity=["low_diversity"])
+        uncertain = hit("repeat", 61000, 61032, channel=0)
+        ordered = dict(clean=[run, repeat, uncertain], marked=[run, repeat])
+        load = review_load(events, summary, ordered, [], ["zero_run", "repeat"])
+        self.assertEqual(load["zero_run"]["full"]["alarms_per_channel_minute"], 1)
+        self.assertEqual(load["repeat"]["top_ten"]["alarms_per_channel_minute"], 1)
+        clean = load["repeat"]["full"]["clean"]
+        self.assertEqual(clean["by_kind"], dict(false_alarm=1, ambiguous=1))
+        self.assertEqual(clean["detector_ambiguous_by_kind"], dict(false_alarm=1))
+        self.assertEqual(clean["total"], 2)
+        self.assertEqual(load["zero_run"]["full"]["marked"]["detector_ambiguous_by_kind"],
+                         dict(other=1))

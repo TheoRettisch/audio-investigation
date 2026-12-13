@@ -193,8 +193,6 @@ def classify(hit, member, labels, negatives, credit):
                   and r["start"] <= frame < r["stop"]), "unlabeled")
     if label != "negative":
         return label
-    if hit["category"] == "zero_run" or hit["evidence"].get("ambiguity"):
-        return "ambiguous"
     if member == "clean" and any(a <= frame < b for a, b in negatives[index]):
         return "false_alarm"
     return "other"
@@ -216,6 +214,7 @@ def review_load(events, clean, ordered, rows, families, *, review_order=None):
                 for field in ("duplicates", "withheld"):
                     credit.update(dict.fromkeys(row[stage][field], field))
         counts = defaultdict(Counter)
+        ambiguous = defaultdict(Counter)
         review = ordered if stage == "full" or review_order is None else review_order
         for member, hits in review.items():
             for hit in hits if stage == "full" else hits[:10]:
@@ -223,6 +222,9 @@ def review_load(events, clean, ordered, rows, families, *, review_order=None):
                 label = classify(hit, member, regions, negatives[family],
                                  credit if member == "marked" else {})
                 counts[member, family][label] += 1
+                # Detector uncertainty overlaps the independent label or match outcome.
+                if family == "zero_run" or hit["evidence"].get("ambiguity"):
+                    ambiguous[member, family][label] += 1
         for family, info in report.items():
             alarms = counts["clean", family]["false_alarm"]
             minutes = info["clean_channel_minutes"]
@@ -231,7 +233,8 @@ def review_load(events, clean, ordered, rows, families, *, review_order=None):
                 stats["rate_reason"] = "no_eligible_clean_exposure"
             for member in MEMBERS:
                 items = counts[member, family]
-                stats[member] = dict(total=items.total(), by_kind=items)
+                stats[member] = dict(total=items.total(), by_kind=items,
+                                     detector_ambiguous_by_kind=ambiguous[member, family])
             info[stage] = stats
     return report
 

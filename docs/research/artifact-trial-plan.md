@@ -10,7 +10,8 @@ engineering limits for screening, with no claim about audibility.
 Use [revision 1](artifact-calibration.md#replay-revision-1) at
 `543520b8d6068f3c3ae076dafbbdff22c69d9f6d` as A. Keep 18 dB transients,
 20 dB attenuation, a one-cell minimum zero run, 64/128/256-frame repeats,
-no counter and class order. Use the evaluation methods at `46fb3f1`.
+no counter and class order. Use the evaluation methods at `46fb3f1`
+with the [corrections below](#evaluation-corrections-on-13-december-2026).
 Allow **ten places total** across channels. Compare each proposal with A
 on the same selections, controls and injected copies.
 
@@ -26,6 +27,21 @@ retain every prior full match, including the three existing lengths, and
 find new exact witnesses at **each** added length in at least two sessions.
 Keep hints, percentiles, grouping and sensitivity trials out of validation.
 Neither comparison tests B and C together.
+
+### Evaluation corrections on 13 December 2026
+
+These corrections precede holdout access and preserve all limits in the
+original plan at `c2d3b8f`. Use the following files from `evaluation/`
+for both proposals and the baseline. The identifiers are Git blob IDs.
+
+- `inventory.py` (`ccbaf6cf467c`) requires aliases of one SHA-256 digest
+  to share a recording and session. `criteria.py` (`92e5bb7bc036`) rejects
+  repeated source digests in the selected roster.
+- `score.py` (`fc74fc195901`) counts every candidate on eligible known
+  negatives as a false alarm in the untouched scan, including unflanked
+  zero runs and ambiguous repeats. Record detector uncertainty separately
+  from [control labels](artifact-calibration.md#score-the-search-and-shortlist-separately).
+  Recompute scores from verified scan detail when using earlier trials.
 
 ## Coverage before a decision
 

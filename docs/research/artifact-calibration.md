@@ -117,6 +117,12 @@ Used Ubuntu 26.04 LTS on WSL2, Git 2.53.0, Python 3.14.4, toolkit
 Treat these observations as replay evidence only. Release criteria still
 need independent recordings and timed review.
 
+After the [evaluation corrections](artifact-trial-plan.md#evaluation-corrections-on-13-december-2026),
+we rescored 28 paired scans across the six [development seeds](detector-trials.md#general-shortlist)
+in the same environment. All 44 ranking, grouping and detector reports
+agreed with `46fb3f1` on every existing field. The ambiguous repeats and
+unflanked zero runs on these controls fell outside known negative regions.
+
 ## Reserve source groups before tuning
 
 Keep one complete, dated inventory in a private directory outside the
@@ -131,7 +137,10 @@ with one row per supplied file. Assign each file its own `id` and lowercase
 controls and injections from one original. Give related takes the same
 `session` ID. For an independent recording use its recording ID as the
 session. A match on **any** of recording, session or file digest binds the
-split. Changing the seed never frees a development group.
+split. Changing the seed never frees a development group. Within a split,
+aliases of the same file may have different IDs but must share a recording
+and session. Select each original and each source digest at most once for
+the validation roster.
 
 Set `split` to `development` or `holdout`. Reserve only previously unused
 real groups with `unseen: true`, based on their entire history. Use the
@@ -580,10 +589,16 @@ time and audibility remain unmeasured.
   Signed errors are detected minus keyed frames, also shown in ms.
   Check `reassignments` when a visible hit matches a different mark.
 - Divide false alarms on known negatives by the sum of eligible clean
-  channel-minutes for that method. Show counts and exposure. With zero
-  exposure the rate is unavailable. Report ambiguous intentional attacks,
-  unlabeled real passages and candidate review time separately. An
-  unmodified recording can already contain defects. In this fixture
+  channel-minutes for that method. Count every hit on eligible negative
+  time in the untouched copy, including unflanked zero runs and repeats
+  with ambiguity flags. Show counts and exposure. With zero exposure the
+  rate is unavailable.
+- Read `by_kind` for each copy at each stage. The `ambiguous` category
+  comes from independent control labels. The separate
+  `detector_ambiguous_by_kind` counts the subset of each category the
+  scanner flags as uncertain. These hits already contribute to the total.
+  Keep intentional content, unlabeled passages and review time separate.
+  An unmodified recording can already contain defects. In this fixture
   only channels 0 and 1 of the untouched copy supply negative time.
   Treat periodic material as ambiguous and the attacks, fade and silence
   as intentional. Intersect labeled negatives with supported anchors per

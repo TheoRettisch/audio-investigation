@@ -5,7 +5,7 @@ from fractions import Fraction
 import math
 from statistics import mean
 
-from .inventory import CAPTURES, CONDITIONS
+from .inventory import CAPTURES, CONDITIONS, source_digest
 from .measure import MEMBERS
 from .score import STAGES
 
@@ -137,6 +137,8 @@ def check_limits(policy, roster, reports):
     missing.extend(sorted(CONDITIONS - {c for r in roster for c in r["conditions"]}))
     if len({r["recording"] for r in roster}) != len(roster):
         raise ValueError("Expected one selection per original")
+    if len({source_digest(r) for r in roster}) != len(roster):
+        raise ValueError("Expected one selection per source digest")
 
     pairs, mixed = [], set()
     recovered = defaultdict(set)

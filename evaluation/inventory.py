@@ -23,22 +23,29 @@ def private_path(path):
     return path
 
 
+def source_digest(row):
+    value = row.get("sha256")
+    if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value):
+        raise ValueError("Expected lowercase SHA-256 source digest")
+    return value
+
+
 def validate(rows):
     """Return entries by ID only after checking the whole collection."""
     if not isinstance(rows, list):
         raise ValueError("Supply the inventory as an array of sources")
     entries = {}
     splits = {}
+    recordings = {}
     sessions = {}
     for row in rows:
         if not isinstance(row, dict) or row.get("authorized") is not True:
             raise ValueError("Only authorized sources may enter the inventory")
-        for field in ("id", "recording", "session", "sha256"):
+        for field in ("id", "recording", "session"):
             value = row.get(field)
             if not isinstance(value, str) or not value or value != value.strip():
                 raise ValueError(f"Missing or invalid {field}")
-        if not re.fullmatch("[0-9a-f]{64}", row["sha256"]):
-            raise ValueError("Expected lowercase SHA-256")
+        digest = source_digest(row)
         key, split, capture = row["id"], row.get("split"), row.get("capture")
         if key in entries or split not in SPLITS or capture not in (*CAPTURES, "generated"):
             raise ValueError(f"Duplicate ID or invalid split or capture for {key}")
@@ -49,6 +56,8 @@ def validate(rows):
             identity = (field, row[field])
             if splits.setdefault(identity, split) != split:
                 raise ValueError(f"{key} crosses the split by {field}")
+        if recordings.setdefault(digest, row["recording"]) != row["recording"]:
+            raise ValueError(f"Inconsistent recording for the same source digest at {key}")
         if sessions.setdefault(row["recording"], row["session"]) != row["session"]:
             raise ValueError(f"Inconsistent session for {key}")
         if split == "holdout" and (capture == "generated" or row.get("unseen") is not True):
