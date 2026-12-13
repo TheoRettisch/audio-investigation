@@ -8,10 +8,10 @@ and its reserved material separate.
 
 ## 1. Bind two inputs and preserve the original comparison
 
-- [ ] 1.1 Expose Python `compare` with [two selections and ordered source pairs](specs/recording-comparison/spec.md). Verify whole-file solos, reordered unequal layouts, unmapped channels and rejection of missing, repeated or unselected endpoints. Check independent digests, roles, raw settings and decoded timeline caveats using existing input fixtures.
-- [ ] 1.2 Share bounded original statistics and paired moment reductions. Verify the extra tail changes only full-selection measurements, DC survives subtraction and a silent or constant side gives the appropriate undefined results. Run the existing statistics checks after factoring shared code.
-- [ ] 1.3 Return a source-bound, strict JSON result with per-view operations and support. Check that the summary survives both closes, cannot be changed through an earlier snapshot and leaves the input hashes and directory unchanged. Confirm unlike rates keep native results with no pointwise pairing.
-- [ ] 1.4 Document the Python example, A-minus-B convention, channel mapping and coverage in `toolkit/README.md`. Run the example from an unrelated temporary directory and verify both source indices and the signed values against the fixture key.
+- [x] 1.1 Expose Python `compare` with [two selections and ordered source pairs](specs/recording-comparison/spec.md). Verify whole-file solos, reordered unequal layouts, unmapped channels and rejection of missing, repeated or unselected endpoints. Check independent digests, roles, raw settings and decoded timeline caveats using existing input fixtures.
+- [x] 1.2 Share bounded original statistics and paired moment reductions. Verify the extra tail changes only full-selection measurements, DC survives subtraction and a silent or constant side gives the appropriate undefined results. Run the existing statistics checks after factoring shared code.
+- [x] 1.3 Return a source-bound, strict JSON result with per-view operations and support. Check that the summary survives both closes, cannot be changed through an earlier snapshot and leaves the input hashes and directory unchanged. Confirm unlike rates keep native results with no pointwise pairing.
+- [x] 1.4 Document the Python example, A-minus-B convention, channel mapping and coverage in `toolkit/README.md`. Run the example from an unrelated temporary directory and verify both source indices and the signed values against the fixture key.
 
 ## 2. Establish the timing grid and overlap
 

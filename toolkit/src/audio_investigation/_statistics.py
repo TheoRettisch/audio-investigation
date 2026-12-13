@@ -51,7 +51,13 @@ class _SignedSums:
         return dc
 
 
-class _Correlations:
+def rms_difference(first, other):
+    if first["rms_fs"] == 0 or other["rms_fs"] == 0:
+        return {"rms_difference_db": None, "rms_difference_db_reason": "zero_amplitude"}
+    return {"rms_difference_db": first["rms_dbfs"] - other["rms_dbfs"]}
+
+
+class Correlations:
     """Centred second moments for the first channel against each other channel."""
 
     def __init__(self, channels):
@@ -89,10 +95,7 @@ class _Correlations:
         pairs = []
         for i, other in enumerate(channels[1:], 1):
             pair = {"source_indices": [first["source_index"], other["source_index"]]}
-            if first["rms_fs"] == 0 or other["rms_fs"] == 0:
-                pair.update(rms_difference_db=None, rms_difference_db_reason="zero_amplitude")
-            else:
-                pair["rms_difference_db"] = first["rms_dbfs"] - other["rms_dbfs"]
+            pair.update(rms_difference(first, other))
 
             if count < 2:
                 pair.update(correlation=None, correlation_reason="too_short")
@@ -109,16 +112,16 @@ class _Correlations:
         return pairs
 
 
-class Statistics:
-    def __init__(self, selection, quiet_dbfs):
+class NativeStatistics:
+    """Whole-selection reductions with no per-window storage."""
+
+    def __init__(self, selection):
         channels = len(selection.channels)
         self.count = 0
         self.power = Power(channels)
-        self.windows = RMSWindows(selection, quiet_dbfs)
         self.signed = _SignedSums(channels, selection._full_scale)
         self.zeros = np.zeros(channels, dtype=np.int64)
         self.joint_zeros = 0
-        self.correlations = _Correlations(channels)
         self.reference = selection._full_scale
         if self.reference != 1:
             self.lower = np.zeros(channels, dtype=np.int64)
@@ -139,12 +142,10 @@ class Statistics:
             self.at_unity += np.count_nonzero(magnitude == 1, axis=0)
             self.above_unity += np.count_nonzero(magnitude > 1, axis=0)
 
-        self.windows.update(magnitude)
         scaled, shift = self.power.update(samples, magnitude)
         self.signed.update(native, samples)
-        if samples.shape[1] > 1:
-            self.correlations.update(scaled, shift, self.count)
         self.count += len(samples)
+        return magnitude, scaled, shift
 
     def _limits(self, i):
         if self.reference != 1:
@@ -179,16 +180,34 @@ class Statistics:
                 "limits": self._limits(i),
                 "dc_fs": float(dc[i]),
                 **channel_levels(self.power.peak[i], rms[i]),
-                **windows,
             }
-            for i, (index, windows) in enumerate(
-                zip(selection.channels, self.windows.channels(), strict=True)
-            )
+            for i, index in enumerate(selection.channels)
         ]
         return {
-            "rms_windows": self.windows.summary(),
             "channels": channels,
             "joint_zero_frames": self.joint_zeros,
             "digitally_silent": self.joint_zeros == self.count,
-            "pairs": self.correlations.pairs(channels, self.count),
         }
+
+
+class Statistics:
+    def __init__(self, selection, quiet_dbfs):
+        self.native = NativeStatistics(selection)
+        self.windows = RMSWindows(selection, quiet_dbfs)
+        self.correlations = Correlations(len(selection.channels))
+
+    def update(self, native, samples):
+        previous = self.native.count
+        magnitude, scaled, shift = self.native.update(native, samples)
+        self.windows.update(magnitude)
+        if samples.shape[1] > 1:
+            self.correlations.update(scaled, shift, previous)
+
+    def summary(self, selection):
+        summary = self.native.summary(selection)
+        channels = summary["channels"]
+        for channel, windows in zip(channels, self.windows.channels(), strict=True):
+            channel.update(windows)
+        summary["rms_windows"] = self.windows.summary()
+        summary["pairs"] = self.correlations.pairs(channels, self.native.count)
+        return summary

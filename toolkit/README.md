@@ -483,6 +483,64 @@ for the full Zstandard expansion or 8 bytes per decoded MP3 sample across
 all channels. A recoverable allocation failure gives `resource_exhausted`.
 If the OS kills the process, error reporting and cleanup cannot be guaranteed.
 
+## Compare two recordings in Python
+
+Pass two open selections to `compare`. Use `source.select()` for a whole
+recording. Two solo selections imply one pair. Otherwise supply one or
+more `(A, B)` pairs in the desired result order. Each index names a
+**source channel** and must be selected on that side. A channel can appear
+in at most one pair per side.
+
+For example, take two 48 kHz files with at least four channels in A and
+two in B. Compare A channel 2 with B channel 0, then A channel 0 with B
+channel 1. Keep A channel 3 for inspection on its own.
+
+```python
+from audio_investigation import compare, open_audio
+
+with open_audio("a.wav") as left, open_audio("b.wav") as right:
+    a = left.select(48000, 96000, channels=[2, 0, 3])
+    b = right.select(96000, 144120, channels=[1, 0])
+    result = compare(a, b, pairs=[(2, 0), (0, 1)])
+
+summary = result.summary()
+original = summary["views"]["original"]
+print(summary["settings"]["unpaired_channels"])
+print(original["support"]["b"]["unmatched_suffix_frames"])
+for pair in original["pairs"]:
+    print(pair["source_indices"], pair["pair_count"], pair["rms_difference_db"],
+          pair["correlation"], pair["residual"]["extremum"])
+```
+
+Each selection starts at elapsed zero. Here 48,000 frames pair at zero
+shift. B's last 120 frames, `[144000, 144120)`, contribute only to its
+full statistics. Read `original["full"]` for both selections' channel
+levels, signed means, zeros, limit counts and mapped differences over
+their **entire** durations. Check `support.equal_duration` before using
+those differences. Channel roles and any unknowns or conflicts appear
+in `settings.pairs`. The requested order is preserved.
+
+Differences are **A minus B**. For example, if paired B is −0.5 times
+a varying A, the paired RMS difference is about +6.0206 dB and correlation
+is −1. Only correlation subtracts the means. If A's largest absolute
+sample first occurs at frame 60000 with +0.5 FS, B has −0.25 FS at
+108000 and the signed residual there is +0.75 FS. The extremum gives
+both half-open source intervals. Exact cancellation has no extremum or
+finite dBFS level. Coincident selection starts alone cannot establish
+synchrony, polarity or cause.
+
+At different rates, `support.shared_duration_seconds` still reports common
+elapsed time. Each side's `shared_stop_frame_ratio` gives its exact absolute
+boundary as `[numerator, denominator]`. The full measurements remain
+available. `original["pairs"]` is `None` with `pairs_reason` set to
+`rate_mismatch`. No conversion, timing estimate or gain adjustment runs.
+
+Each call to `result.summary()` returns a fresh JSON-compatible snapshot.
+`inputs.a` and `inputs.b` retain the source descriptions, operations and
+timing caveats. The `comparison_id` binds both recordings, interpretations,
+selections, ordered pairs, settings and method versions independently of
+file paths. Comparison reads in blocks and writes no output files.
+
 ## Stream local investigation outputs
 
 Compute investigation results on an **open selection**. After a successful

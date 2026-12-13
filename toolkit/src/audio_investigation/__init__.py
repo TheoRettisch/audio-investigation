@@ -1,6 +1,7 @@
 """Tools for offline investigation of audio recordings."""
 
 from ._analysis import analyze
+from ._comparison import compare
 from ._details import local_output
 from ._events import candidate_binding, candidate_selection, detect_events
 from ._formats import AudioError, RawPCM
@@ -11,7 +12,7 @@ from ._render import render, render_group
 from ._spectrum import spectrum
 
 __all__ = [
-    "AudioError", "RawPCM", "open_audio", "analyze", "detect_events", "candidate_binding",
+    "AudioError", "RawPCM", "open_audio", "analyze", "compare", "detect_events", "candidate_binding",
     "candidate_selection", "spectrum", "plot", "local_output", "render", "render_group",
     "map_interval", "map_position",
 ]

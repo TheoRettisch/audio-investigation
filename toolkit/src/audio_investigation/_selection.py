@@ -99,9 +99,11 @@ class Selection:
             samples /= reference
         return samples
 
-    def _blocks(self):
+    def _blocks(self, *, max_frames=None):
         """Yield native and linear views together from each checked read."""
         size = block_frames(self.metadata.channels)
+        if max_frames is not None:
+            size = min(size, max_frames)
         for start in range(self.start_frame, self.stop_frame, size):
             values = self._values(start, min(size, self.stop_frame - start))
             native = None if self.metadata.lossy else values
