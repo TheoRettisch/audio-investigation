@@ -1,5 +1,14 @@
 # Open questions
 
+## Artifact analysis
+
+Which legitimate attacks prompt click candidates, and which weak events
+disappear on unfamiliar material? Follow the [calibration protocol](research/artifact-calibration.md)
+to compare thresholds, repeat lengths, review order and spectral windows.
+Reserve whole recordings for an authorized evaluation after tuning. Keep
+the defaults provisional until their review cost and recall are known
+across those backgrounds. Generated checks alone cannot resolve this.
+
 ## Native listening
 
 The [December 2026 verification](../openspec/changes/archive/2026-12-12-add-native-audio-listening/tasks.md#5-end-to-end-verification)
@@ -55,9 +64,9 @@ Separate delivery failures from missed cues in audio that arrived.
   and reserve 20–25 MiB for finishing batches or necessary retries. These
   provisional thresholds describe the local policy. Service limits remain
   unknown.
-- **Listening quality.** Repeat the [early and late event probes and stereo
-  comparisons](research/native-listening.md#what-the-experiments-found)
-  with fresh material and matched controls. Compare the normal-speed
-  24 kHz mono default with 16 kHz where bandwidth permits. Check whether
-  overlapping windows that place the cue 0.5–1 s from the start reduce
-  misses without increasing false alarms. Measure timing error separately.
+- **Listening quality.** Use the [placement study](listening-evaluation.md#compare-event-positions)
+  to check whether an earlier center, longer following context or both
+  reduce misses without increasing false alarms. Verify each presentation
+  path separately, first at 24 kHz and then at 16 kHz where bandwidth
+  permits. Keep timing error separate. Replicate on fresh material and
+  repeat the [stereo comparisons](research/native-listening.md#what-the-experiments-found).

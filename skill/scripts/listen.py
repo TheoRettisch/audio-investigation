@@ -165,18 +165,33 @@ def pairs(reference, candidate, positive, **options):
         return run.handoff()
 
 
-def trial_answer(answer):
+def trial_answer(answer, *, paired):
     if not isinstance(answer, dict) or set(answer) != {
         "description", "choice", "confidence", "time_seconds"
     }:
         raise ValueError("Supply the four trial fields")
     time = answer["time_seconds"]
+    choices = ("same", "different", "uncertain") if paired else ("present", "absent", "uncertain")
     if (not isinstance(answer["description"], str) or not answer["description"].strip()
-            or answer["choice"] not in ("same", "different", "uncertain")
+            or answer["choice"] not in choices
             or answer["confidence"] not in ("low", "medium", "high")
             or (time is not None and (type(time) not in (int, float)
                                       or not math.isfinite(time) or time < 0))):
         raise ValueError("Invalid trial answer")
+
+
+def trial_outcome(label, choice):
+    if label == "positive" and choice == "same":
+        return "miss"
+    if label == "identical" and choice == "different":
+        return "false_alarm"
+    if choice in ("present", "absent"):
+        if label == "clean":
+            return "false_alarm" if choice == "present" else "correct_rejection"
+        if label in ("gap", "positive"):
+            return "hit" if choice == "present" else "miss"
+        raise ValueError("Unknown single-clip condition")
+    return choice
 
 
 def review(run):
@@ -184,18 +199,22 @@ def review(run):
     records = run.review()
     trials = {}
     for item, trial in material["key"].items():
+        copy = run.verify(item)
         judgment = records["judgments"].get(item)
-        outcome = "unanswered"
-        if judgment:
-            outcome = judgment["answer"]["choice"]
-            if trial["label"] == "positive" and outcome == "same":
-                outcome = "miss"
-            elif trial["label"] == "identical" and outcome == "different":
-                outcome = "false_alarm"
-        trials[item] = dict(**trial, outcome=outcome, judgment=judgment,
-                            segments=run.verify(item)["segments"])
+        outcome = (trial_outcome(trial["label"], judgment["answer"]["choice"])
+                   if judgment else "unanswered")
+        trials[item] = dict(**trial, outcome=outcome, judgment=judgment)
+        if "segments" in copy:
+            trials[item]["segments"] = copy["segments"]
+        else:
+            trials[item]["render"] = copy
+            estimate = judgment["answer"]["time_seconds"] if judgment else None
+            trials[item]["timing_error_ms"] = (
+                estimate * 1000 - trial["center_ms"]
+                if outcome == "hit" and estimate is not None else None
+            )
     return dict(seed=material["seed"], trials=trials, responses=records["responses"],
-                coverage=run.coverage())
+                receipts=records["receipts"], attempts=run.attempts(), coverage=run.coverage())
 
 
 def reserve(run, items, finish=False):
@@ -242,13 +261,13 @@ def chunk(run, item, attempt, offset):
 def observe(run, item, attempt, evidence, answer=None):
     if item is None or attempt is None:
         raise ValueError("Identify the dispatched item and attempt")
-    if run.protected:
-        if evidence == "both_received":
-            evidence = "received"
-            if answer is not None:
-                trial_answer(answer)
-        elif evidence == "received":
-            raise ValueError("Both sections require explicit confirmation")
+    if run.protected and evidence in ("both_received", "received"):
+        paired = run.is_pair(item)
+        if paired != (evidence == "both_received"):
+            raise ValueError("Confirm exactly the sections presented")
+        if answer is not None:
+            trial_answer(answer, paired=paired)
+        evidence = "received"
     if evidence == "received":
         run.receipt(item, attempt)
         if answer is not None:

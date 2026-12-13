@@ -6,10 +6,10 @@ hear?” and follow up with “Where exactly does that second tick start?”
 
 The current **0.1 development build** supports file inspection,
 [signal measurements](#measure-a-passage), listening copies, native
-presentation, concealed pairs and temporary recovery. The [Python API and
-CLI](toolkit/README.md) work offline without Codex, audio hardware, project
-setup or a running service. Event detection, spectral analysis, plots and
-automatic alignment are [pending](docs/roadmap.md).
+presentation, concealed trials and temporary recovery. The [Python API and
+CLI](toolkit/README.md) also support [spectral analysis](toolkit/README.md#measure-spectra-over-time)
+and work offline without Codex, audio hardware, project setup or a running
+service. Event detection, plots and automatic alignment are [pending](docs/roadmap.md).
 
 ## Install the personal skill in WSL
 
@@ -29,6 +29,11 @@ directory, select `$audio-investigation` and ask “What do you hear in
 Native listening requires a model-facing audio result. See the
 [installed skill checks](docs/listening-evaluation.md) for repeatable
 measurement and listening examples, including a concealed trial.
+The [detector calibration protocol](docs/research/artifact-calibration.md)
+and [excerpt placement study](docs/listening-evaluation.md#compare-event-positions)
+include generated examples with known events and clean controls. Try
+the [mixed listening and measurement check](docs/listening-evaluation.md#check-a-short-interruption)
+to see how to distinguish an impression from a measured gap.
 
 ## Measure a passage
 

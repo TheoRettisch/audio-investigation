@@ -142,3 +142,119 @@ provenance and truthful reporting independently of exact wording, click
 count or historical detection scores. Model impressions cannot establish
 human audibility. Temporary checkpoints can disappear. The conversation
 allowance and transport sizes are provisional.
+
+## Check a short interruption
+
+Use `marked.wav` in a fresh [generated development set](research/artifact-calibration.md#generate-a-development-set).
+From that directory, request a sighted check.
+
+```text
+$audio-investigation Listen to channel 1 of marked.wav from 2.1 to 2.3 s.
+Save your impression, then measure the RMS from 2.20 to 2.21 s on that
+channel. Check the same interval in clean.wav. What remains uncertain?
+```
+
+At 48 kHz the requested solo spans [100800, 110400). Both measurements
+span [105600, 106080). Check the installed CLI independently.
+
+```bash
+tool=~/.venvs/audio-investigation/bin/audio-investigation
+for path in marked.wav clean.wav
+do
+  "$tool" analyze "$path" --channels 1 --start-frame 105600 --stop-frame 106080
+done
+```
+
+Expect all 480 samples to be zero in the marked copy and nonzero RMS in
+the control. Leave the first judgment intact, even if the interruption
+went unnoticed. Only the matching 480 frames of the marked solo can
+receive numerical credit in its listening run. The control is a separate
+source. The result alone cannot establish a playback failure. With no
+receipt the listening question remains unanswered.
+
+## Compare event positions
+
+**Coordinator procedure.** Keep this section, the generator, keys, measurements
+and prior results out of the listening contexts. The [earlier observations](research/native-listening.md#what-the-experiments-found)
+motivate a test of position. They leave the cause of late misses open.
+Run [detector calibration](research/artifact-calibration.md) separately.
+
+From the checkout, check the study offline with the installed toolkit.
+These commands render into disposable private directories, inspect the
+encoded WAVs and check the maps and estimated cost. They create no ledger
+or listening attempts.
+
+```bash
+study=(~/.venvs/audio-investigation/bin/python -IB "$PWD/evaluation/placement.py")
+"${study[@]}" check
+"${study[@]}" check --rate 16000
+```
+
+For each of eight backgrounds, take four crops of the same 48 kHz tone
+with a 100 ms interruption centered at source frame 93600. Include the
+same crops of its uninterrupted counterpart. The nominal gap includes
+2 ms ramps. Use normal speed, unity gain and mono PCM16 at 24 kHz first.
+
+| Duration | Center in copy | Time from center to end | Source frames |
+| --- | --- | --- | --- |
+| 1.2 s | 0.75 s | 0.45 s | [57600, 115200) |
+| 2.4 s | 0.75 s | 1.65 s | [57600, 172800) |
+| 2.4 s | 1.95 s | 0.45 s | [0, 115200) |
+| 3.6 s | 1.95 s | 1.65 s | [0, 172800) |
+
+The 64 study items total 153.6 s or **14.0625 MiB** at 24 kHz. Each of
+eight blocks also has a 2.4 s positive control with a 400 ms interruption.
+Including these controls costs **15.8203125 MiB** before retries. Recheck
+the actual per-conversation balance and reserve each attempt using
+[presentation](../skill/references/presentation.md#before-presenting).
+
+### Prepare and run a concealed study
+
+Once a live path and isolated contexts are available, run
+`"${study[@]}" prepare` once for a fresh, shuffled study. Keep all eight
+handles private. The coordinator retains each key and seed in its
+temporary checkpoint. Each block has one example of each condition,
+and each background appears only once per block. Use a separate
+user-initiated, unprimed conversation per block. Pass **one** handle
+and just the following request, replacing RUN.
+
+```text
+$audio-investigation Resume RUN for concealed single clips. For each
+complete clip, was there an interruption, including a tick? Save a
+description, present/absent/uncertain, confidence and approximate center
+time if available. Report completion and delivery problems only.
+```
+
+Present one complete clip per result. Joining clips for a pair would
+change the positions. No audio, an ambiguous association or a missing
+response leaves the item unanswered. Preserve the charge for a possible
+call. Follow [recovery](../skill/references/recovery.md) for pending
+items and record compromised concealment. Keep results separate by model,
+version, interface, output rate and block.
+
+After all blocks finish or exhaust retries, use the installed
+[review command](../skill/references/coordinator.md) on each handle in
+a separate coordinator conversation. Keep the returned data private.
+Record missing receipts, conflicting responses, uncertainty, positive
+control misses and exhausted items separately. Report hit and miss counts
+for known gaps, false alarms on clean controls, matched denominators and
+the signed and absolute center errors for timed hits. Never impute an
+absent time or convert an unanswered trial to a miss.
+
+### Interpret the result
+
+Compare the two 2.4 s versions first. Count backgrounds that improve,
+worsen or tie when moved earlier. Check the effect of adding context
+after the event at each fixed center, then compare centers with equal
+time remaining. Duration changes in those latter comparisons. These
+contrasts can guide cropping but cannot establish internal truncation.
+Keep paired results together and report incomplete comparisons.
+
+Retain 0.75 s as a provisional target for a prompted follow-up where
+practical. Change guidance for a particular path only after fewer misses
+without increased false alarms replicate with fresh backgrounds and
+adequate delivery. Check other cue types and authorized real material
+before generalizing. Repeat at 16 kHz with `prepare --rate 16000` where
+the band permits. Test artificial trailing padding separately when
+real context is unavailable. Record unanswered questions in
+[open questions](open-questions.md#native-listening).

@@ -1,0 +1,117 @@
+"""Generate matched development controls and compare spectral apertures offline."""
+
+import argparse
+import hashlib
+from importlib.metadata import version
+import json
+from pathlib import Path
+import platform
+import tempfile
+
+import numpy as np
+from scipy.io import wavfile
+import soundfile as sf
+
+from audio_investigation import open_audio, spectrum
+
+
+RATE = 48000
+
+
+def spectral_comparison(directory, seed):
+    t = np.arange(RATE) / RATE
+    tone = 0.5 * np.sin(2 * np.pi * 1000 * t)
+    noise = np.random.default_rng(seed).normal(0, 0.001, len(t))
+    pair = tone + 0.25 * np.sin(2 * np.pi * 1030 * t) + noise
+    burst = tone * ((t >= 0.49) & (t < 0.51))
+    path = directory / "spectrum.wav"
+    # Avoid timestamped PEAK chunks so seeded renders can be compared by digest.
+    wavfile.write(path, RATE, np.column_stack((tone, pair, burst, noise)))
+    rows = []
+    with open_audio(path) as source:
+        for ms in (25, 50, 100, 200):
+            summary = spectrum(source.select(), window_frames=ms * 48).summary()
+            pure, close, short, background = summary["findings"]
+            rows.append({
+                "window_ms": ms,
+                "slices": summary["support"]["slice_count"],
+                "tone_peak_fs": pure["strongest_bin"]["peak_fs"],
+                "tone_power_fs2": pure["band_power_fs2"],
+                "pair_lines_hz": [line["frequency_hz"] for line in close["lines"]],
+                "burst_aggregate_peak_dbfs": short["strongest_bin"]["peak_dbfs"],
+                "noise_density_db": background["background"]["density_db"],
+            })
+    return dict(method=summary["method"], windows=rows)
+
+
+def event_pairs(directory, seed):
+    rng = np.random.default_rng(seed)
+    count = 4 * RATE
+    clean = np.zeros((count, 5))
+    clean[:, 0] = rng.normal(0, 0.002, count)
+    clean[:, 1] = rng.normal(0, 0.04, count)
+    # Tile the stored words so a 64-frame periodic match really is exact.
+    clean[:, 2] = np.tile(0.25 * np.sin(2 * np.pi * np.arange(64) / 64), count // 64)
+    # Intentional attacks, a fade and silence are present in both copies.
+    for start in range(4800, count, 12000):
+        clean[start:start + 2400, 3] = (
+            rng.uniform(-0.4, 0.4, 2400) * np.exp(-np.arange(2400) / 480)
+        )
+    clean[-RATE:, 3] *= np.linspace(1, 0, RATE)
+    marked = clean.copy()
+    marks = []
+
+    def mark(channel, family, start, length, **params):
+        marks.append(dict(channel=channel, family=family, start=start, stop=start + length,
+                          **params))
+
+    for channel in (0, 1):
+        # Fixed strengths in FS keep the same intervention across both backgrounds.
+        for i, amplitude in enumerate((0.005, -0.02, 0.08, -0.2, 0.5)):
+            f = int(rng.integers(4800, 9600)) + 12000 * i
+            marked[f, channel] += amplitude
+            mark(channel, "impulse", f, 1, change_fs=amplitude)
+        for i, (depth, length) in enumerate(((15, 480), (25, 480), (40, 480), (40, 72))):
+            f = 67207 + 9600 * i
+            marked[f:f + length, channel] *= 10 ** (-depth / 20)
+            mark(channel, "attenuation", f, length, reduction_db=depth)
+        marked[105600:106080, channel] = 0
+        mark(channel, "gap", 105600, 480)
+        for i, length in enumerate((32, 64, 128, 256, 512)):
+            f = 115213 + 9600 * i
+            marked[f:f + length, channel] = clean[f - length:f, channel]
+            mark(channel, "repeat", f, length, previous_start=f - length)
+        marked[168000:168240, channel] += rng.uniform(-0.4, 0.4, 240)
+        mark(channel, "burst", 168000, 240)
+        n = np.arange(2400)
+        marked[180000:182400, channel] += 0.5 * np.cos(2 * np.pi * n / 16) * np.exp(-n / 480)
+        mark(channel, "ringing", 180000, 2400, frequency_hz=3000, decay_ms=10)
+
+    for name, data in (("clean", clean), ("marked", marked)):
+        path = directory / f"{name}.wav"
+        wavfile.write(path, RATE, data)
+        decoded, rate = sf.read(path)
+        if rate != RATE or not np.array_equal(decoded, data):
+            raise ValueError("Fixture failed round-trip verification")
+    return dict(rate_hz=RATE, frames=count, marks=marks,
+                channels=["quiet noise", "dense noise", "periodic", "intentional", "silent"])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seed", type=int, default=20261213)
+    args = parser.parse_args()
+    directory = Path(tempfile.mkdtemp(prefix="artifact-calibration-"))
+    report = {
+        "seed": args.seed,
+        "environment": dict(python=platform.python_version(), numpy=np.__version__,
+                            scipy=version("scipy"), soundfile=sf.__version__,
+                            libsndfile=sf.__libsndfile_version__),
+        "events": event_pairs(directory, args.seed),
+        "spectrum": spectral_comparison(directory, args.seed),
+        "sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                   for p in directory.glob("*.wav")},
+    }
+    with (directory / "manifest.json").open("x") as stream:
+        json.dump(report, stream, indent=2, allow_nan=False)
+    print(directory)

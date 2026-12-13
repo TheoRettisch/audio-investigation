@@ -419,7 +419,10 @@ Use the scenarios as representative oracles. Proposed checks follow.
   Expect no isolated impulse or two-sided dropout on the steady controls.
   Qualify ambiguous attacks even if flagged. Put an excursion below a
   raised criterion and verify that a known mark can be missed. Check a
-  fresh seed after tuning. No universal accuracy target follows.
+  fresh seed after tuning. For comparisons of settings and shortlist
+  policies follow the [calibration protocol](../../../docs/research/artifact-calibration.md).
+  Hold out entire recordings before tuning. A new seed on the same
+  background checks repeatability within that background only.
 - **Sequences.** Use independently packed signed words and an off-grid
   block copy. Change one low bit. Check the explicit counter skip, reset
   and absent expectation. Extend existing compressed fixture checks only
@@ -457,6 +460,10 @@ Use the scenarios as representative oracles. Proposed checks follow.
   on fresh material, including an unavailable presentation path, prior
   clues and a saved first impression. Verify actual audio receipt
   separately when available.
+  For a suspected late event try placing its center 0.75 s into a
+  prompted copy when the selection permits. Check the rendered position
+  after speed changes and padding. Use the [placement study](../../../docs/listening-evaluation.md#compare-event-positions)
+  to compare equal-duration crops and vary the remaining context.
   Record unavailable live checks as outstanding. Keep private observations
   outside this checkout. No prescribed subjective wording or scores.
 
@@ -483,9 +490,10 @@ dependency declaration together. Keep user exports and existing runs intact.
 
 ## Open Questions
 
-- Which signal types in later authorized evaluations most often confuse
-  legitimate attacks with clicks, and which examples justify revising the
-  initial sensitivities or repeat lengths?
-- Which excerpt placements best expose late events on each verified
-  presentation path? Retain the existing budget and receipt safeguards
-  while gathering observations. See the [open listening checks](../../../docs/open-questions.md).
+- Which changes improve recall on unfamiliar recordings at comparable
+  review cost, especially around legitimate attacks? Retain the proposed
+  settings until [held-out evaluation](../../../docs/open-questions.md#artifact-analysis)
+  supports a versioned change.
+- Does an earlier position or more context after the event reduce misses
+  on each verified presentation path? Keep the [live checks](../../../docs/open-questions.md#native-listening)
+  open for unverified conditions. Both studies can continue beyond 0.1.

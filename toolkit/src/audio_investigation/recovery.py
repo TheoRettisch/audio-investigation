@@ -173,6 +173,10 @@ class Run:
         """Recheck the original and WAV before reuse, including any supplied raw clock."""
         return self._verify(json.loads(self._item(item_id)["render"]), raw)
 
+    def is_pair(self, item_id):
+        """Use the saved presentation shape even if a source moved after dispatch."""
+        return "segments" in json.loads(self._item(item_id)["render"])
+
     def attempts(self):
         return [dict(row) for row in self._db.execute("SELECT * FROM attempts ORDER BY rowid")]
 

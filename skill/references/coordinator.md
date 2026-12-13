@@ -1,8 +1,11 @@
-# Prepare and review concealed pairs
+# Prepare and review concealed listening
 
 Use the shell array in [presentation](presentation.md).
-Keep preparation and review outside the listening context. Select three
-passages with matching rate, length, comparable channel views and no
+Keep preparation and review outside the listening context.
+
+## Prepare pairs
+
+Select three passages with matching rate, length, comparable channel views and no
 incidental labels or level clues. Supply a known obvious contrast against
 the reference that survives the chosen transforms. Verify its suitability
 separately. The helper rejects a bit-identical positive, but cannot certify
@@ -24,6 +27,8 @@ $audio-investigation Resume RUN for concealed pairs. Describe each pair and
 choose same, different or uncertain. Save confidence and optional rough time.
 ```
 
+## Review a completed block
+
 After all trials have committed judgments or exhausted retries, review in
 a separate coordinator conversation with its own conversation identity.
 Keep the output private. The helper blocks review in any participating
@@ -34,7 +39,12 @@ Never grant an untrusted listener access to private files.
 "${listen[@]}" review '{"handle":"RUN"}'
 ```
 
-Retain uncertainty, unanswered items, positive misses, identical-control
+For a separately prepared single-clip study, review the saved `render`
+and its source map for each trial. Compare matched controls and keep
+positive checks separate. Check `attempts` and `receipts` for delivery
+problems. Report signed timing errors only for timed hits.
+
+For pairs retain uncertainty, unanswered items, positive misses, identical-control
 false alarms and conflicting responses. Report candidate choices without
 assuming a ground truth. Inspect `trials[item].segments` for half-open
 output frame ranges. Within a section use

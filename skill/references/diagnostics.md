@@ -25,6 +25,15 @@ padding. Raw timing depends on the supplied clock.
 Use the original path and the earlier run handle. Each preparation adds
 new items, retaining earlier answers. Choose a meaningful condition.
 
+For a suspected late event, try placing its center **0.75 s into a
+prompted copy** with real context afterward. This is provisional. At
+48 kHz and normal speed without padding, start 36000 frames before the
+center. At quarter speed use 9000 frames instead. Subtract any leading
+padding time from the target before converting to source frames. Stay
+inside the authorized interval, preserve the event and report any missing
+margin. Check the actual position in each rendered split. Synthetic
+padding cannot replace missing source context.
+
 ```bash
 "${listen[@]}" prepare '{"handle":"RUN","path":"clip.wav","channels":[1],"seconds":["1.00001","1.59999"],"condition":"prompted slow solo","speed":0.25,"leading_frames":2400}'
 ```

@@ -12,7 +12,7 @@ import unittest
 import wave
 from unittest.mock import patch
 
-from audio_investigation import AudioError, _input
+from audio_investigation import AudioError, RawPCM, _input, render
 from audio_investigation.ledger import Ledger
 from audio_investigation.recovery import Run
 
@@ -220,6 +220,39 @@ class Presentation(unittest.TestCase):
                                            answer="no clear cue"))
         self.assertTrue(saved["judged"])
         self.assertEqual(self.ledger.balance().charged, 96000)
+
+    def test_concealed_single_clips_keep_failed_delivery_out_of_scoring(self):
+        gap, clean, lost = (os.urandom(16).hex() for _ in range(3))
+        key = {
+            gap: dict(label="gap", center_ms=250),
+            clean: dict(label="clean", center_ms=250),
+            lost: dict(label="gap", center_ms=250),
+        }
+        with Run.create("Interruption?", protected=dict(seed=42, key=key), retry_limit=0) as run:
+            handle = run.handle
+            view = run.source(self.path, raw=RawPCM(**self.source["raw"])).select()
+            for item in key:
+                run.add(render(view, run.directory / f"{item}.wav"), item_id=item)
+                attempt = run.reserve(item, max_transport_bytes=listen.MAX_TRANSPORT)
+                run.dispatch(item, attempt)
+                if item == lost:
+                    listen.observe(run, item, attempt, "missing")
+                    continue
+                answer = dict(description="tick", choice="present", confidence="low", time_seconds=0.3)
+                if item == gap:
+                    with self.assertRaisesRegex(ValueError, "sections"):
+                        listen.observe(run, item, attempt, "both_received", answer)
+                    with self.assertRaisesRegex(ValueError, "trial answer"):
+                        listen.observe(run, item, attempt, "received", dict(answer, choice="same"))
+                    self.assertEqual(run.review()["receipts"], [])
+                listen.observe(run, item, attempt, "received", answer)
+        with patch.dict(os.environ, CODEX_THREAD_ID="reviewer"):
+            trials = listen.main("review", dict(handle=handle))["trials"]
+        self.assertEqual(trials[gap]["outcome"], "hit")
+        self.assertEqual(trials[gap]["timing_error_ms"], 50)
+        self.assertEqual(trials[clean]["outcome"], "false_alarm")
+        self.assertIsNone(trials[clean]["timing_error_ms"])
+        self.assertEqual(trials[lost]["outcome"], "unanswered")
 
     def test_concealed_pairs_and_separate_review(self):
         # Distinct signed values at different source offsets. The positive

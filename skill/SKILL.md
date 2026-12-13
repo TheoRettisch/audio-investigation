@@ -3,9 +3,9 @@ name: audio-investigation
 description: >-
   Inspect supplied audio files, measure peak, RMS, DC, clipping indicators,
   silence, dynamics, channel correlation or integrated loudness (LUFS), listen
-  to a passage, compare concealed pairs or resume a run. Use only for questions
-  about recording content. Exclude audio software development, ALSA setup,
-  hardware qualification, and review of system timing or logs.
+  to a passage, judge concealed clips and pairs, or resume a run. Use only
+  for questions about recording content. Exclude audio software development,
+  ALSA setup, hardware qualification, and review of system timing or logs.
 ---
 
 # Audio investigation
@@ -15,8 +15,9 @@ missing raw PCM details (rate, channel count, signed or float sample format
 including width and byte order, interleaving and order). Preserve originals.
 No device access, services, delegation or new chats are needed for file work.
 
-- For a concealed comparison, read [pairs](references/pairs.md) first.
-  Keep measurements and all other clues outside the listener's context.
+- For concealed single clips or pairs, read
+  [concealed listening](references/pairs.md) first. Keep measurements
+  and all other clues outside the listener's context.
 - For metadata alone, run
   `~/.venvs/audio-investigation/bin/audio-investigation inspect PATH`.
   See [signal analysis](references/signal-analysis.md) for raw options or
