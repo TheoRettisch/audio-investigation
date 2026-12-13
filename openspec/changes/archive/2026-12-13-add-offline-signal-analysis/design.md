@@ -2,19 +2,19 @@
 
 ## Context
 
-See the [proposal](proposal.md), [offline architecture](../../../docs/architecture.md#offline-analysis)
-and [confirmed decisions](../../../docs/decisions.md#product-and-ownership).
-The [foundation](../archive/2026-12-12-establish-audio-investigation-foundation/design.md)
+See the [proposal](proposal.md), [offline architecture](../../../../docs/architecture.md#offline-analysis)
+and [confirmed decisions](../../../../docs/decisions.md#product-and-ownership).
+The [foundation](../2026-12-12-establish-audio-investigation-foundation/design.md)
 already validates the entire file, even for a crop. It can read a checked
 window or describe it without allocating samples. The
-[listening increment](../archive/2026-12-12-add-native-audio-listening/design.md)
+[listening increment](../2026-12-12-add-native-audio-listening/design.md)
 can mix, filter, attenuate and quantize that window. Its peak check protects
 the copy. It cannot answer how large the original samples were.
 
 The choices below define the step 3 plan. The only audio found in this
 checkout was a three-second 48 kHz PCM16 stereo WAV with unknown roles
-(metadata inspection only). The [listening research](../../../docs/research/native-listening.md)
-discusses 16/24 kHz copies. The [architecture](../../../docs/architecture.md#timing-and-reference-choices)
+(metadata inspection only). The [listening research](../../../../docs/research/native-listening.md)
+discusses 16/24 kHz copies. The [architecture](../../../../docs/architecture.md#timing-and-reference-choices)
 describes a 48 kHz graph with five driver feeds and possible microphone
 and reference channels. Those feeds need not form a programme. This is
 limited evidence of use cases. It establishes neither a distribution of
@@ -504,7 +504,7 @@ wide recordings. Keep local detail out of the conversation by default.
 | “How loud is the programme?” | Give the measured view, weighting assumptions and effective coverage. For missing assignments, name the channels and seek their programme roles. Explain rate limitations separately. |
 | “Will these channels cancel?” | Compare the specified pair, its signed level difference and correlation. Avoid diagnosing polarity or claiming a mix was heard. |
 
-Follow the [diagnostic time convention](../../../skill/references/diagnostics.md#limit-the-selection).
+Follow the [diagnostic time convention](../../../../skill/references/diagnostics.md#limit-the-selection).
 Use exact decimal fractions with the reported source rate, floor the
 start and ceil the exclusive stop, then validate. Clarify unclear channel
 numbering or assignments. Use actual returned indices, bounds and units.

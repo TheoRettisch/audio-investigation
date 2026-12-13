@@ -104,7 +104,7 @@ call with unit weights took 68.37 ms. Peak RSS after scientific imports,
 the kernel runs and full analysis was 105.66, 108.71 and 110.23 MiB
 respectively. These local observations set no timing or RSS thresholds.
 
-Ran the [toolkit examples](../../../toolkit/README.md#measure-a-selection-from-the-command-line-or-python)
+Ran the [toolkit examples](../../../../toolkit/README.md#measure-a-selection-from-the-command-line-or-python)
 through the installed Python and CLI in separate fresh directories.
 Both pairs of summaries matched and input digests stayed unchanged.
 The crop left only `capture.wav`. The assigned raw example measured
@@ -121,7 +121,7 @@ Both exports were byte-identical with ten RMS windows and seven blocks.
 ### Section 5 verification, 13 December 2026
 
 Walked through the linked personal skill in this session with the
-[three-channel fixture](../../../docs/listening-evaluation.md#measure-a-known-selection)
+[three-channel fixture](../../../../docs/listening-evaluation.md#measure-a-known-selection)
 in a temporary directory. Used the editable WSL environment from section 3
 and Node 24.18.0. Metadata used `inspect`. A simple impression prepared
 the full normal-speed mean mix without analysis.
@@ -154,12 +154,12 @@ section 3, zstandard 0.26.0, FFmpeg and FFprobe 8.0.1-3ubuntu2 and Node
 24.18.0. `pip check` found no broken requirements.
 
 All 97 toolkit tests passed, including MP3 input, inspection, rendering,
-coverage, accounting and recovery. All eight [installed caller checks](../../../docs/listening-evaluation.md#check-the-caller-offline)
+coverage, accounting and recovery. All eight [installed caller checks](../../../../docs/listening-evaluation.md#check-the-caller-offline)
 passed from outside the checkout. Neither suite skipped any tests. The
 caller checks used real temporary ledgers and checkpoints with simulated
 transport and audio delivery.
 
-Generated the [known selection](../../../docs/listening-evaluation.md#measure-a-known-selection)
+Generated the [known selection](../../../../docs/listening-evaluation.md#measure-a-known-selection)
 in an empty directory under `/tmp` with `PYTHONPATH` unset. No project,
 device or service was needed. With presentation withheld for the combined
 request, the mono mix over [48000, 76800) remained unheard and unmeasured.
@@ -180,7 +180,7 @@ There was no attempt, receipt, judgment or charge.
   `crop.json`, with six consecutive 4800-frame windows from frame 48000
   and no loudness blocks. Verified removal of the temporary directory.
 
-[Live checks](../../../docs/listening-evaluation.md#exercise-live-presentation)
+[Live checks](../../../../docs/listening-evaluation.md#exercise-live-presentation)
 remain outstanding for independent clean-session routing, actual receipt
 and follow-up, concealed listening, transport loss and cross-conversation
 recovery. This was a sighted offline walkthrough in the current session.

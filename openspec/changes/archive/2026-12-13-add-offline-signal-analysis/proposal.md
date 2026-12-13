@@ -46,13 +46,13 @@ of the original selection, even when Codex cannot hear it.
 
 ## Impact
 
-[Roadmap step 3](../../../docs/roadmap.md#recommended-openspec-sequence)
+[Roadmap step 3](../../../../docs/roadmap.md#recommended-openspec-sequence)
 extends `toolkit/`, `skill/`, usage guidance and focused verification. Use
 the existing NumPy and SciPy dependencies. Keep external meters available
 for verification without adding runtime requirements.
 
-Reuse [recording input](../../specs/recording-input/spec.md) and
-[source selection](../../specs/source-selection/spec.md) unchanged.
+Reuse [recording input](../../../specs/recording-input/spec.md) and
+[source selection](../../../specs/source-selection/spec.md) unchanged.
 Decoder limits and temporary storage for wrapped inputs and MP3 still
 apply. The loudness estimate provides no compliance or audibility claim.
 Preserve `inspect`, `render`, native presentation, blind passes, accounting
