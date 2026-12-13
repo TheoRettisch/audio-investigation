@@ -334,12 +334,157 @@ can use identical detections.
 | Shortlist | **Current class order**, strength within family, or one per family before filling remaining places in current order | Use mixed passages with more than ten candidates, including strong late events. Compare the same ten-place budget. |
 | Spectrum | 25, 50, **100**, 200 ms periodic Hann, half-window hop and no padding | On-bin amplitude and integrated power, off-bin leakage, separation of close lines, background support and dilution of a brief burst. Retain short attack windows for decay checks. |
 
-For the strength comparison, order by the existing strength measure within
-each family. Compare **within-family percentiles** across families using
-the frozen development distributions. Retain the existing ambiguity and
-edge demotions and deterministic tie order for all policies. Flag a
-family with no calibration data. Comparing raw dB and frame counts as
-one score would give the units an arbitrary influence.
+## Replay review orders
+
+Fix the question independently before opening a key. For “Where are
+the clicks on channel 0?” use the impulse family and original channel
+index 0. Keep the hint file with the trial. Freeze the strength reference
+once on separate development scans. The [ranking evaluator](../../evaluation/ranking.py)
+accepts one or more verified trial directories for `freeze`. It pools
+the candidate strengths from both members, including demoted hits, by
+family. No injection labels enter the order.
+
+```bash
+set -eu
+python=~/.venvs/audio-investigation/bin/python
+export OPENBLAS_NUM_THREADS=1
+work=$(mktemp -d)
+printf '%s\n' '{"family":"impulse","channel":0}' > "$work/question.json"
+reference=$("$python" -IB evaluation/calibration.py --seed 20261216)
+training=$("$python" -IB evaluation/measure.py "$reference")
+"$python" -B -m evaluation.ranking freeze "$training" > "$work/frozen.json"
+sha256sum "$work/question.json" "$work/frozen.json" > "$work/fixed.sha256"
+for seed in 20261213 20261214; do
+    fixture=$("$python" -IB evaluation/calibration.py --seed "$seed")
+    trial=$("$python" -IB evaluation/measure.py "$fixture")
+    "$python" -B -m evaluation.ranking compare "$trial" "$work/frozen.json" > "$trial/general.json"
+    "$python" -B -m evaluation.ranking question "$trial" "$work/question.json" > "$trial/targeted.json"
+    narrow=$("$python" -IB evaluation/measure.py "$fixture" \
+        --channels 0 --start-frame 2400 --stop-frame 64000)
+    "$python" -B -m evaluation.ranking question "$narrow" "$work/question.json" > "$narrow/targeted.json"
+    "$python" -B -m evaluation.ranking compare "$trial" "$work/frozen.json" | cmp - "$trial/general.json"
+    printf '%s\n' "$trial" "$narrow"
+done
+sha256sum --check "$work/fixed.sha256"
+```
+
+Each order uses the same full records on each side. Finish each
+demotion tier before the next, keeping revision 1 order for ties.
+Take the first ten across all channels only after ordering. Smaller
+limits use the same prefix. Check `top_ten_keys` against the scan ID
+and compare [scores](#score-the-search-and-shortlist-separately) by
+recording, family and mark.
+
+- **Class order** reproduces the saved summary.
+- **Family first** takes the first occurrence of each family in baseline
+  order within the tier, then all remaining records in baseline order.
+- **Percentiles** rank higher fractions first. Count reference values
+  below the candidate strength plus half the ties, divided by the family
+  count. Families in `uncalibrated_families` follow calibrated candidates
+  in the same tier in baseline order. Check the sample counts before
+  interpreting extremes. A single value offers little discrimination.
+- **Question first** moves hits matching both hints to the front of
+  their tier. Compare `targeted` → policy → `relevant` for the same
+  family and channel under both orders. Keep the entire global ten
+  for matching before counting relevant marks. The digest identifies
+  the hint used. Its independent origin needs a study record. A narrower
+  scan changes support and has its own trial and scan IDs. Neither
+  targeted result contributes to `general`.
+
+### Development orders on 13 December 2026
+
+Used the [replay environment](#development-replay-on-13-december-2026).
+Both scans of seed 20261216 together supplied 343 strengths, including
+only one step and one burst. All eight audio families had a reference.
+A separate reference restricted to channels 3 and 4 flagged attenuation,
+burst, repeat, ringing and step as missing.
+
+| Seed | Full matches | General top ten, class / family first / percentiles | Channel 0 impulse matches in ten, class / question first | Narrow scan, class / question first |
+| --- | ---: | ---: | ---: | ---: |
+| 20261213 | 18/34 | 0 / 4 / 2 | 0 / 1 of 5 | 3 / 3 of 5 |
+| 20261214 | 19/34 | 0 / 4 / 2 | 0 / 1 of 5 | 4 / 4 of 5 |
+
+Full assignments and demotions stayed identical. Family first surfaced
+one repeat, attenuation, ringing tail and burst per seed. The percentile
+order surfaced a burst and an impulse. The [earlier study](../../openspec/changes/calibrate-audio-artifact-detection/design.md#context)
+reported one percentile match on the first seed. Its exact reference
+and tie convention were unspecified. The figures here use the frozen
+reference and midranks above. Both general reports replayed byte for
+byte after the question and crop trials. The synthetic gains remain
+provisional. Keep revision 1 pending independent validation.
+
+## Time a concealed visual review
+
+Use the [pilot coordinator](../../evaluation/review.py) on two fresh
+development recordings. Set `first` and `second` to their private trial
+directories from `measure.py`. Keep the keys, scan details, scores and
+`plan.json` with the coordinator. Only present the contents of `cards/`
+to the reviewer. No audio presentation is required.
+
+```bash
+pilot=$("$python" -B -m evaluation.review prepare "$first" "$second")
+printf '%s\n' "$pilot/cards/order.json"
+```
+
+1. Follow the opaque packet IDs in `order.json`. One recording starts
+   with a randomly assigned policy and the other with the opposite one.
+   Repeat both in the same recording order with policies exchanged.
+   Separate the passes and note any recognition or inferred policy.
+2. Read each `<packet>.json` in order. Show one item's source channel,
+   event bounds and both `<id>-waveform.png` and `<id>-spectrogram.png`
+   together. Each solo uses the checked scan binding and 20 ms on each
+   side subject to the scan bounds. The spectrogram uses a 5 ms Hann
+   window and quarter-window hop. Keep the same task and stop rule
+   across policies. In this pilot, describe the visible change, request
+   a measurement if unclear and stop after three items or exhaustion.
+3. Use a monotonic timer from presentation to recorded decision per
+   item. Exclude preparation, breaks and later checks. Save the raw
+   times privately. In `responses.json` key each pass by packet ID.
+   Record `reviewer` (`human` or `model`), `stopping_reason` and an
+   ordered `items` array. Each examined item needs its opaque `id`,
+   positive `active_seconds`, a `decision` and a requested `follow_up`
+   measurement or JSON null. Omit an unobserved packet. Freeze the
+   responses before opening the plan or following up.
+
+```bash
+"$python" -B -m evaluation.review report "$pilot" "$pilot/responses.json" > "$pilot/reviews.json"
+```
+
+Join the report by trial digest, marked scan ID and policy. It counts
+only the reviewed prefix, with seconds, items examined and requested
+follow-ups per pass and family. Repeated scan costs describe one shared
+scan. An absent review leaves null measurements and `not_observed`, as
+does scoring alone. Keep human and model times separate. A missing
+human measurement cannot satisfy a human review budget.
+
+### Visual pilot on 13 December 2026
+
+Used the same environment with Matplotlib 3.11.2. Prepared two verified
+four-second development pairs from the noise channels of seeds 20261217
+and 20261218. Mixed deliberate gaps, repeats and impulses with independent
+injections of all three kinds. The 40 cards and logs used about 5.3 MiB.
+The model reviewed the first three cards of each packet under the rule
+above. Timing includes response and tool latency. The policy mapping and
+answer keys stayed concealed through the last decision. The first card
+of each recording was recognizable on repeat and family mix could
+suggest the policy.
+
+| Pass | Seed | Order | Seconds by family | Total seconds | Follow-ups |
+| --- | --- | --- | --- | ---: | ---: |
+| 1 | 20261217 | Class | Three gaps 11.666 | 11.666 | 0 |
+| 2 | 20261218 | Family first | Gap 3.474, repeat 3.528, impulse 2.970 | 9.973 | 1 |
+| 3 | 20261217 | Family first | Gap 3.370, repeat 5.183, impulse 3.489 | 12.042 | 1 |
+| 4 | 20261218 | Class | Three gaps 9.613 | 9.613 | 0 |
+
+The 12 decisions took 43.294 seconds by the raw clock intervals.
+The two marked scans took 0.325 and 0.323 seconds respectively.
+Replaying with no responses left all four review times unavailable.
+Both requested native comparisons confirmed an adjacent repeat on
+channel 1 only in the injected copy. At quarter speed, 24 kHz and
+240 leading silent frames, output [2160, 2672) mapped to source
+[14914, 15170) on seed 20261218 and [2160, 2416) to [77814, 77942)
+on seed 20261217. No listening occurred. Human effort, full-list review
+time and audibility remain unmeasured.
 
 ## Score the search and shortlist separately
 

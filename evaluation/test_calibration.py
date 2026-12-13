@@ -13,6 +13,8 @@ import soundfile as sf
 from .inventory import coverage, validate
 from .measure import digest, measure, tolerances
 from .prepare import prepare, write_copy
+from .ranking import family_first, percentiles, question_scores
+from .review import summarize
 from .score import compatible, match, outcomes, recall, review_load
 from .support import exclusion, ranges
 
@@ -162,6 +164,78 @@ class Matching(unittest.TestCase):
         ], limits)
         self.assertEqual(edges[0], {drop["key"]: dict(start=88, stop=-88)})
         self.assertEqual(edges[1], {ring["key"]: dict(anchor=-220)})
+
+
+class ReviewOrder(unittest.TestCase):
+    def test_representatives_precede_fill_only_within_their_tier(self):
+        gaps = [dict(hit("gap", a, a + 50, channel=0), demotion=0)
+                for a in range(100, 1300, 100)]
+        late = dict(hit("impulse", 1500, 1501), demotion=0)
+        edge = dict(hit("step", 1, 2), demotion=1)
+        ambiguous = dict(hit("repeat", 10, 74), demotion=2)
+        baseline = [*gaps, late, edge, ambiguous]
+        ordered = family_first(baseline)
+        self.assertEqual(ordered[:10], [gaps[0], late, *gaps[1:9]])
+        self.assertEqual(ordered[10:], [*gaps[9:], edge, ambiguous])
+        self.assertEqual(baseline[:10], gaps[:10])
+
+    def test_frozen_percentiles_keep_ties_and_defer_missing_families_within_tier(self):
+        gap = dict(hit("gap", 100, 200), demotion=0, strength=100)
+        repeat = dict(hit("repeat", 50, 306), demotion=0, strength=256)
+        impulse = dict(hit("impulse", 500, 501), demotion=0, strength=2)
+        burst = dict(hit("burst", 700, 800), demotion=0, strength=1)
+        edge = dict(hit("impulse", 1, 2), demotion=1, strength=50)
+        # Gap and burst both score 1/2, impulse 3/4. The stronger repeat has no scale.
+        reference = dict(gap=[100, 100], impulse=[0, 1, 1, 3], burst=[0, 2])
+        ordered = percentiles([gap, repeat, impulse, burst, edge], reference)
+        self.assertEqual(ordered, [impulse, gap, burst, repeat, edge])
+
+    def test_question_keeps_global_budget_and_original_channel_on_a_reordered_scan(self):
+        summary = dict(
+            input=dict(selection=dict(channels=[2, 0])),
+            settings=dict(cell_frames=1, return_within_frames=1, min_gap_frames=1,
+                          priority=dict(classes={"gap": 1, "impulse": 3})),
+            support=dict(start_frame=0, stop_frame=1000, audio_source_indices=[2, 0],
+                         changes=dict(anchor_ranges=[[1, 1000]]),
+                         zero_runs=dict(status="searched", start_frame=0, stop_frame=1000)),
+        )
+        events = dict(rate_hz=1000, channels=["one", "unused", "three"], marks=[
+            mark("gap", 20, 25), mark("impulse", 300, 301, channel=0),
+            mark("impulse", 700, 701), mark("impulse", 1, 2),
+        ])
+        gaps = [dict(hit("gap", i, i + 5), demotion=0) for i in range(20, 220, 20)]
+        other = [dict(hit("impulse", i, i + 1, channel=0), demotion=0) for i in range(300, 400, 10)]
+        click = dict(hit("impulse", 700, 701), demotion=0)
+        edge = dict(hit("impulse", 1, 2), demotion=1)
+        baseline = dict(clean=[], marked=[*gaps, *other, click, edge])
+        report = question_scores(events, summary, baseline, tolerances(1000),
+                                 family="impulse", channel=2)
+        self.assertEqual([r["index"] for r in report["class_order"]["marks"]], [2, 3])
+        self.assertEqual(report["class_order"]["relevant"]["top_ten"]["matched"], 0)
+        targeted = report["question_first"]
+        self.assertEqual(targeted["relevant"]["top_ten"]["recall_all"], 1 / 2)
+        self.assertEqual(targeted["shortlists"]["marked"]["top_ten_keys"],
+                         [click["key"], *(g["key"] for g in gaps[:9])])
+        self.assertEqual(baseline["marked"][:10], gaps)
+
+    def test_only_timed_decisions_on_the_assigned_prefix_count_as_review(self):
+        items = [dict(id="a", family="gap"), dict(id="b", family="repeat"),
+                 dict(id="c", family="gap")]
+        response = dict(reviewer="model", stopping_reason="time limit", items=[
+            dict(id="a", active_seconds=1.5, decision="flat interval", follow_up=None),
+            dict(id="b", active_seconds=3, decision="unclear", follow_up="compare words"),
+        ])
+        observed = summarize(items, response)
+        self.assertEqual(observed["active_seconds"], 4.5)
+        self.assertEqual(observed["items_examined"], 2)
+        self.assertEqual(observed["by_family"]["repeat"]["follow_ups"], 1)
+        self.assertEqual(observed["by_family"]["gap"]["active_seconds"], 1.5)
+        self.assertIsNone(summarize(items, None)["active_seconds"])
+        with self.assertRaisesRegex(ValueError, "assigned prefix"):
+            summarize(items[1:], response)
+        response["items"][0]["active_seconds"] = None
+        with self.assertRaisesRegex(ValueError, "timed decisions"):
+            summarize(items, response)
 
 
 class Scoring(unittest.TestCase):

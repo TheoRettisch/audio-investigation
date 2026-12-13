@@ -234,6 +234,11 @@ def review_load(events, clean, ordered, rows, families):
     return report
 
 
+def missing_review():
+    return dict(active_seconds=None, items_examined=None, follow_ups=None,
+                stopping_reason=None, reason="not_observed")
+
+
 def score(manifest, trial, ordered):
     events, scans = manifest["events"], trial["scans"]
     clean, marked = (scans[m]["summary"] for m in MEMBERS)
@@ -256,7 +261,7 @@ def score(manifest, trial, ordered):
         scans={m: dict(scan_id=s["summary"]["findings"]["scan_id"],
                        elapsed_seconds=s["elapsed_seconds"], peak_rss_kib=s["peak_rss_kib"])
                for m, s in scans.items()},
-        review=dict(active_seconds=None, items_examined=None, reason="not_observed"),
+        review=missing_review(),
         marks=rows, overall=recall(rows, rate), by_family=by_family,
         by_background=[dict(family=f, background=b, scores=recall(group, rate))
                        for (f, b), group in by_background.items()],

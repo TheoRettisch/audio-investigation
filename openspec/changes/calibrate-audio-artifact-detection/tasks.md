@@ -20,9 +20,9 @@ the wider trials outside CI and all study data outside the checkout.
 
 ## 3. Compare review orders first
 
-- [ ] 3.1 Replay class order, one per family first and frozen within-family percentiles on identical full detail. Verify the mixed twelve-gap example, unchanged demotions, stable prefixes and disclosure of families with no development distribution.
-- [ ] 3.2 Evaluate question-specific priorities with hints fixed before consulting the key. Compare relevant top-ten matches for the same question and confirm that targeted scores and narrower rescans leave general screening scores unchanged.
-- [ ] 3.3 Add the review procedure and timing fields to the protocol. Pilot concealed policy identities and balanced order on development material. Verify actual seconds, items examined, follow-ups and stopping reasons separately from scan cost and missing reviews.
+- [x] 3.1 Replay class order, one per family first and frozen within-family percentiles on identical full detail. Verify the mixed twelve-gap example, unchanged demotions, stable prefixes and disclosure of families with no development distribution.
+- [x] 3.2 Evaluate question-specific priorities with hints fixed before consulting the key. Compare relevant top-ten matches for the same question and confirm that targeted scores and narrower rescans leave general screening scores unchanged.
+- [x] 3.3 Add the review procedure and timing fields to the protocol. Pilot concealed policy identities and balanced order on development material. Verify actual seconds, items examined, follow-ups and stopping reasons separately from scan cost and missing reviews.
 
 ## 4. Evaluate independent detector changes
 
