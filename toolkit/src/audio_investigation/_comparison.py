@@ -9,8 +9,10 @@ import json
 
 import numpy as np
 
+from ._comparison_grid import Grid, overlap
 from ._formats import AudioError
 from ._levels import Power, _level, _missing
+from ._processing import MAX_RATE_FACTOR
 from ._results import (
     Investigation, input_fields, integer_setting, memory_guard, method_versions, strict_json,
 )
@@ -88,7 +90,7 @@ class _PairedSamples:
         self.correlations.update(scaled[:, :2], shift[:2], self.count)
         self.count += len(samples)
 
-    def summary(self, indices, a, b):
+    def summary(self, indices, support, grids):
         rms = self.power.rms(self.count)
         channels = [
             {"source_index": index, **_level("rms", rms[i])}
@@ -102,13 +104,14 @@ class _PairedSamples:
         if self.peak_row is None:
             residual.update(_missing("extremum", "zero_residual"))
         else:
-            first = a.start_frame + self.peak_row
-            second = b.start_frame + self.peak_row
-            residual["extremum"] = {
-                "signed_fs": self.signed_peak,
-                "a_frames": [first, first + 1],
-                "b_frames": [second, second + 1],
-            }
+            extremum = {"signed_fs": self.signed_peak}
+            for side, grid in zip(("a", "b"), grids, strict=True):
+                row = support[side]["paired_grid_frames"][0] + self.peak_row
+                span = grid.interval(row, row + 1)
+                extremum[f"{side}_frames"] = span.pop("frames")
+                if grid.kernel is not None:
+                    extremum[f"{side}_map"] = {"grid_frame": row, **span}
+            residual["extremum"] = extremum
         return {
             **pair,
             "pair_count": self.count,
@@ -126,42 +129,43 @@ def _native_blocks(side, selection, statistics, size):
             yield samples
 
 
-def _support(a, b):
+def _support(a, b, grids):
     duration_a = Fraction(a.frame_count, a.metadata.rate_hz)
     duration_b = Fraction(b.frame_count, b.metadata.rate_hz)
     shared = min(duration_a, duration_b)
-    support = {
+    support = overlap(*grids, 0) if grids else {}
+    support.update({
         "equal_duration": duration_a == duration_b,
         "shared_duration_seconds": float(shared),
         "shared_duration_seconds_ratio": shared.as_integer_ratio(),
-    }
+    })
     for side, view in (("a", a), ("b", b)):
         rate = view.metadata.rate_hz
         stop = view.start_frame + shared * rate
         # A shared elapsed boundary can fall between frames on the other clock.
-        extent = {
+        support.setdefault(side, {}).update({
             "rate_hz": rate,
             "selection_frames": [view.start_frame, view.stop_frame],
             "shared_stop_frame_ratio": stop.as_integer_ratio(),
             "unmatched_suffix_seconds": float((view.stop_frame - stop) / rate),
-        }
-        if a.metadata.rate_hz == b.metadata.rate_hz:
-            extent["paired_frames"] = [view.start_frame, int(stop)]
-            extent["unmatched_suffix_frames"] = [int(stop), view.stop_frame]
-        support[side] = extent
+        })
     return support
 
 
-def _original(a, b, mapping):
-    left, right = NativeStatistics(a), NativeStatistics(b)
-    same_rate = a.metadata.rate_hz == b.metadata.rate_hz
-    # Keep read boundaries together even if decoder channel counts differ.
-    size = block_frames(max(a.metadata.channels, b.metadata.channels))
+def _reducers(a, b, mapping, *, pointwise=True):
     columns = [{index: i for i, index in enumerate(view.channels)} for view in (a, b)]
-    pairs = []
     for pair in mapping:
         i, j = pair["source_indices"]
-        pairs.append((columns[0][i], columns[1][j], _PairedSamples() if same_rate else None))
+        yield columns[0][i], columns[1][j], _PairedSamples() if pointwise else None
+
+
+def _original(a, b, mapping, grids):
+    left, right = NativeStatistics(a), NativeStatistics(b)
+    same_rate = grids is not None
+    # Keep read boundaries together even if decoder channel counts differ.
+    size = block_frames(max(a.metadata.channels, b.metadata.channels))
+    pairs = list(_reducers(a, b, mapping, pointwise=same_rate))
+    support = _support(a, b, grids)
     for x, y in zip_longest(
         _native_blocks("A", a, left, size), _native_blocks("B", b, right, size)
     ):
@@ -186,17 +190,74 @@ def _original(a, b, mapping):
             **rms_difference(first, second),
         })
         if same_rate:
-            paired.append(samples.summary(indices, a, b))
+            paired.append(samples.summary(indices, support, grids))
     operations = [{"op": "set_elapsed_zero", "a_frame": a.start_frame, "b_frame": b.start_frame}]
     if same_rate:
         operations.append({"op": "pair_samples", "rate_hz": a.metadata.rate_hz, "lag_frames": 0})
     return {
         "parent": "inputs",
         "operations": operations,
-        "support": _support(a, b),
+        "support": support,
         "full": {"a": full_a, "b": full_b, "differences": differences},
         **({"pairs": paired} if same_rate else _missing("pairs", "rate_mismatch")),
     }
+
+
+def _derived(a, b, mapping, lag, parent, operations):
+    support = overlap(a, b, lag)
+    view = {"parent": parent, "operations": operations, "support": support}
+    if not support["pair_count"]:
+        empty = any(first == stop for first, stop in (a.valid, b.valid))
+        reason = "insufficient_filter_support" if empty else "no_overlap"
+        return {**view, **_missing("pairs", reason)}
+
+    pairs = list(_reducers(a.selection, b.selection, mapping))
+    size = min(a.block_size, b.block_size)
+    first, stop = support["a"]["paired_grid_frames"]
+    for start in range(first, stop, size):
+        end = min(start + size, stop)
+        with _side("A"):
+            x = a.read(start, end)
+        with _side("B"):
+            y = b.read(start + lag, end + lag)
+        for i, j, samples in pairs:
+            samples.update(x[:, i], y[:, j])
+    operations.append({"op": "pair_samples", "rate_hz": a.rate, "lag_frames": lag})
+    view["pairs"] = [
+        samples.summary(pair["source_indices"], support, (a, b))
+        for (_, _, samples), pair in zip(pairs, mapping, strict=True)
+    ]
+    return view
+
+
+def _views(a, b, settings):
+    mapping = settings["pairs"]
+    lag = settings["lag_frames"]
+    rate = min(a.metadata.rate_hz, b.metadata.rate_hz)
+    grids = (Grid(a, rate), Grid(b, rate)) if a.metadata.rate_hz == b.metadata.rate_hz else None
+    views = {"original": _original(a, b, mapping, grids)}
+    parent = "original"
+    if grids is None:
+        if not settings["resample"]:
+            if lag is not None:
+                views.update(_missing("aligned", "rate_mismatch"))
+            return views
+        ratio = Fraction(a.metadata.rate_hz, b.metadata.rate_hz)
+        if max(ratio.as_integer_ratio()) > MAX_RATE_FACTOR:
+            views.update(_missing("common_rate", "unsupported_rate_ratio"))
+            if lag is not None:
+                views.update(_missing("aligned", "unsupported_rate_ratio"))
+            return views
+        grids = (Grid(a, rate, filtered=True), Grid(b, rate, filtered=True))
+        operations = [{"side": side, **grid.operation} for side, grid in zip(("a", "b"), grids)]
+        views["common_rate"] = _derived(*grids, mapping, 0, parent, operations)
+        parent = "common_rate"
+    if lag is not None:
+        views["aligned"] = _derived(
+            *grids, mapping, lag, parent,
+            [{"op": "assume_b_delay", "lag_frames": lag, "basis": "supplied"}],
+        )
+    return views
 
 
 def _comparison_id(inputs, settings, method):
@@ -212,10 +273,14 @@ def _comparison_id(inputs, settings, method):
 
 
 @memory_guard("recording comparison")
-def compare(a: Selection, b: Selection, *, pairs=None) -> Investigation:
+def compare(
+    a: Selection, b: Selection, *, pairs=None, lag_frames=None, resample=False,
+) -> Investigation:
     """Compare open selections using ordered (A, B) source channel indices.
 
-    Only two solo selections imply a correspondence.
+    Only two solo selections imply a correspondence. A supplied positive
+    lag pairs A with later B samples, relative to their selection starts.
+    Set resample=True to compare unlike rates on the lower nominal clock.
     """
     inputs = {}
     for side, view in (("a", a), ("b", b)):
@@ -224,19 +289,31 @@ def compare(a: Selection, b: Selection, *, pairs=None) -> Investigation:
                 raise AudioError("invalid_selection", "Supply a selection from source.select()")
             view._source._check_open()
             inputs[side] = input_fields(view)
+    if lag_frames is not None:
+        lag_frames = integer_setting(lag_frames, "lag_frames", minimum=None)
+    if not isinstance(resample, bool):
+        raise AudioError("invalid_analysis", "resample must be a boolean")
     settings = {
         **_correspondence(a, b, pairs),
-        "timing": "none",
-        "resample": False,
+        "timing": "none" if lag_frames is None else "supplied",
+        "lag_frames": lag_frames,
+        "resample": resample,
         "match_gain": None,
         "match_gain_reason": "not_requested",
     }
-    method = {"name": "compare", **method_versions(1)}
+    method = {"name": "compare", **method_versions(2)}
     try:
         with np.errstate(over="raise", invalid="raise", divide="raise", under="ignore"):
-            original = _original(a, b, settings["pairs"])
+            views = _views(a, b, settings)
     except ArithmeticError as exc:
         raise AudioError("analysis_failed", f"Cannot represent A/B measurements: {exc}") from exc
+    limitations = []
+    if views.get("common_rate"):
+        limitations.append(
+            "Nominal positions round outward for frame coverage. Filter footprints are wider. "
+            "A filtered peak cannot establish an exact onset. Filter mismatch, sub-frame "
+            "timing and clock error can contribute to residuals. Compare levels on like support."
+        )
     return Investigation(strict_json({
         "comparison_id": _comparison_id(inputs, settings, method),
         "inputs": inputs,
@@ -244,17 +321,21 @@ def compare(a: Selection, b: Selection, *, pairs=None) -> Investigation:
         "settings": settings,
         "units": {
             "frames": "absolute half-open source intervals",
+            "grid_frames": "half-open from each selection start, B row = A row + lag_frames",
             "ratios": "[numerator, denominator]",
             "amplitude": "linear FS, absolute sample peak, RMS including DC, signed mean",
             "level": "20 log10(amplitude / 1 FS) dBFS",
             "differences": "A minus B, RMS levels in dB, sample residual in FS",
             "correlation": "dimensionless mean-centred Pearson coefficient",
         },
-        "views": {"original": original},
+        "views": views,
         "limitations": [
             "Selection starts define elapsed zero. Synchrony and common content are unverified.",
+            "Supplied timing is conditional on the caller's assumption. File offsets do not "
+            "measure physical latency or establish a shared clock.",
             "Full selections can include unmatched material. Limit counts cannot prove clipping.",
             "Correlation alone cannot establish polarity. Cancellation cannot establish "
             "bit identity, audibility or cause.",
+            *limitations,
         ],
     }))

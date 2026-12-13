@@ -15,10 +15,10 @@ and its reserved material separate.
 
 ## 2. Establish the timing grid and overlap
 
-- [ ] 2.1 Implement [exact two-source maps](specs/recording-alignment/spec.md) and conditional supplied delays. Check the nonzero crop origins, signed delays in both directions, leading and trailing losses and the transition from one remaining pair to no overlap. Verify no synthetic samples enter the count.
-- [ ] 2.2 Measure paired residuals across reads. Check the +0.25 FS injection at B frame 108120 against its clean control, including A frame 60000, residual sign, exact count, RMS and peak tie handling. Confirm the original comparison is unchanged.
-- [ ] 2.3 Add opt-in bounded conversion and record both filters, rate ratios, delays and dropped edges. Verify passband and fold controls, unsupported conversion and insufficient interior. Move a read seam across a marker and check the fractional B position and covering interval independently.
-- [ ] 2.4 Document the timing origin, positive B delay and nominal versus filter support. Reproduce the 44.1/48 kHz mapping example using the public result and check that unequal clocks are never silently converted.
+- [x] 2.1 Implement [exact two-source maps](specs/recording-alignment/spec.md) and conditional supplied delays. Check the nonzero crop origins, signed delays in both directions, leading and trailing losses and the transition from one remaining pair to no overlap. Verify no synthetic samples enter the count.
+- [x] 2.2 Measure paired residuals across reads. Check the +0.25 FS injection at B frame 108120 against its clean control, including A frame 60000, residual sign, exact count, RMS and peak tie handling. Confirm the original comparison is unchanged.
+- [x] 2.3 Add opt-in bounded conversion and record both filters, rate ratios, delays and dropped edges. Verify passband and fold controls, unsupported conversion and insufficient interior. Move a read seam across a marker and check the fractional B position and covering interval independently.
+- [x] 2.4 Document the timing origin, positive B delay and nominal versus filter support. Reproduce the 44.1/48 kHz mapping example using the public result and check that unequal clocks are never silently converted.
 
 ## 3. Estimate a delay and isolate optional gain matching
 

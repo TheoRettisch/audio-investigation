@@ -29,10 +29,12 @@ def integer_setting(value, name, minimum=1):
     if not isinstance(value, (bool, np.bool_)):
         try:
             count = operator.index(value)
-            if count >= minimum:
+            if minimum is None or count >= minimum:
                 return count
         except TypeError:
             pass
+    if minimum is None:
+        raise AudioError("invalid_analysis", f"{name} must be an integer")
     raise AudioError("invalid_analysis", f"{name} must be an integer of at least {minimum}")
 
 

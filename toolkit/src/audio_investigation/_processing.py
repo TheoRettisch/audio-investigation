@@ -9,6 +9,10 @@ import numpy as np
 from ._formats import AudioError
 
 
+MAX_RATE_FACTOR = 4096
+LOWPASS_ATTENUATION_DB = 90
+
+
 def _finite(value, name):
     if isinstance(value, Real) and not isinstance(value, bool):
         try:
@@ -102,21 +106,32 @@ def _translate(samples, rate, band, shift, passband, cue):
     }
 
 
-def _resample(samples, up, down, source_rate, limit, passband, frames):
+def lowpass_fir(up, down, source_rate, limit, passband):
+    """Return the scaled polyphase kernel and its design before edge handling."""
     from scipy import signal
 
     # Center an odd Kaiser FIR on an output sample, even for fractional ratios.
     design_rate = source_rate * up
-    taps, beta = signal.kaiserord(90, 2 * (limit - passband) / design_rate)
+    taps, beta = signal.kaiserord(LOWPASS_ATTENUATION_DB, 2 * (limit - passband) / design_rate)
     trim = math.ceil((taps - 1) / (2 * down))
     delay = trim * down
     cutoff = (passband + limit) / 2
     kernel = signal.firwin(2 * delay + 1, cutoff, window=("kaiser", beta), fs=design_rate)
-    filtered = signal.upfirdn(kernel * up, samples, up, down, axis=0, mode="constant")
-    return filtered[trim:trim + frames], {
+    return kernel * up, {
         "type": "polyphase_lowpass", "rate_hz": design_rate, "cutoff_hz": cutoff,
-        "kaiser_beta": beta, "taps": len(kernel), "extension": "zero",
+        "kaiser_beta": beta, "taps": len(kernel),
         "delay_upsampled_frames": delay, "trim_start_output_frames": trim,
+    }
+
+
+def _resample(samples, up, down, source_rate, limit, passband, frames):
+    from scipy import signal
+
+    kernel, design = lowpass_fir(up, down, source_rate, limit, passband)
+    trim = design["trim_start_output_frames"]
+    filtered = signal.upfirdn(kernel, samples, up, down, axis=0, mode="constant")
+    return filtered[trim:trim + frames], {
+        **design, "extension": "zero",
         "trim_end_output_frames": len(filtered) - trim - frames,
     }
 
@@ -134,8 +149,8 @@ def _conversion(source_rate, rate, speed, leading, trailing):
     speed = Fraction(str(speed))
     ratio = Fraction(rate, source_rate) / speed
     up, down = ratio.numerator, ratio.denominator
-    if max(up, down) > 4096:
-        raise AudioError("invalid_render", "Use a rate and speed with reduced factors up to 4096")
+    if max(up, down) > MAX_RATE_FACTOR:
+        raise AudioError("invalid_render", f"Use a rate and speed with reduced factors up to {MAX_RATE_FACTOR}")
     limit = min(source_rate / 2, float(rate / (2 * speed)))
     passband = limit if up == down else 0.9 * limit
     return rate, ratio, limit, passband

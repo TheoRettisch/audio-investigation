@@ -533,13 +533,76 @@ At different rates, `support.shared_duration_seconds` still reports common
 elapsed time. Each side's `shared_stop_frame_ratio` gives its exact absolute
 boundary as `[numerator, denominator]`. The full measurements remain
 available. `original["pairs"]` is `None` with `pairs_reason` set to
-`rate_mismatch`. No conversion, timing estimate or gain adjustment runs.
+`rate_mismatch`. By default no conversion, timing estimate or gain adjustment runs.
 
 Each call to `result.summary()` returns a fresh JSON-compatible snapshot.
 `inputs.a` and `inputs.b` retain the source descriptions, operations and
 timing caveats. The `comparison_id` binds both recordings, interpretations,
 selections, ordered pairs, settings and method versions independently of
 file paths. Comparison reads in blocks and writes no output files.
+
+### Supply a delay and trace the overlap
+
+Pass `lag_frames=120` to the call above to test a specific timing assumption.
+**Positive means B occurs later.** Pair A row `k` with B row `k + 120`,
+counting from their own crop starts. This advances B for subtraction.
+At 48 kHz the assumed delay is +2.5 ms. The two file positions differ
+by +1.0025 s because B's crop also starts one second later in its file.
+Neither difference establishes device latency or a shared capture clock.
+
+`views.aligned` keeps this conditional result beside `views.original`.
+Here A [48000, 96000) pairs with B [96120, 144120). Check each side of
+`support` for the paired interval and unmatched prefix and suffix. A
+negative lag skips leading A samples. Supplying zero explicitly tests
+coincident starts. If no rows overlap, `pairs` is `None` with reason
+`no_overlap` and both selections are wholly unpaired. Nothing wraps or
+pads the comparison.
+
+### Compare different nominal rates
+
+Set `resample=True` to add `views.common_rate` at zero shift when the rates
+differ. Equal rates pass through unchanged. Any supplied delay uses the
+lower rate R. For selection starts a and b and source rates Fa and Fb,
+the exact nominal source positions are `a + k Fa/R` and
+`b + (k + lag_frames) Fb/R`. Divide each by its own source rate for
+file seconds. The grid retains its origin even when filtering drops rows.
+
+For example, take silent mono files at 44.1 and 48 kHz with a single
++0.25 FS impulse added at B frame 101280. Test a +10 ms B delay.
+
+```python
+from fractions import Fraction
+from audio_investigation import compare, open_audio
+
+with open_audio("a44100.wav") as left, open_audio("b48000.wav") as right:
+    a = left.select(44100, 54100)
+    b = right.select(96000, 106000)
+    result = compare(a, b, resample=True, lag_frames=441)
+
+views = result.summary()["views"]
+print(views["original"]["pairs_reason"])  # rate_mismatch
+print(views["common_rate"]["operations"])  # both filters and zero-shift pairing
+aligned = views["aligned"]
+peak = aligned["pairs"][0]["residual"]["extremum"]
+print(peak["a_frames"], peak["b_frames"])  # [48510, 48511] [101280, 101282]
+print(Fraction(*peak["b_map"]["stop_frame_ratio"]) - 101280)  # 160/147
+print(peak["b_map"]["filter_frames"])  # [101217, 101344]
+```
+
+The peak occupies A grid row 4410. Its nominal B interval ends at
+101280 + 160/147. The covering bounds round outward. The wider
+`filter_frames` identify the input samples used to compute that row.
+Inspect the originals before assigning an onset to a filtered peak.
+
+Both sides use a delay-compensated Kaiser low-pass with a passband through
+90% of the lower Nyquist frequency and a 90 dB design target from Nyquist.
+Only complete rows with all taps inside the crop count. Each side's
+`support` reports the valid grid range, excluded edges and any fractional
+tail. Compare residuals on like support. Filter mismatch, sub-frame
+timing and clock drift can all leave differences. A reduced rate factor
+above 4096 gives `unsupported_rate_ratio`. If a crop has no usable
+interior, `pairs_reason` reports `insufficient_filter_support`. Both
+cases preserve the original measurements.
 
 ## Stream local investigation outputs
 
