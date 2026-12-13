@@ -64,6 +64,8 @@ Present one item per dedicated result. Wait for the audio itself. Check that
 it arrived complete with the sole item and attempt IDs from that invocation.
 A text marker, sent status, transcript, file or computer playback cannot
 confirm receipt. Save the impression immediately, before the next item.
+Only the dispatching conversation can report this attempt. After a handoff,
+use [recovery](recovery.md) to reconcile unfinished work.
 
 ```bash
 "${listen[@]}" observe '{"handle":"RUN","item":"ITEM","attempt":"ATTEMPT","evidence":"received","answer":"Your actual impression"}'

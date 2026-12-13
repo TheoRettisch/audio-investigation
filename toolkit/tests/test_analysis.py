@@ -440,11 +440,16 @@ class SignalStatistics(unittest.TestCase):
             self.assertAlmostEqual(channel["rms_dbfs"], 20 * math.log10(peak / 2), delta=1e-6)
 
     def test_signed_sum_preserves_a_small_residual_across_reads(self):
-        values = np.zeros(65537)
-        values[0], values[1], values[-1] = 1e200, 1e-200, -1e200
-        channel = self.measure(values)["channels"][0]
-        self.assertEqual(channel["dc_fs"], 1e-200 / len(values))
-        self.assertEqual(channel["zero_count"], len(values) - 3)
+        # Both large terms cancel after the read boundary. The remaining
+        # offset is too small to fit in either of the first two terms.
+        values = [1e200, 1e100, 1e-200, 0, -1e100, -1e200]
+        for width in (3, len(values)):
+            with self.subTest(width=width), patch(
+                "audio_investigation._selection.block_frames", return_value=width
+            ):
+                channel = self.measure(values)["channels"][0]
+                self.assertEqual(channel["dc_fs"], 1e-200 / len(values))
+                self.assertEqual(channel["zero_count"], 1)
 
     def test_unrepresentable_rms_fails_instead_of_reporting_silence(self):
         tiny = math.ulp(0.0)

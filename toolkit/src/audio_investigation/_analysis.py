@@ -93,7 +93,7 @@ def analyze(selection: Selection, *, quiet_dbfs=None, loudness_weights=None) -> 
         "source_duration_seconds": info.frame_count / info.rate_hz,
         "selected_duration_seconds": selection.frame_count / info.rate_hz,
         "method": {
-            "revision": 4,
+            "revision": 5,
             "toolkit_version": version("audio-investigation"),
             "python_version": python_version(),
             "numpy_version": np.__version__,

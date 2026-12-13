@@ -2,7 +2,7 @@
 
 import json
 
-from ._checkpoint import encode
+from ._checkpoint import encode, verified_mix
 
 
 def _union(intervals):
@@ -33,7 +33,7 @@ def _view(result, condition):
     stages = {op["op"]: op for op in result["operations"]}
     rate = stages["resample"]
     return dict(
-        source=result["input"]["source"], channels=stages["mix"]["outputs"],
+        source=result["input"]["source"], channels=verified_mix(result)["outputs"],
         condition=condition, rate_hz=rate["output_rate_hz"], speed=rate["speed"],
         translation=stages.get("translate"), gain=stages["gain"]["applied_linear"],
     )

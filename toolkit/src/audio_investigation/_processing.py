@@ -19,17 +19,15 @@ def _finite(value, name):
     raise AudioError("invalid_render", f"{name} must be a finite number")
 
 
-def _mix(selection, mix):
-    indices = selection.channels
-    roles = selection.metadata.channel_roles
-
+def mix_operation(indices, roles, mix):
+    """Describe the channel mapping without reading or transforming samples."""
     def contribution(index, weight):
         return {"source_channel": index, "role": roles[index], "weight": weight}
 
     if isinstance(mix, str):
         if mix == "keep":
             outputs = [[contribution(i, 1.0)] for i in indices]
-            return selection.samples, {"op": "mix", "mode": mix, "outputs": outputs}
+            return {"op": "mix", "mode": mix, "outputs": outputs}
         if mix == "mono":
             weights = [1 / len(indices)] * len(indices)
         elif mix in ("mid", "side"):
@@ -47,12 +45,20 @@ def _mix(selection, mix):
             raise AudioError("invalid_render", "Supply one weight per selected channel in order")
         weights = [_finite(w, "Mix weight") for w in mix]
         mix = "weighted"
-    inputs = [contribution(i, w) for i, w in zip(indices, weights)]
+    inputs = [contribution(i, w) for i, w in zip(indices, weights, strict=True)]
+    return {"op": "mix", "mode": mix, "outputs": [inputs]}
+
+
+def _mix(selection, mix):
+    operation = mix_operation(selection.channels, selection.metadata.channel_roles, mix)
+    if operation["mode"] == "keep":
+        return selection.samples, operation
+    weights = [entry["weight"] for entry in operation["outputs"][0]]
     with np.errstate(over="ignore", invalid="ignore"):
         samples = selection.samples @ np.array(weights)[:, None]
     if not np.isfinite(samples).all():
         raise AudioError("invalid_render", "Non-finite mix. Reduce the channel weights")
-    return samples, {"op": "mix", "mode": mix, "outputs": [inputs]}
+    return samples, operation
 
 
 def _translate(samples, rate, band, shift, passband, cue):

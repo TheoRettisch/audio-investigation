@@ -61,7 +61,7 @@ class AudioSource:
 
     def select(self, start_frame=0, stop_frame=None, channels=None):
         """Select a half-open frame range and ordered source channels without reading samples."""
-        return Selection.create(self, start_frame, stop_frame, channels)
+        return Selection(self, start_frame, stop_frame, channels)
 
     def _read_values(self, start, count):
         if self._decoder.closed:

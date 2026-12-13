@@ -239,6 +239,8 @@ and covers all `sample_count` frames.
 - `peak_fs` is the largest absolute sample, `dc_fs` the signed mean and
   `rms_fs` the root mean square including DC. Divide signed B-bit PCM words
   by `2**(B - 1)` to get FS. Float and decoded MP3 use nominal unity.
+  Method revision 5 sums signed values exactly across reads and rounds the
+  final mean to binary64, preserving small offsets after cancellation.
 - `peak_dbfs` and `rms_dbfs` use `20 log10(amplitude / 1 FS)`. A unity-peak
   sine over whole cycles reads 0 dBFS peak and about −3.01 dBFS RMS.
   Zero amplitude gives JSON `null` with `zero_amplitude` in the matching
@@ -485,6 +487,10 @@ Choose a **new path** in an existing directory. The toolkit writes a PCM16
 WAV and returns one JSON object. It never plays the file or claims it was
 heard. Keep the original for measurement and comparison.
 
+Once all destination links are published, the WAVs are ready to use. If
+removing a temporary link fails, Python logs its path. The CLI prints the
+warning on stderr and still returns the normal summary with exit code 0.
+
 ```bash
 audio-investigation render capture.wav --output baseline.wav
 audio-investigation render capture.pcm --output side.wav \
@@ -664,14 +670,14 @@ time. Save the handle before doing work. Closing the context releases the
 lock and retains the checkpoint.
 
 ```python
-from audio_investigation import open_audio, render
+from audio_investigation import render
 from audio_investigation.recovery import Run
 
 with Run.create("What do you hear?", retry_limit=1) as run:
     handle = run.handle
     print(handle)
-    with open_audio("capture.wav") as source:
-        result = render(source.select(), run.directory / "copy.wav")
+    source = run.source("capture.wav")
+    result = render(source.select(), run.directory / "copy.wav")
     item = run.add(result)
     handoff = run.handoff()
 ```
@@ -682,6 +688,13 @@ reservation. For split windows, pass `item_id=w.item_id`,
 `parent_id=w.parent_id` and the same opaque `batch_id` for the group.
 Use a new item and `condition="prompted"` for a diagnostic follow-up.
 Use `protected=` on creation for private JSON such as a seed and key.
+
+Within one `Run` context, `run.source(path, raw=...)` and verification share
+the validated recording for each path and interpretation. This keeps each
+decoder and any temporary expansion open until the context closes. Reuse
+checks the file identity, selection, channel contributions and WAV. A new
+context validates the original again. If a source changes, stop and reopen
+the run after reconciling it.
 
 ### Record attempts
 
@@ -698,7 +711,9 @@ The checkpoint coordinates these steps across processes.
    Otherwise call `run.dispatch(item, attempt)` immediately before invoking
    the native path. A dispatch marker is single-use. Stop on any failure
    to save it. Python does not invoke that path.
-3. Only on observation of the complete, uniquely identified audio block,
+3. Report receipts, answers and failed attempts from the dispatching
+   conversation with its original ledger. This also applies to late answers.
+   Only on observation of the complete, uniquely identified audio block,
    call `run.receipt(item, attempt)`. Save the listener's answer promptly
    with `run.respond(item, attempt, answer)` using text or a JSON object.
    Both must match for a judgment. Use `run.receipt()` to log an unlabeled

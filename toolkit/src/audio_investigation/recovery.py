@@ -1,12 +1,13 @@
 """Investigation checkpoints. Only the receiving listener can attest to delivery."""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
+from dataclasses import asdict
 import json
 from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
-from ._checkpoint import checkpoint, encode, hold, opaque
+from ._checkpoint import checkpoint, encode, hold, opaque, verified_mix
 from ._coverage import coverage
 from ._formats import AudioError, RawPCM
 from ._input import open_audio
@@ -14,34 +15,6 @@ from ._mapping import time_map
 from ._pair import pair, verify_pair
 from .budget import Size
 from .ledger import Ledger, _check_history, _reconcile, _thread_hash
-
-
-def _verify(result, raw=None):
-    try:
-        if "segments" in result:
-            if raw is not None:
-                hold("Verify the raw interpretation of each trial section separately")
-            return verify_pair(result, _verify)
-        summary = result["input"]
-        info = summary["source"]
-        bounds = summary["selection"]
-        if raw is None and info["raw"] is not None:
-            raw = RawPCM(**info["raw"])
-        with open_audio(info["path"], raw=raw) as source:
-            selection = source.select(bounds["start_frame"], bounds["stop_frame"], bounds["channels"])
-            if selection.summary() != summary:
-                hold("Source or interpretation changed. Reconcile this item")
-            mapping = time_map(selection, result["operations"])
-        size = Size.from_render(result)
-        stages = {op["op"]: op for op in result["operations"]}
-        trailing = stages["pad"]["trailing_output_frames"]
-        if (mapping != result["mapping"] or mapping["output_rate_hz"] != result["output"]["rate_hz"]
-                or mapping["content_stop_output_frame"] + trailing != size.frames
-                or len(stages["mix"]["outputs"]) != size.channels):
-            hold("Render mapping disagrees with the source or copy")
-    except (KeyError, TypeError, ValueError, ZeroDivisionError) as exc:
-        raise AudioError("checkpoint_hold", "Invalid listening manifest") from exc
-    return result
 
 
 class Run:
@@ -55,15 +28,15 @@ class Run:
         if type(retry_limit) is not int or retry_limit < 0:
             hold("Declare a finite nonnegative integer retry limit")
         initial = question, retry_limit, protected
-        with checkpoint(uuid4().hex, root, initial=initial) as args:
-            yield cls(*args)
+        with checkpoint(uuid4().hex, root, initial=initial) as args, ExitStack() as stack:
+            yield cls(*args, stack)
 
     @classmethod
     @contextmanager
     def open(cls, handle, *, root=None, verified_isolated=False):
         """Open for review or a single action. Use recover after an interruption."""
-        with checkpoint(handle, root) as args:
-            run = cls(*args)
+        with checkpoint(handle, root) as args, ExitStack() as stack:
+            run = cls(*args, stack)
             if verified_isolated is True:
                 run._isolated_thread = _thread_hash()
             yield run
@@ -80,8 +53,10 @@ class Run:
                 run.verify(item, raw=descriptions.get(item))
             yield run
 
-    def __init__(self, db, directory, manifest):
+    def __init__(self, db, directory, manifest, stack):
         self._db = db
+        self._stack = stack
+        self._sources = {}
         self.directory = directory
         self.handle = manifest["run_id"]
         self.question = manifest["question"]
@@ -89,6 +64,17 @@ class Run:
         self._failed = False
         self._isolated_thread = None
         self._unavailable = set()
+
+    def source(self, path, *, raw=None):
+        """Share one validated recording per path and interpretation until this run closes."""
+        path = str(Path(path).absolute())
+        # RawPCM equality alone treats invalid floats and booleans as integer fields.
+        key = path, None if raw is None else encode(asdict(raw))
+        if key not in self._sources:
+            self._sources[key] = self._stack.enter_context(open_audio(path, raw=raw))
+        source = self._sources[key]
+        source._check()
+        return source
 
     @contextmanager
     def _write(self):
@@ -121,7 +107,7 @@ class Run:
                     info["path"] = str(Path(info["path"]).absolute())
         except (KeyError, TypeError) as exc:
             raise AudioError("checkpoint_hold", "Supply the complete render result") from exc
-        _verify(copy)
+        self._verify(copy)
         with self._write() as db:
             db.execute("INSERT INTO items VALUES (?, ?, ?, ?, ?)",
                        (item, batch, parent_id, condition, encode(copy)))
@@ -130,7 +116,7 @@ class Run:
     def add_pair(self, first, second, gap_frames, *, item_id, batch_id):
         """Join two matched, group-rendered copies as a single listening attempt."""
         path = self.directory / f"{opaque(item_id)}.wav"
-        result = pair(_verify(first), _verify(second), gap_frames, path)
+        result = pair(self._verify(first), self._verify(second), gap_frames, path)
         return self.add(result, condition="pair", item_id=item_id, batch_id=batch_id)
 
     @property
@@ -152,9 +138,40 @@ class Run:
             hold("Unknown listening item")
         return row
 
+    def _verify(self, result, raw=None):
+        try:
+            if "segments" in result:
+                if raw is not None:
+                    hold("Verify the raw interpretation of each trial section separately")
+                return verify_pair(result, self._verify)
+            summary = result["input"]
+            info = summary["source"]
+            bounds = summary["selection"]
+            if raw is None and info["raw"] is not None:
+                raw = RawPCM(**info["raw"])
+            source = self.source(info["path"], raw=raw)
+            selection = source.select(
+                bounds["start_frame"], bounds["stop_frame"], bounds["channels"]
+            )
+            if selection.summary() != summary:
+                hold("Source or interpretation changed. Reconcile this item")
+            mapping = time_map(selection, result["operations"])
+            size = Size.from_render(result)
+            verified_mix(result)
+            source._check()
+            stages = {op["op"]: op for op in result["operations"]}
+            trailing = stages["pad"]["trailing_output_frames"]
+            if (mapping != result["mapping"]
+                    or mapping["output_rate_hz"] != result["output"]["rate_hz"]
+                    or mapping["content_stop_output_frame"] + trailing != size.frames):
+                hold("Render mapping disagrees with the source or copy")
+        except (KeyError, TypeError, ValueError, ZeroDivisionError) as exc:
+            raise AudioError("checkpoint_hold", "Invalid listening manifest") from exc
+        return result
+
     def verify(self, item_id, *, raw=None):
-        """Reopen the original and the WAV before reuse, checking any supplied raw clock."""
-        return _verify(json.loads(self._item(item_id)["render"]), raw)
+        """Recheck the original and WAV before reuse, including any supplied raw clock."""
+        return self._verify(json.loads(self._item(item_id)["render"]), raw)
 
     def attempts(self):
         return [dict(row) for row in self._db.execute("SELECT * FROM attempts ORDER BY rowid")]
@@ -164,6 +181,14 @@ class Run:
                                (opaque(item_id), opaque(attempt_id))).fetchone()
         if row is None:
             hold("Attempt does not match the requested item")
+        return row
+
+    def _local_attempt(self, item_id, attempt_id):
+        """Check the observer before saving any evidence, including late answers."""
+        row = self._attempt(item_id, attempt_id)
+        if row["thread_hash"] != _thread_hash():
+            hold("Only the original conversation can report this attempt")
+        Ledger.current(expected_id=row["ledger_id"])
         return row
 
     def _destination(self):
@@ -237,7 +262,7 @@ class Run:
         """Commit the one-way marker before the native call. Returns no audio evidence."""
         row = self._attempt(item_id, attempt_id)
         ledger = self._destination()
-        if row["ledger_id"] != ledger.ledger_id:
+        if row["thread_hash"] != _thread_hash() or row["ledger_id"] != ledger.ledger_id:
             hold("Dispatch requires the reserving conversation")
         record = ledger.attempt(attempt_id)
         if item_id not in self.pending():
@@ -258,7 +283,7 @@ class Run:
         """))
 
     def _presented(self, item_id, attempt_id):
-        row = self._attempt(item_id, attempt_id)
+        row = self._local_attempt(item_id, attempt_id)
         if row["state"] not in ("dispatched", "closed") or row["outcome"] in (
             "pre_call_rejected", "interrupted_before_dispatch", "reservation_unknown"
         ):
@@ -327,7 +352,7 @@ class Run:
 
     def end(self, item_id, attempt_id, outcome):
         """Close a failed or uncertain attempt, or affirm rejection before dispatch."""
-        row = self._attempt(item_id, attempt_id)
+        row = self._local_attempt(item_id, attempt_id)
         if row["state"] == "closed" and row["outcome"] == outcome:
             if not row["settled"]:
                 self._settle(row)

@@ -1,4 +1,5 @@
 from contextlib import redirect_stderr, redirect_stdout
+import hashlib
 from io import StringIO
 import json
 import math
@@ -152,22 +153,25 @@ class RecordingCommands(unittest.TestCase):
             message = self.assert_analysis_error("io_error")
         self.assertIn("storage failure", message)
 
-    def test_analyze_cleanup_failure_after_publication_keeps_success(self):
+    def publish_with_failed_cleanup(self, command, flag, output):
         sf.write(self.path, [0.25], 48000, format="WAV")
-        output = self.path.with_suffix(".json")
         with (
             patch("os.unlink", side_effect=PermissionError("cleanup denied")),
             self.assertLogs("audio_investigation", level="WARNING") as warnings,
         ):
-            status = main(["analyze", str(self.path), "--details", str(output)])
+            status = main([command, str(self.path), flag, str(output)])
             self.assertEqual(status, 0, self.stderr.getvalue())
 
-        summary = json.loads(self.stdout.getvalue())
-        self.assertEqual(summary["details"], str(output))
-        self.assertEqual(json.loads(output.read_text())["summary"], summary)
         leftover, = set(output.parent.iterdir()) - {self.path, output}
         self.assertTrue(leftover.samefile(output))
         self.assertIn(str(leftover), warnings.output[0])
+        return json.loads(self.stdout.getvalue())
+
+    def test_analyze_cleanup_failure_after_publication_keeps_success(self):
+        output = self.path.with_suffix(".json")
+        summary = self.publish_with_failed_cleanup("analyze", "--details", output)
+        self.assertEqual(summary["details"], str(output))
+        self.assertEqual(json.loads(output.read_text())["summary"], summary)
 
     def test_invalid_channel_preserves_python_error(self):
         sf.write(self.path, [[0.0, 0.0]], 48000, format="WAV")
@@ -221,6 +225,12 @@ class RecordingCommands(unittest.TestCase):
         self.assertEqual(self.stdout.getvalue(), "")
         self.assertEqual(json.loads(self.stderr.getvalue())["code"], "invalid_render")
         self.assertEqual(self.path.read_bytes(), original)
+
+    def test_render_cleanup_failure_after_publication_keeps_success(self):
+        output = self.path.with_suffix(".wav")
+        copy = self.publish_with_failed_cleanup("render", "--output", output)["output"]
+        self.assertEqual(copy["path"], str(output))
+        self.assertEqual(copy["sha256"], hashlib.sha256(output.read_bytes()).hexdigest())
 
     def test_zero_raw_rate_is_forwarded_for_validation(self):
         self.path.write_bytes(bytes(4))

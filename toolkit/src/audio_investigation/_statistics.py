@@ -1,43 +1,52 @@
 """Bounded, unweighted reductions over selected frames."""
 
-from itertools import chain
 import math
-import sys
 
 import numpy as np
 
 from ._levels import Power, RMSWindows, channel_levels
 
 
+# frexp represents even the smallest binary64 subnormal as 0.5 times a
+# power of two. Keep all 53 significand bits on that common exponent grid.
+_MIN_EXPONENT = math.frexp(math.ulp(0.0))[1]
+_FLOAT_SCALE = 1 << (53 - _MIN_EXPONENT)
+
+
+def _float_sum(column):
+    """Exact block sum in units of 1 / _FLOAT_SCALE FS."""
+    fractions, exponents = np.frexp(column)
+    words = np.ldexp(fractions, 53).astype(np.int64)
+    bins = exponents - _MIN_EXPONENT
+    # Sum two halves independently by exponent. With at most 2**16 frames
+    # per read, each bin needs at most 27 + 16 bits, exact in bincount.
+    high = np.bincount(bins, weights=words >> 26)
+    low = np.bincount(bins, weights=words & ((1 << 26) - 1))
+    return sum(
+        ((int(high[i]) << 26) + int(low[i])) << int(i)
+        for i in np.flatnonzero((high != 0) | (low != 0))
+    )
+
+
 class _SignedSums:
-    """Preserve small DC residuals when large samples cancel across reads."""
+    """Accumulate integer units across reads and round only the final mean."""
 
-    def __init__(self, channels, frames):
-        self.total = np.zeros(channels)
-        self.residual = np.zeros(channels)
-        self.shift = np.zeros(channels, dtype=int)
-        self.max_exponent = sys.float_info.max_exp - frames.bit_length()
+    def __init__(self, channels, reference):
+        self.total = [0] * channels
+        self.scale = _FLOAT_SCALE if reference == 1 else reference
 
-    def update(self, samples, exponent):
-        # Unlike power, a signed sum can depend entirely on the smallest
-        # samples. Scale only if summing a full interval risks overflow.
-        shift = np.maximum(exponent - self.max_exponent, 0)
-        if shift.any():
-            with np.errstate(under="raise"):
-                samples = np.ldexp(samples, -shift)
-                self.total = np.ldexp(self.total, self.shift - shift)
-                self.residual = np.ldexp(self.residual, self.shift - shift)
-            self.shift = shift
-        for i, column in enumerate(samples.T):
-            carry = self.total[i], self.residual[i]
-            values = memoryview(column)
-            total = math.fsum(chain(carry, values))
-            self.residual[i] = math.fsum(chain(carry, values, (-total,)))
-            self.total[i] = total
+    def update(self, native, samples):
+        if self.scale == _FLOAT_SCALE:
+            for i, column in enumerate(samples.T):
+                self.total[i] += _float_sum(column)
+        else:
+            # At most 32 + 16 bits per bounded PCM block.
+            for i, words in enumerate(native.sum(axis=0, dtype=np.int64)):
+                self.total[i] += int(words)
 
     def mean(self, count):
-        dc = np.ldexp(self.total / count, self.shift)
-        if np.any((self.total != 0) & (dc == 0)):
+        dc = [total / (count * self.scale) for total in self.total]
+        if any(total and mean == 0 for total, mean in zip(self.total, dc)):
             raise ArithmeticError("DC offset underflow")
         return dc
 
@@ -106,7 +115,7 @@ class Statistics:
         self.count = 0
         self.power = Power(channels)
         self.windows = RMSWindows(selection, quiet_dbfs)
-        self.signed = _SignedSums(channels, selection.frame_count)
+        self.signed = _SignedSums(channels, selection._full_scale)
         self.zeros = np.zeros(channels, dtype=np.int64)
         self.joint_zeros = 0
         self.correlations = _Correlations(channels)
@@ -132,9 +141,7 @@ class Statistics:
 
         self.windows.update(magnitude)
         scaled, shift = self.power.update(samples, magnitude)
-        # A bounded PCM block sums exactly in binary64 (at most 32 + 16 bits).
-        terms = samples.sum(axis=0, keepdims=True) if self.reference != 1 else samples
-        self.signed.update(terms, self.power.exponent)
+        self.signed.update(native, samples)
         if samples.shape[1] > 1:
             self.correlations.update(scaled, shift, self.count)
         self.count += len(samples)

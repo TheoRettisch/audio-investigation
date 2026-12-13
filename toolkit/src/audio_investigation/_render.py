@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack
 import hashlib
+import logging
 import math
 import os
 import tempfile
@@ -18,13 +19,25 @@ from ._processing import _finite, process
 _PEAK_WORD = math.floor(0.99 * 32768)
 
 
+def _remove_staged(staged, path):
+    # Publication (or its rollback) has already decided the group's outcome.
+    try:
+        os.unlink(staged)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        logging.getLogger(__name__).warning(
+            "Could not remove temporary WAV link %r for %r: %s", staged, path, exc
+        )
+
+
 def _stage(stack, path, rate, words):
     # Stage on the destination filesystem for atomic, no-replace publication.
     # Close each file before preparing the next member of a comparison.
     frames, channels = words.shape
     pcm = memoryview(words).cast("B")
     with tempfile.NamedTemporaryFile(dir=os.path.dirname(path) or ".", delete=False) as staged:
-        stack.callback(os.unlink, staged.name)
+        stack.callback(_remove_staged, staged.name, path)
         with wave.open(staged, "wb") as writer:
             writer.setparams((channels, 2, rate, frames, "NONE", ""))
             writer.writeframes(pcm)
@@ -89,7 +102,8 @@ def _encode(samples, operations, requested, worst):
         },
         {"op": "encode", "encoding": "s16le", "rounding": "nearest_even"},
     ])
-    return rounded.astype("<i2")
+    # Reordered channels can be column-contiguous. WAV stores interleaved frames.
+    return rounded.astype("<i2", order="C")
 
 
 def render(selection, output, **options):

@@ -1,3 +1,4 @@
+from dataclasses import replace
 import hashlib
 import json
 import math
@@ -341,6 +342,21 @@ class RecordingInput(unittest.TestCase):
                         source.select(**options)
                     self.assertEqual(caught.exception.code, "invalid_selection")
                     self.assertIn(detail, caught.exception.message)
+
+    def test_replaced_selection_validates_and_freezes_its_coordinates(self):
+        self.path.write_bytes(wav(bytes(12), channels=2))
+        with open_audio(self.path) as source:
+            view = source.select()
+            with self.assertRaisesRegex(AudioError, "Duplicate channel"):
+                replace(view, channels=(1, 1))
+            with self.assertRaisesRegex(AudioError, "outside"):
+                replace(view, channels=(-1,))
+            with self.assertRaisesRegex(AudioError, "nonempty"):
+                replace(view, stop_frame=0)
+            channels = [1]
+            solo = replace(view, channels=channels)
+            channels.append(1)
+            self.assertEqual(solo.channels, (1,))
 
     def test_packed_raw_requires_whole_frames(self):
         raw = RawPCM(48000, 2, "s24le", "interleaved")

@@ -6,10 +6,13 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 import stat
 
 from ._formats import AudioError
+from ._processing import mix_operation
+from ._selection import _channels
 
 
 _ROOT = Path(f"/tmp/audio-investigation-runs-{os.getuid()}")
@@ -72,6 +75,25 @@ def encode(value):
         raise AudioError("checkpoint_hold", "Expected finite JSON checkpoint data") from exc
 
 
+def verified_mix(result):
+    """Check saved channel provenance even for coverage of historical evidence."""
+    try:
+        mix, = (op for op in result["operations"] if op["op"] == "mix")
+        roles = result["input"]["source"]["channel_roles"]
+        indices = _channels(result["input"]["selection"]["channels"], len(roles))
+        mode = mix["mode"]
+        if mode == "weighted":
+            mode = [entry["weight"] for entry in mix["outputs"][0]]
+        expected = mix_operation(indices, roles, mode)
+        # JSON distinguishes boolean and fractional indices from integer indices.
+        if (len(expected["outputs"]) == result["output"]["channels"]
+                and encode(mix) == encode(expected)):
+            return expected
+    except (AudioError, IndexError, KeyError, TypeError, ValueError, ZeroDivisionError) as exc:
+        raise AudioError("checkpoint_hold", "Invalid listening mix") from exc
+    hold("Listening mix disagrees with the selected channels or copy")
+
+
 def _private(path, kind):
     info = path.lstat()
     if not kind(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
@@ -84,13 +106,14 @@ def checkpoint(handle, root, *, initial=None):
     base = _ROOT if root is None else Path(root).absolute()
     directory = base / opaque(handle)
     path = directory / "run.sqlite3"
-    with ExitStack() as stack:
+    with ExitStack() as rollback, ExitStack() as stack:
         try:
             if initial is not None:
                 base.mkdir(mode=0o700, exist_ok=True)
             _private(base, stat.S_ISDIR)
             if initial is not None:
                 directory.mkdir(mode=0o700)
+                rollback.callback(shutil.rmtree, directory)
                 os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
             _private(directory, stat.S_ISDIR)
             lock = os.open(directory, os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -116,4 +139,6 @@ def checkpoint(handle, root, *, initial=None):
             raise AudioError(
                 "checkpoint_hold", "Cannot open private checkpoint. Check storage and active writer"
             ) from exc
+        # Once opened, normal runs must survive interruptions and failed writes.
+        rollback.pop_all()
         yield db, directory, rows[0]

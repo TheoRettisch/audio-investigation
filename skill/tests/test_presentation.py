@@ -12,7 +12,7 @@ import unittest
 import wave
 from unittest.mock import patch
 
-from audio_investigation import AudioError
+from audio_investigation import AudioError, _input
 from audio_investigation.ledger import Ledger
 from audio_investigation.recovery import Run
 
@@ -98,6 +98,37 @@ class Presentation(unittest.TestCase):
             self.assertEqual(copy["input"]["selection"]["channels"], [1])
             self.assertEqual(copy["output"]["frame_count"], 4 * 2401)
             self.assertEqual(run.coverage()[1]["unheard"], [(2400, 4801)])
+
+    def test_split_preparation_and_resume_validate_the_recording_once_per_action(self):
+        with patch.object(_input, "_validate", wraps=_input._validate) as validate:
+            self.prepare(window_frames=1600, overlap_frames=100)
+            self.assertGreater(len(self.items), 1)
+            self.assertEqual(validate.call_count, 1)
+            handoff = listen.main("resume", dict(handle=self.handle, ledger=self.ledger.ledger_id))
+            self.assertEqual(handoff["items"], self.items)
+            self.assertEqual(validate.call_count, 2)
+        with self.assertRaisesRegex(AudioError, "changed"), Run.resume(self.handle) as run:
+            self.path.write_bytes(bytes(self.path.stat().st_size))
+            run.handoff()
+            self.fail("A changed source must stop handoff before returning any IDs")
+
+    def test_failed_preparation_removes_only_the_new_run(self):
+        self.prepare()
+        with self.assertRaisesRegex(ValueError, "Positive control"):
+            listen.pairs(self.source, self.source, self.source)
+        with self.assertRaisesRegex(AudioError, "condition"):
+            listen.prepare(**self.source, condition="")
+        with Run.open(self.handle) as run:
+            run._db.execute("""CREATE TRIGGER stop BEFORE INSERT ON items
+                WHEN (SELECT COUNT(*) FROM items) = 2
+                BEGIN SELECT RAISE(ABORT, 'full'); END""")
+        with self.assertRaisesRegex(AudioError, "unconfirmed"):
+            listen.prepare(**self.source, handle=self.handle, window_frames=8000, overlap_frames=100)
+        with Run.open(self.handle) as run:
+            self.assertEqual(list((self.base / "runs").iterdir()), [run.directory])
+            original, committed = run.handoff()["items"]
+            self.assertEqual([original], self.items)
+            self.assertEqual({p.stem for p in run.directory.glob("*.wav")}, {original, committed})
 
     def test_incomplete_group_rejects_all_before_first_call(self):
         self.prepare(window_frames=1201, overlap_frames=1)
@@ -221,6 +252,11 @@ class Presentation(unittest.TestCase):
             self.assertEqual(set(pair), {"item", "attempt"})
             observation = dict(**pair, handle=self.handle)
             if i == 0:
+                with patch.dict(os.environ, CODEX_THREAD_ID="reviewer"):
+                    Ledger.initialize(verified_fresh=True)
+                    with self.assertRaisesRegex(AudioError, "conversation"):
+                        listen.main("observe", dict(**observation, evidence="both_received",
+                                                    answer=answer))
                 with self.assertRaises(ValueError):
                     listen.main("observe", dict(**observation, evidence="received", answer=answer))
                 saved = listen.main("observe", dict(**observation, evidence="ambiguous"))

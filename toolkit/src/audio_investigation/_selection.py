@@ -57,18 +57,19 @@ class Selection:
     stop_frame: int
     channels: tuple[int, ...]
 
-    @classmethod
-    def create(cls, source, start_frame, stop_frame, channels):
-        count = source.metadata.frame_count
-        start = _index(start_frame, "start_frame")
-        stop = count if stop_frame is None else _index(stop_frame, "stop_frame")
+    def __post_init__(self):
+        count = self.metadata.frame_count
+        start = _index(self.start_frame, "start_frame")
+        stop = count if self.stop_frame is None else _index(self.stop_frame, "stop_frame")
         if not 0 <= start < stop <= count:
             raise AudioError(
                 "invalid_selection",
                 f"Invalid frame range [{start}, {stop}). "
                 f"Select a nonempty range within [0, {count}).",
             )
-        return cls(source, start, stop, _channels(channels, source.metadata.channels))
+        object.__setattr__(self, "start_frame", start)
+        object.__setattr__(self, "stop_frame", stop)
+        object.__setattr__(self, "channels", _channels(self.channels, self.metadata.channels))
 
     @property
     def metadata(self):

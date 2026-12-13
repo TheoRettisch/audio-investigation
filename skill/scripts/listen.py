@@ -1,7 +1,7 @@
 """Private JSON actions for the installed audio-investigation skill."""
 
 import base64
-from contextlib import ExitStack
+from contextlib import contextmanager, ExitStack
 from dataclasses import asdict
 from fractions import Fraction
 import hashlib
@@ -10,10 +10,11 @@ import math
 from pathlib import Path
 import random
 import secrets
+import shutil
 import sys
 from uuid import uuid4
 
-from audio_investigation import RawPCM, open_audio, render_group
+from audio_investigation import RawPCM, render_group
 from audio_investigation.budget import MIB, Size, forecast, split
 from audio_investigation.ledger import Ledger
 from audio_investigation.recovery import Run
@@ -70,28 +71,50 @@ def select(source, *, start_frame=None, stop_frame=None, channels=None, seconds=
     return source.select(0 if start_frame is None else start_frame, stop_frame, channels)
 
 
+@contextmanager
+def preparation(question, *, handle=None, protected=None):
+    """Keep new private files only when preparation returns a handle."""
+    with ExitStack() as rollback:
+        opener = Run.create(question, protected=protected) if handle is None else Run.open(handle)
+        with opener as run:
+            if handle is None:
+                rollback.callback(shutil.rmtree, run.directory)
+            elif run.protected:
+                raise ValueError("Keep protected listening separate")
+            yield run
+        rollback.pop_all()
+
+
 def prepare(path, *, raw=None, start_frame=None, stop_frame=None, channels=None,
             seconds=None, handle=None,
             question="What do you hear?", condition="initial",
             window_frames=None, overlap_frames=None, **options):
     options.setdefault("rate_hz", 24000)
     description = None if raw is None else RawPCM(**raw)
-    with open_audio(Path(path).absolute(), raw=description) as source:
+    with preparation(question, handle=handle) as run:
+        source = run.source(path, raw=description)
         selection = select(source, start_frame=start_frame, stop_frame=stop_frame,
                            channels=channels, seconds=seconds)
         plan = windows(selection, options, window_frames, overlap_frames)
-        with (Run.create(question) if handle is None else Run.open(handle)) as run:
-            if run.protected:
-                raise ValueError("Keep protected listening separate")
-            results = render_group([
-                (source.select(w.start_frame, w.stop_frame, selection.channels),
-                 run.directory / f"{w.item_id}.wav") for w in plan
-            ], **options)
+        results = render_group([
+            (source.select(w.start_frame, w.stop_frame, selection.channels),
+             run.directory / f"{w.item_id}.wav") for w in plan
+        ], **options)
+        try:
             for w, result in zip(plan, results, strict=True):
                 run.add(result, condition=condition, item_id=w.item_id,
                         batch_id=w.parent_id, parent_id=w.parent_id)
-            return dict(handle=run.handle, items=[w.item_id for w in plan],
-                        selection=selection.summary()["selection"])
+        except Exception:
+            if handle is not None:
+                # Only this batch's newly published files are ours. Any item
+                # already committed by this writer is still pending.
+                saved = set(run.pending())
+                for w in plan:
+                    if w.item_id not in saved:
+                        (run.directory / f"{w.item_id}.wav").unlink(missing_ok=True)
+            raise
+        return dict(handle=run.handle, items=[w.item_id for w in plan],
+                    selection=selection.summary()["selection"])
 
 
 def pairs(reference, candidate, positive, **options):
@@ -110,15 +133,14 @@ def pairs(reference, candidate, positive, **options):
         key[uuid4().hex] = dict(label=label, order=order)
 
     options.setdefault("rate_hz", 24000)
-    with ExitStack() as stack:
+    with preparation("Do the sections sound the same or different?",
+                     protected=dict(seed=seed, key=key)) as run:
         selections = {}
         for role, spec in zip(("reference", "candidate", "positive"),
                               (reference, candidate, positive)):
             fields = dict(spec)
             raw = fields.pop("raw", None)
-            source = stack.enter_context(open_audio(
-                Path(fields.pop("path")).absolute(), raw=RawPCM(**raw) if raw is not None else None
-            ))
+            source = run.source(fields.pop("path"), raw=RawPCM(**raw) if raw is not None else None)
             selections[role] = select(source, **fields)
         if len({(s.frame_count, s.metadata.rate_hz, len(s.channels))
                 for s in selections.values()}) != 1:
@@ -130,9 +152,6 @@ def pairs(reference, candidate, positive, **options):
         if Size(frames, size.channels, 44 + 2 * frames * size.channels).transport_bytes > MAX_TRANSPORT:
             raise ValueError("Choose shorter matched passages or defer the trial")
 
-        run = stack.enter_context(Run.create(
-            "Do the sections sound the same or different?", protected=dict(seed=seed, key=key)
-        ))
         renders = render_group([
             (s, run.directory / f"{uuid4().hex}.wav") for s in selections.values()
         ], **options)
@@ -221,6 +240,8 @@ def chunk(run, item, attempt, offset):
 
 
 def observe(run, item, attempt, evidence, answer=None):
+    if item is None or attempt is None:
+        raise ValueError("Identify the dispatched item and attempt")
     if run.protected:
         if evidence == "both_received":
             evidence = "received"

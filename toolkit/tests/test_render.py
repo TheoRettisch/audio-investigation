@@ -60,6 +60,7 @@ class ListeningCopies(unittest.TestCase):
                 ("solo_b", [0], "mono", b),
                 ("mid", [2, 0], "mid", [400, 0, -400]),
                 ("side", [2, 0], "side", [0, 800, 0]),
+                ("keep", [2, 0], "keep", np.column_stack((a, b))),
                 ("weighted", [2, 0], [1, -0.25], [300, 1000, -300]),
             ):
                 output = self.directory / f"{name}.wav"

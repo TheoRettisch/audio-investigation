@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -57,11 +58,13 @@ class ListeningRecovery(unittest.TestCase):
             self.assertEqual(run.pending(), (second,))
             self.assertEqual(run.attempts()[0]["ledger_id"], self.ledger.ledger_id)
             self.assertEqual(run.verify(first), result)
-            original = self.path.read_bytes()
-            self.path.write_bytes(bytes(len(original)))
+        original = self.path.read_bytes()
+        self.path.write_bytes(bytes(len(original)))
+        with Run.open(handle) as run:
             with self.assertRaisesRegex(AudioError, "Source"):
                 run.reserve(second, max_transport_bytes=10000)
-            self.path.write_bytes(original)
+        self.path.write_bytes(original)
+        with Run.open(handle) as run:
             wav = Path(result["output"]["path"])
             wav.write_bytes(wav.read_bytes()[:-2] + b"\0\0")
             with self.assertRaisesRegex(AudioError, "WAV"):
@@ -117,6 +120,61 @@ class ListeningRecovery(unittest.TestCase):
                 item_id=item, attempt_id=old, answer="late", conflict=True
             ))
             self.assertEqual(len(review["receipts"]), 2)
+
+    def test_only_the_dispatching_conversation_can_report_attempt_evidence(self):
+        with Run.create("Describe") as run:
+            item = run.add(self.copy(run))
+            attempt = self.submit(run, item)
+            with patch.dict(os.environ, CODEX_THREAD_ID="other"):
+                Ledger.initialize(verified_fresh=True)
+                with self.assertRaisesRegex(AudioError, "conversation"):
+                    run.receipt(item, attempt)
+                with self.assertRaisesRegex(AudioError, "conversation"):
+                    run.end(item, attempt, "missing")
+            self.assertEqual(self.ledger.balance(), Balance(reserved=40))
+            self.assertFalse(run.review()["receipts"])
+            run.receipt(item, attempt)
+            with patch.dict(os.environ, CODEX_THREAD_ID="other"):
+                with self.assertRaisesRegex(AudioError, "conversation"):
+                    run.respond(item, attempt, "foreign answer")
+            self.assertFalse(run.review()["responses"])
+            run.respond(item, attempt, "heard")
+            self.assertEqual(run.review()["judgments"][item]["answer"], "heard")
+
+    def test_channel_provenance_must_match_the_selection_and_mix(self):
+        with Run.create("Describe") as run:
+            solo = self.copy(run)
+            solo["operations"][0]["outputs"][0][0]["source_channel"] = 1
+            with self.assertRaisesRegex(AudioError, "mix"):
+                run.add(solo)
+            weighted = self.copy(run, channels=(1, 0), mix=[0.25, -0.5])
+            item = run.add(weighted)
+            self.assertEqual(run.verify(item), weighted)
+            contributions = weighted["operations"][0]["outputs"][0]
+            contributions.reverse()
+            with self.assertRaisesRegex(AudioError, "mix"):
+                run.add(weighted)
+            keep = self.copy(run, channels=(1, 0), mix="keep")
+            keep["operations"][0]["outputs"][0][0]["role"] = "front_left"
+            with self.assertRaisesRegex(AudioError, "mix"):
+                run.add(keep)
+            side = self.copy(run, channels=(0, 1), mix="side")
+            side["operations"][0]["outputs"][0][1]["weight"] = 0.5
+            with self.assertRaisesRegex(AudioError, "mix"):
+                run.add(side)
+            self.assertEqual(run.pending(), (item,))
+
+            # A checkpoint written by an older version can already contain
+            # an inconsistent mapping. Neither reuse nor coverage can trust it.
+            attempt = run.reserve(item, max_transport_bytes=10000)
+            with run._db:
+                run._db.execute("UPDATE items SET render=? WHERE item_id=?",
+                                (json.dumps(weighted), item))
+            with self.assertRaisesRegex(AudioError, "mix"):
+                run.dispatch(item, attempt)
+            with self.assertRaisesRegex(AudioError, "mix"):
+                run.coverage()
+            run.end(item, attempt, "pre_call_rejected")
 
     def test_conflicting_candidates_before_receipt_do_not_choose_a_winner(self):
         with Run.create("Describe") as run:
