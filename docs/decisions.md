@@ -78,11 +78,12 @@ change live settings or deploy.
 
 **Proposed methods.** Start with the driver-focused region for Carmilla. For
 shared listening, allow adjustable seat weights and report each seat alongside
-the combined objective. Check persistence across nearby positions before
-strong EQ. Use fixed, time-referenced measurements for phase, alignment and
-crossover summation. Use multiple fixed positions for spatial consistency or
-moving-microphone averages for tonal balance. Spatial magnitude averages alone
-cannot establish relative phase. Import of existing REW measurements is open.
+the combined objective. Use fixed, time-referenced measurements for phase,
+alignment and crossover summation. Moving-microphone magnitude averages
+can inform tonal balance but cannot establish relative phase. Separate
+repeatability at one point from variation across [nearby positions](acoustics.md#compare-candidates-across-positions)
+before choosing EQ. Reserve independent positions to check claims about
+a region.
 
 #### Target curves
 
@@ -140,6 +141,8 @@ documented alongside the methods they inform.
 | [Release planning](roadmap.md#recommended-openspec-sequence) | Plan the foundation. Set Python and CLI behavior, exact supported formats and verification criteria. The suggested change names and later milestones are provisional. |
 | [Native listening experiments](research/native-listening.md#what-the-experiments-found) | Validate the audio budget and context isolation, investigate late misses and replicate stereo results as the interface evolves. |
 | [Installation and interfaces](architecture.md#components-and-execution) | Confirm paths, reference and script inventory, capability schema and command contracts. Select private storage formats and controls for reviewing and revising preferences. |
-| [Listening application](architecture.md#human-listening-application) | Select interfaces, algorithms and playback integrations. Validate live switching fidelity and interruption recovery within session limits. |
+| [Acoustic methods](acoustics.md) | Evaluate alignment confidence, filter compensation limits and prediction errors against repeat measurements. Keep the estimator, position layout, band definitions and numerical cutoffs provisional. Consider simultaneous microphones if changes over time confound sequential measurements. |
+| [Interoperability](acoustics.md#independent-checks) | Evaluate offline import of Room EQ Wizard (REW) exports with known calibration, timing and processing history. Format support remains open. Benchmark any optional DSP backend against independent cases before adding a dependency. |
+| [Listening application](architecture.md#human-listening-application) | Select interfaces, algorithms and playback integrations. Validate live switching fidelity and interruption recovery within session limits. Evaluate simulated headphone auditions only as a way to narrow candidates for in-seat trials. |
 | [Acquisition](architecture.md#timing-and-reference-choices) | Verify microphone input, calibration use, dedicated routing and the common timing reference. Determine operating limits per session. Validate clock continuity and writer failures separately for integrated capture. |
 | [Campaigns](architecture.md#observation-campaigns) | Validate triggers, timing, resource budgets, comparison sampling and signature grouping. Determine how an explicitly authorized campaign requests agent review when supported. |

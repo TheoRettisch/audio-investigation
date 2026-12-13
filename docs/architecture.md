@@ -75,9 +75,15 @@ is committed to the first release.
 | Events and digital integrity | Locate transients, clicks, impulses, gaps, discontinuities, ringing, repeated or missing frames and mapping errors. Compare native words for bit identity. Rank candidates with channel and source-frame bounds for listening. |
 | Spectra and noise | Examine time-varying spectra, noise floor, harmonics, interference, frequency drift and possible aliasing. |
 | Comparison and timing | Estimate integer and fractional delay, clock drift and time-varying offsets. Compare aligned residuals, correlation, polarity, interchannel phase and coherence. |
-| Acoustic measurements | Estimate impulse and frequency responses, phase, group delay, reflections, decay and distortion. Record position, microphone calibration and timing reference. |
+| Acoustic measurements | Estimate impulse and frequency responses, phase, group delay, reflections, decay and distortion. Distinguish [direct arrivals, gated responses and steady-state behavior](acoustics.md#establish-what-the-measurement-supports). |
 | Stimuli and visualization | Generate reproducible tones, sweeps, noise, bursts, impulses, channel markers and controlled defects. Retain levels, timing, applicable seeds and known event positions. Produce synchronized waveforms, spectrograms and other views on demand. |
-| Design and verification | Generate candidate filters and CamillaDSP configurations. Compare calculated, simulated and measured results under the [tuning decisions](decisions.md#dsp-design-and-tuning). |
+| Design and verification | Generate candidate filters and CamillaDSP configurations. Compare calculated, simulated and measured results under the [tuning decisions](decisions.md#dsp-design-and-tuning). Check [crossover summation](acoustics.md#evaluate-a-crossover) and [predictions against fresh evidence](acoustics.md#check-predictions-against-fresh-evidence). |
+
+**Proposed acoustic workflow.** The toolkit accepts saved measurements and
+a description of the signal path. It can compare candidate graphs and
+later check a prediction against independently supplied recordings. Use
+the same analysis for imports and adapter captures. Keep recording, applying
+a candidate and reading device state behind the project boundary.
 
 ### Development and target hosts
 
@@ -161,6 +167,34 @@ documentation and an optional executable adapter. Paths, schema and command
 contracts are open. Reuse compatible tools such as audioGuard's acquisition
 runner or the integrity runner described in `motu-test/README.md`. Reuse the
 project's checkers for its qualification decisions.
+
+### DSP capabilities and applied state
+
+**Proposed.** Describe the target graph in passive metadata. Include input
+and output mapping, processing rates, supported stages, delay and gain
+resolution, FIR length and format, protection, latency and resource limits.
+A standalone caller can supply the same description. Keep unverified
+assumptions visible in offline simulations.
+
+For each intended processing rate, validate the **emitted** CamillaDSP
+configuration and referenced coefficients together. Trace each input
+through mixing, gains, polarity, delays, IIR and FIR stages to its outputs.
+Use a separate impulse on each input to check the rendered routes and
+responses against the design, including outputs that should stay silent.
+Check channel isolation, stability, driver protection, headroom at intermediate
+sums and outputs, and total latency. Reject candidates with unsupported
+stages, missing kernels or coefficients for the wrong rate. Compare
+responses at the same frequencies in Hz and delays in seconds across rates.
+Verify live rate transitions separately under the owner's procedure.
+
+During an authorized session, keep the baseline, proposed graph, application
+result and observed state distinct. Bind each capture to the graph and
+coefficient identities, rate, routes and gains in effect at capture time.
+Reconcile readback with the proposal and a pilot capture. A successful
+command alone cannot establish what ran. If the state changes or cannot
+be verified, pause affected work, keep the evidence and withhold attribution
+to that candidate. Follow the [session restoration rules](#hardware-sessions)
+on completion or abort.
 
 ### Cross-project investigations
 

@@ -121,9 +121,9 @@ integration can proceed independently once their dependencies permit.
 | --- | --- |
 | 0.2 | Advanced comparisons, scientific investigation, experiment design and hypothesis verification. |
 | 0.3 | Private memory, cross-session retrieval and delegated listening workloads. |
-| 0.4 | Acoustic measurement analysis, filter design, simulation and candidate CamillaDSP configurations. |
-| 0.5 | Portable human listening application, controlled comparisons and supervised preference learning. Start on the development computer. |
-| 0.6 | Project and system integrations, authorized hardware sessions and dedicated measurement with verified restoration. |
-| 0.7 | Adaptive tuning with measurements, listener feedback, constrained optimization and independent verification. |
+| 0.4 | [Offline acoustic analysis, filter design and simulation](acoustics.md). Report alignment confidence, compare crossover and EQ trade-offs across positions and validate complete CamillaDSP candidates at each intended rate. Check predictions against saved measurements. |
+| 0.5 | Portable human listening application, starting on the development computer. Support [diagnostic listening and controlled comparisons](vision.md#choose-a-human-listening-method) with supervised preference learning. |
+| 0.6 | Project and system integrations, authorized hardware sessions and dedicated measurement. [Verify the applied graph](architecture.md#dsp-capabilities-and-applied-state), compare fresh measurements with predictions and verify restoration. |
+| 0.7 | Adaptive tuning with measurements, listener feedback and constrained optimization. [Verify improvements independently](acoustics.md#check-predictions-against-fresh-evidence) using held-out positions for regional claims and fresh listening trials for preferences. |
 | 0.8 | Integrated observation, retrospective capture, comparison recordings and fault classification. Validate clock continuity and failure behavior before live use. |
 | 1.0 | End-to-end investigations across supported capabilities and projects within explicitly authorized boundaries. |

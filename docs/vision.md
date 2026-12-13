@@ -136,6 +136,15 @@ driving.
 | Estimate a threshold | Adaptive trials. |
 | Assess comfort or persistence of a preference | Extended listening. |
 
+For example, if the bass sounds detached, record the listener's initial
+description before showing a [crossover prediction](acoustics.md#evaluate-a-crossover).
+Use a diagnostic pass to identify passages where the effect recurs.
+For a preference decision, compare the baseline and a validated alternative
+anonymously. Match levels in an unaffected band when the bass level itself
+is under test. Check the choice on fresh material in the intended seat and
+leave room for no preference. A headphone simulation can suggest what to
+try in the car. Only the in-seat trial answers the question for that seat.
+
 For controlled work, address appropriate level matching, familiarization,
 order, concealment, positive and negative controls, fatigue, statistical
 uncertainty and stopping criteria. Check for clues from playback gaps,
