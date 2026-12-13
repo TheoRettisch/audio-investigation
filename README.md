@@ -238,7 +238,31 @@ back to their [source frames and channels](docs/architecture.md#source-coordinat
 You can check which transformations went into a listening copy and compare
 the unmodified recordings.
 
-Longer listening jobs run in [small batches](docs/research/native-listening.md#account-for-attempts-and-recover)
-with temporary checkpoints. After an interruption the skill can pick up
-where it left off and report which passages it heard, which it measured
-and which remain unchecked.
+## Resume a listening run
+
+Longer jobs run in [small batches](docs/research/native-listening.md#account-for-attempts-and-recover).
+To pause, ask Codex to save the current answer and give you the private
+run handle. Keep the originals in place and the temporary run directory
+intact. The handle alone cannot restore lost files.
+
+To continue on the same WSL installation, replace `RUN` with that handle.
+For a fresh listener, start a clean conversation yourself and send only
+the neutral request.
+
+```text
+$audio-investigation Resume RUN. Describe what you hear in each remaining clip.
+Save each answer before continuing.
+```
+
+For [concealed trials](skill/references/pairs.md), specify single clips
+or pairs and the neutral question. Leave out paths, earlier answers,
+measurements, keys and ledger details. The skill checks the destination
+balance and offers only eligible items. Unknown usage pauses listening.
+Earlier charges stay with the original conversation.
+
+An empty offer can mean retries ran out or part of the recording still
+needs preparation. Ask for [private review](skill/references/recovery.md#private-sighted-review)
+in the original sighted conversation. See the [two-clip example](docs/listening-evaluation.md#resume-two-overlapping-clips).
+Keep unresolved runs. After review, remove only unneeded files from the
+completed run under `/tmp/audio-investigation-runs-<uid>/<handle>/`.
+Preserve originals, requested exports and the shared conversation ledger.

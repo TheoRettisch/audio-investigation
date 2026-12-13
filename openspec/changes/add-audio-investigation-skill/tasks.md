@@ -23,10 +23,10 @@ unavailable required checks open and continue independent work.
 
 ## 3. Preserve prompted work across interruptions
 
-- [ ] 3.1 Retain the checked event identity and per-window intersection with each committed sighted candidate item. Extend the existing split-candidate caller check to reopen without the preparation response. Verify a partial hit, a complete hit and a context-only tail against independent bounds, with no association in the ledger or listener handoff.
-- [ ] 3.2 Preserve the intended extent of a sighted split request. Expose unregistered portions and checked event links in private sighted review through the installed helper. Extend the interrupted-append check to verify the missing tail after the saved prefix is judged. Check earlier work, charges, cleanup, rejection of inconsistent links and how a legacy run without the new metadata is reported.
-- [ ] 3.3 Update recovery and presentation guidance for private reconciliation, empty handoffs, holds and cleanup. Exercise receipt without response at retry exhaustion and unknown destination usage. Confirm no false completion, replay, ledger reset or disclosure of earlier answers. Reuse recovery tests for settlement, matching and shared reservations.
-- [ ] 3.4 Document the neutral handoff and a practical resume example in the README and installed evaluation guide. Inspect protected and sighted handoffs for opaque references only. Verify unresolved state and original charges survive cleanup of a separate completed run.
+- [x] 3.1 Retain the checked event identity and per-window intersection with each committed sighted candidate item. Extend the existing split-candidate caller check to reopen without the preparation response. Verify a partial hit, a complete hit and a context-only tail against independent bounds, with no association in the ledger or listener handoff.
+- [x] 3.2 Preserve the intended extent of a sighted split request. Expose unregistered portions and checked event links in private sighted review through the installed helper. Extend the interrupted-append check to verify the missing tail after the saved prefix is judged. Check earlier work, charges, cleanup, rejection of inconsistent links and how a legacy run without the new metadata is reported.
+- [x] 3.3 Update recovery and presentation guidance for private reconciliation, empty handoffs, holds and cleanup. Exercise receipt without response at retry exhaustion and unknown destination usage. Confirm no false completion, replay, ledger reset or disclosure of earlier answers. Reuse recovery tests for settlement, matching and shared reservations.
+- [x] 3.4 Document the neutral handoff and a practical resume example in the README and installed evaluation guide. Inspect protected and sighted handoffs for opaque references only. Verify unresolved state and original charges survive cleanup of a separate completed run.
 
 ## 4. Evaluate the installed workflow
 
@@ -108,3 +108,32 @@ tests passed.
 
 These checks use known fixtures. Live prompted translation, unfamiliar
 material and isolated continuation remain in section 4.
+
+## Section 3 checks on 13 December 2026
+
+Base `20c74ec` with these recovery changes. Used the section 1 WSL
+environment, SQLite 3.46.1 and OpenSpec 2.2.0. Six installed caller
+checks and 18 focused recovery, ledger and event tests passed. Used
+generated fixtures and isolated temporary stores with simulated delivery
+and conversation identities.
+
+- **Prompted solo.** Reopened without the preparation response. Verified
+  the same channel 1 gap, hits at [3800, 4000) and [3800, 4280), and a
+  context-only tail. Changed scan ID, channel, bounds, margins or
+  intersection blocked review. The ledger contained no event link.
+- **Interrupted append.** A failed insert left the judged mix and saved
+  solo prefix intact. After judging that prefix the offer was empty but
+  [4000, 7400) remained unregistered, even with separate same-view work.
+  A keyboard interruption after commit also kept only the saved WAV.
+  Legacy review retained the map, judgment and charge with unknown extent
+  and no inferred event.
+- **Holds.** Receipt without a response on the last retry left
+  [3000, 5000) unanswered despite full delivery and measurement. Repeated
+  recovery kept three charges totaling 32,800 estimated bytes. Unknown
+  destination usage blocked listening without creating a ledger. The
+  independent solo RMS check succeeded.
+- **Handoff and cleanup.** Both handoffs contained only opaque references.
+  The two-clip example counted 28,800 distinct judged frames and charged
+  36,000 and 28,800 estimated bytes to the respective ledgers. Removing
+  only that completed run preserved both charges, unresolved histories,
+  originals and an export. Live isolated continuation remains in section 4.

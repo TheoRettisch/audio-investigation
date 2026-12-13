@@ -89,11 +89,11 @@ def preparation(question, *, handle=None, protected=None):
         rollback.pop_all()
 
 
-def _excerpt(event, mapping):
+def _intersection(event, mapping):
     start, stop = event["event_frames"]
     first = max(start, mapping["source_start_frame"])
     end = min(stop, mapping["source_stop_frame"])
-    return dict(intersection_frames=[first, end] if first < end else None, mapping=mapping)
+    return [first, end] if first < end else None
 
 
 def prepare(path, *, raw=None, start_frame=None, stop_frame=None, channels=None,
@@ -124,11 +124,18 @@ def prepare(path, *, raw=None, start_frame=None, stop_frame=None, channels=None,
             (source.select(w.start_frame, w.stop_frame, selection.channels),
              run.directory / f"{w.item_id}.wav") for w in plan
         ], **options)
+        excerpts = {}
         try:
             for w, result in zip(plan, results, strict=True):
+                result["requested_frames"] = [selection.start_frame, selection.stop_frame]
+                if event is not None:
+                    mapping = result["mapping"]
+                    overlap = _intersection(event, mapping)
+                    result["candidate"] = dict(event, intersection_frames=overlap)
+                    excerpts[w.item_id] = dict(intersection_frames=overlap, mapping=mapping)
                 run.add(result, condition=condition, item_id=w.item_id,
                         batch_id=w.parent_id, parent_id=w.parent_id)
-        except Exception:
+        except (Exception, KeyboardInterrupt):
             if handle is not None:
                 # Only this batch's newly published files are ours. Any item
                 # already committed by this writer is still pending.
@@ -141,10 +148,7 @@ def prepare(path, *, raw=None, start_frame=None, stop_frame=None, channels=None,
                         selection=selection.summary()["selection"])
         if event is not None:
             # Only the sighted coordinator gets the link to the detector evidence.
-            response["candidate"] = dict(event, excerpts={
-                w.item_id: _excerpt(event, result["mapping"])
-                for w, result in zip(plan, results, strict=True)
-            })
+            response["candidate"] = dict(event, excerpts=excerpts)
         return response
 
 
@@ -353,6 +357,8 @@ def main(action, request):
             return run.handoff()
         if action == "review" and run.protected:
             return review(run)
+        if action == "sighted-review":
+            return run.sighted_review()
         if action == "coverage" and not run.protected:
             return run.coverage()
         if action == "reserve":

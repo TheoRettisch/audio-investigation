@@ -232,7 +232,11 @@ class Presentation(unittest.TestCase):
             gains = {op["applied_linear"] for c in copies for op in c["operations"] if op["op"] == "gain"}
             self.assertEqual(len(gains), 1)
             self.assertLess(gains.pop(), 2)
-            left, right = run.coverage()
+            review = run.sighted_review()
+            a, b = review["requests"]
+            self.assertEqual(set(a["items"]), {first, tail_a})
+            self.assertEqual(set(b["items"]), {second, tail_b})
+            left, right = review["coverage"]
             self.assertEqual([v["comparison"]["side"] for v in (left, right)], ["a", "b"])
             self.assertEqual(left["outstanding"], [(0, 12000)])
             self.assertEqual(right["outstanding"], [(0, 12000)])
@@ -291,6 +295,16 @@ class Presentation(unittest.TestCase):
             mapped = map_interval(copy, 26400, 26402)
             self.assertEqual((mapped["source_start_frame"], mapped["source_stop_frame"]),
                              (60000, 60001))
+            # A different scan can have the same event coordinates and a valid solo.
+            with run._db:
+                run._db.execute("""
+                    UPDATE items SET render=json_set(render, '$.candidate.scan_id', ?)
+                    WHERE item_id=?
+                """, ("0" * 64, item))
+        with self.assertRaisesRegex(AudioError, "link changed"):
+            listen.main("sighted-review", dict(handle=self.handle))
+        with self.assertRaisesRegex(AudioError, "link changed"):
+            listen.main("resume", dict(handle=self.handle, ledger=self.ledger.ledger_id))
         self.assertEqual(self.ledger.balance(), balance)
 
     def test_split_candidate_maps_and_costs_with_one_validation_per_action(self):
@@ -300,28 +314,44 @@ class Presentation(unittest.TestCase):
         with open_audio(self.path, raw=RawPCM(**self.source["raw"])) as source:
             scan = detect_events(source.select(channels=[1])).summary()
         gap, = (h for h in scan["findings"]["candidates"] if h["category"] == "gap")
+        # Source bounds, padded output interval and intersection with the gap.
+        windows = (
+            ((1000, 4000), (2920, 3120), [3800, 4000]),
+            ((3400, 6400), (520, 1000), [3800, 4280]),
+            ((5800, 7400), None, None),
+        )
         with patch.object(_input, "_validate", wraps=_input._validate) as validate:
             plan = self.prepare(candidate_binding=candidate_binding(scan, gap),
                                 before_frames=2800, after_frames=3120, leading_frames=120,
                                 window_frames=3000, overlap_frames=600)
+            for item, (_, _, expected) in zip(self.items, windows, strict=True):
+                self.assertEqual(plan["candidate"]["excerpts"][item]["intersection_frames"], expected)
+            del plan
             self.assertEqual(validate.call_count, 1)
             handoff = listen.main("resume", dict(handle=self.handle, ledger=self.ledger.ledger_id))
             self.assertEqual(handoff, dict(handle=self.handle, items=self.items))
             self.assertEqual(validate.call_count, 2)
 
-        first, second, tail = self.items
-        excerpts = plan["candidate"]["excerpts"]
-        self.assertIsNone(excerpts[tail]["intersection_frames"])
-        # The gap straddles the end of [1000, 4000) and fits inside [3400, 6400).
+        # Recover by handle without the preparation response. Padding shifts
+        # output positions, but the original gap ends before the last window.
+        request, = listen.main("sighted-review", dict(handle=self.handle))["requests"]
+        self.assertEqual(request["registered"], [(1000, 7400)])
+        self.assertEqual(request["unregistered"], [])
         with Run.open(self.handle) as run:
-            for item, output, expected in (
-                (first, (2920, 3120), [3800, 4000]),
-                (second, (520, 1000), [3800, 4280]),
-            ):
-                self.assertEqual(excerpts[item]["intersection_frames"], expected)
+            for item, (bounds, output, expected) in zip(handoff["items"], windows, strict=True):
+                copy = request["items"][item]
+                mapping = copy["mapping"]
+                self.assertEqual((mapping["source_start_frame"], mapping["source_stop_frame"]), bounds)
+                self.assertEqual(copy["candidate"], dict(
+                    scan_id=scan["findings"]["scan_id"], key=gap["key"], source_index=1,
+                    event_frames=[3800, 4280], intersection_frames=expected,
+                    before_frames=dict(requested=2800, actual=2800, missing=0),
+                    after_frames=dict(requested=3120, actual=3120, missing=0),
+                ))
+                if output is None:
+                    continue
                 attempt = run.reserve(item, max_transport_bytes=listen.MAX_TRANSPORT)
                 copy = run.dispatch(item, attempt)
-                self.assertEqual(excerpts[item]["mapping"], copy["mapping"])
                 mapped = map_interval(copy, *output)
                 self.assertEqual([mapped["source_start_frame"], mapped["source_stop_frame"]], expected)
                 listen.observe(run, item, attempt, "received", answer="simulated")
@@ -330,13 +360,18 @@ class Presentation(unittest.TestCase):
             self.assertEqual(view["judged"], [(1000, 6400)])
             self.assertEqual(view["unheard"], [(6400, 7400)])
             self.assertEqual(self.ledger.balance().charged, 2 * 3120 * 4)
+        database, = (self.base / "ledgers").iterdir()
+        content = database.read_bytes()
+        for private in (gap["scan_id"], gap["key"], "intersection_frames"):
+            self.assertNotIn(private.encode(), content)
         with self.assertRaisesRegex(AudioError, "changed"), Run.resume(self.handle) as run:
             self.path.write_bytes(bytes(self.path.stat().st_size))
             run.handoff()
             self.fail("A changed source must stop handoff before returning any IDs")
 
-    def test_failed_preparation_removes_only_the_new_run(self):
+    def test_failed_preparation_keeps_judgments_and_reports_the_unsaved_tail(self):
         self.prepare()
+        original, = self.items
         with self.assertRaisesRegex(ValueError, "Positive control"):
             listen.pairs(self.source, self.source, self.source)
         with self.assertRaisesRegex(AudioError, "condition"):
@@ -355,13 +390,35 @@ class Presentation(unittest.TestCase):
         with Run.open(self.handle) as run:
             self.assertEqual(run.handoff()["items"], self.items)
             self.assertEqual({p.stem for p in run.directory.glob("*.wav")}, set(self.items))
+        initial, = self.present()["labels"]
+        listen.main("observe", dict(handle=self.handle, **initial, evidence="received", answer="soft"))
+        balance = self.ledger.balance()
         with self.assertRaisesRegex(AudioError, "unconfirmed"):
-            listen.prepare(**self.source, handle=self.handle, window_frames=8000, overlap_frames=100)
-        with Run.open(self.handle) as run:
+            listen.prepare(**solo, handle=self.handle, start_frame=1000, stop_frame=7400,
+                           condition="prompted", window_frames=3000, overlap_frames=600)
+        with Run.resume(self.handle) as run:
             self.assertEqual(list((self.base / "runs").iterdir()), [run.directory])
-            original, committed = run.handoff()["items"]
-            self.assertEqual([original], self.items)
+            committed, = self.items = run.handoff()["items"]
+            self.assertNotEqual(committed, original)
             self.assertEqual({p.stem for p in run.directory.glob("*.wav")}, {original, committed})
+        self.assertEqual(self.ledger.balance(), balance)
+        prefix, = self.present()["labels"]
+        listen.main("observe", dict(handle=self.handle, **prefix, evidence="received", answer="steady"))
+        handoff = listen.main("resume", dict(handle=self.handle, ledger=self.ledger.ledger_id))
+        self.assertEqual(handoff, dict(handle=self.handle, items=[]))
+        review = listen.main("sighted-review", dict(handle=self.handle))
+        self.assertFalse(review["pending"])
+        self.assertEqual({k: v["answer"] for k, v in review["judgments"].items()},
+                         {original: "soft", committed: "steady"})
+        self.assertEqual([r["item_id"] for r in review["receipts"]], [original, committed])
+        self.assertEqual(self.ledger.balance().charged, (12000 + 3000) * 4)
+        self.assertEqual(self.ledger.balance().reserved, 0)
+        mix, followup = review["requests"]
+        self.assertEqual(mix["unregistered"], [])
+        self.assertEqual(followup["intended"], [1000, 7400])
+        self.assertEqual(followup["registered"], [(1000, 4000)])
+        self.assertEqual(followup["unregistered"], [(4000, 7400)])
+        self.assertEqual(review["coverage"][1]["judged"], [(1000, 4000)])
 
     def test_incomplete_group_rejects_all_before_first_call(self):
         self.prepare(window_frames=1201, overlap_frames=1)
@@ -505,6 +562,8 @@ class Presentation(unittest.TestCase):
             self.assertTrue(run.protected)
         with self.assertRaises(ValueError):
             listen.main("coverage", dict(handle=self.handle))
+        with self.assertRaisesRegex(AudioError, "protected"):
+            listen.main("sighted-review", dict(handle=self.handle))
         with self.assertRaisesRegex(ValueError, "protected"):
             listen.matched(self.source, self.source, handle=self.handle, comparison_id="unused",
                            excerpt_frames=[0, 1200])

@@ -245,7 +245,16 @@ class ListeningRecovery(unittest.TestCase):
                 with self.assertRaisesRegex(AudioError, "exhausted"):
                     run.reserve(missing, max_transport_bytes=10000)
                 self.assertEqual(len(run.attempts()), 5)
-                self.assertEqual(run.review()["judgments"][success]["attempt_id"], again)
+                review = run.sighted_review()
+                self.assertEqual(review["judgments"][success]["attempt_id"], again)
+                self.assertEqual(review["pending"], {missing: "exhausted"})
+                # The two unannotated items cover the same frames. Neither
+                # that overlap nor an empty offer establishes the original extent.
+                self.assertFalse(review["coverage"][0]["outstanding"])
+                request = review["requests"][0]
+                self.assertEqual(request["items"][success], result)
+                self.assertIsNone(request["intended"])
+                self.assertIsNone(request["unregistered"])
 
     def test_source_coverage_separates_views_conditions_and_numerical_work(self):
         with Run.create("Describe") as run:

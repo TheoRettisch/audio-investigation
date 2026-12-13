@@ -91,11 +91,14 @@ For the [impulse](artifacts.md#where-is-the-click) at [60000, 60001)
 inside [48000, 76800), this returns
 [48000, 72000) with 2400 missing leading source frames.
 
-Keep the returned `candidate` with the private scan. Match `scan_id`,
-`key`, `source_index` and `event_frames` to the hit. Check both actual
+Keep the original scan detail private. In the returned `candidate`, match
+`scan_id`, `key`, `source_index` and `event_frames` to the hit. Check actual
 and missing margins, the returned solo selection and each item's
 `excerpts[ITEM].intersection_frames` and `mapping`. A null intersection
-indicates context only. [Map the event back](#map-a-rough-location)
+indicates context only. If the response was lost,
+[private sighted review](recovery.md#private-sighted-review) recovers
+each saved render's `candidate`, including `intersection_frames`, alongside
+its `mapping`. Check for unsaved windows. [Map the event back](#map-a-rough-location)
 with the verified render. An overlap can contain the event twice. Count
 its source coverage once per matching view and budget both copies.
 Use only the [listener handoff](recovery.md#handoff-and-cleanup) for concealed work.

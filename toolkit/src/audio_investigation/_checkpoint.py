@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager, ExitStack, closing
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -92,6 +93,44 @@ def verified_mix(result):
     except (AudioError, IndexError, KeyError, TypeError, ValueError, ZeroDivisionError) as exc:
         raise AudioError("checkpoint_hold", "Invalid listening mix") from exc
     hold("Listening mix disagrees with the selected channels or copy")
+
+
+def request_digest(result, item, parent, condition):
+    """Bind the checked request to this window without retaining a detector scan."""
+    data = encode([item, opaque(parent), condition, result])
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+def verify_request(result, selection, mix):
+    """Check optional sighted metadata against the verified source window."""
+    if "requested_frames" not in result and "candidate" not in result:
+        return
+    first, end = result["requested_frames"]
+    if (type(first) is not int or type(end) is not int
+            or not 0 <= first <= selection.start_frame
+            or not selection.stop_frame <= end <= selection.metadata.frame_count):
+        hold("Listening window lies outside the requested source interval")
+    if "candidate" not in result:
+        return
+    event = result["candidate"]
+    start, stop = event["event_frames"]
+    index = event["source_index"]
+    if (type(start) is not int or type(stop) is not int or not first <= start < stop <= end
+            or type(index) is not int or selection.channels != (index,) or mix["mode"] != "mono"
+            or not re.fullmatch("[0-9a-f]{64}", event["scan_id"])
+            or not re.fullmatch(f"{index}/[a-z_]+/{start}/{stop}", event["key"])):
+        hold("Candidate identity disagrees with the requested solo")
+    for field, actual in (("before_frames", start - first), ("after_frames", end - stop)):
+        margin = event[field]
+        requested = margin["requested"]
+        if type(requested) is not int or requested < actual:
+            hold("Invalid requested candidate context")
+        expected = dict(requested=requested, actual=actual, missing=requested - actual)
+        if encode(margin) != encode(expected):
+            hold("Candidate context disagrees with the requested interval")
+    lo, hi = max(start, selection.start_frame), min(stop, selection.stop_frame)
+    if encode(event["intersection_frames"]) != encode([lo, hi] if lo < hi else None):
+        hold("Candidate intersection disagrees with the listening window")
 
 
 def _private(path, kind):

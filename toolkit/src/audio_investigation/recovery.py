@@ -7,9 +7,9 @@ from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
-from ._checkpoint import checkpoint, encode, hold, opaque, verified_mix
+from ._checkpoint import checkpoint, encode, hold, opaque, request_digest, verified_mix, verify_request
 from ._comparison_render import matched_copies, matched_passage
-from ._coverage import coverage
+from ._coverage import coverage, requests
 from ._formats import AudioError, RawPCM
 from ._input import open_audio
 from ._mapping import time_map
@@ -103,7 +103,7 @@ class Run:
         except (KeyError, TypeError) as exc:
             raise AudioError("checkpoint_hold", "Supply the complete render result") from exc
         self._verify(copy)
-        return encode(copy)
+        return copy
 
     def add(self, result, *, condition="initial", item_id=None, parent_id=None, batch_id=None):
         """Bind one render permanently. Pass split window IDs to retain the plan."""
@@ -114,9 +114,11 @@ class Run:
         if not isinstance(condition, str) or not condition.strip():
             hold("Supply a listening condition")
         copy = self._checked_render(result)
+        if "requested_frames" in copy:
+            copy["request_sha256"] = request_digest(copy, item, parent_id, condition)
         with self._write() as db:
             db.execute("INSERT INTO items VALUES (?, ?, ?, ?, ?)",
-                       (item, batch, parent_id, condition, copy))
+                       (item, batch, parent_id, condition, encode(copy)))
         return item
 
     @memory_guard("matched listening batch")
@@ -140,7 +142,7 @@ class Run:
                 side = "ab"[i % 2]
                 partner = items[i + 1 if side == "a" else i - 1]
                 render["comparison"] = dict(association, side=side, partner=partner)
-                rows.append((item, batch, batch, "prompted", self._checked_render(render)))
+                rows.append((item, batch, batch, "prompted", encode(self._checked_render(render))))
                 members[item] = dict(side=side, partner=partner, mapping=render["mapping"])
             response = dict(handle=self.handle, status="completed", items=items,
                             comparison=dict(association, members=members))
@@ -196,7 +198,7 @@ class Run:
                 hold("Source or interpretation changed. Reconcile this item")
             mapping = time_map(selection, result["operations"])
             size = Size.from_render(result)
-            verified_mix(result)
+            verify_request(result, selection, verified_mix(result))
             source._check()
             stages = {op["op"]: op for op in result["operations"]}
             trailing = stages["pad"]["trailing_output_frames"]
@@ -210,7 +212,13 @@ class Run:
 
     def verify(self, item_id, *, raw=None):
         """Recheck the original and WAV before reuse, including any supplied raw clock."""
-        return self._verify(json.loads(self._item(item_id)["render"]), raw)
+        row = self._item(item_id)
+        result = self._verify(json.loads(row["render"]), raw)
+        if "requested_frames" in result or "request_sha256" in result:
+            digest = result.pop("request_sha256", None)
+            if digest != request_digest(result, item_id, row["parent_id"], row["condition"]):
+                hold("Listening request or candidate link changed. Reconcile this item")
+        return result
 
     def is_pair(self, item_id):
         """Use the saved presentation shape even if a source moved after dispatch."""
@@ -325,6 +333,16 @@ class Run:
             WHERE judgments.attempt_id IS NULL ORDER BY items.rowid
         """))
 
+    def _pending_status(self):
+        for item in self.pending():
+            prior = self._prior(item)
+            if self._unresolved(prior):
+                yield item, "unreconciled"
+            elif len(prior) > self._retry_limit:
+                yield item, "exhausted"
+            else:
+                yield item, "eligible"
+
     def _presented(self, item_id, attempt_id):
         row = self._local_attempt(item_id, attempt_id)
         if row["state"] not in ("dispatched", "closed") or row["outcome"] in (
@@ -393,6 +411,14 @@ class Run:
                 judgments[item] = dict(attempt_id=attempt, answer=answer)
         return dict(receipts=receipts, responses=responses, judgments=judgments)
 
+    def sighted_review(self):
+        """Verify registered work privately, without settling attempts or offering calls."""
+        if self.protected:
+            hold("Keep protected listening separate")
+        plans = requests(self._db, self.verify)
+        return dict(**self.review(), requests=plans, attempts=self.attempts(),
+                    pending=dict(self._pending_status()), coverage=self.coverage())
+
     def end(self, item_id, attempt_id, outcome):
         """Close a failed or uncertain attempt, or affirm rejection before dispatch."""
         row = self._local_attempt(item_id, attempt_id)
@@ -438,9 +464,8 @@ class Run:
     def handoff(self):
         """Listener-safe references only. Keep the question and all review data private."""
         items = []
-        for item in self.pending():
-            prior = self._prior(item)
-            if len(prior) <= self._retry_limit and not self._unresolved(prior):
+        for item, status in self._pending_status():
+            if status == "eligible":
                 self.verify(item)
                 items.append(item)
         return {"handle": self.handle, "items": items}

@@ -2,7 +2,7 @@
 
 import json
 
-from ._checkpoint import encode, verified_mix
+from ._checkpoint import encode, hold, verified_mix
 
 
 def _union(intervals):
@@ -42,6 +42,44 @@ def _view(result, condition):
         view["comparison"] = {key: result["comparison"][key] for key in
                               ("comparison_id", "basis", "view_pair", "side")}
     return view
+
+
+def requests(db, verify):
+    """Account for preparation per parent, even when two requests have the same view."""
+    groups = {}
+    identities = {}
+    for row in db.execute("SELECT item_id, parent_id, condition FROM items ORDER BY rowid"):
+        item, parent, condition = row
+        result = verify(item)
+        intended = result.get("requested_frames")
+        # Matched members share a parent but use different source timelines.
+        side = None
+        if "comparison" in result:
+            comparison = result["comparison"]
+            side = comparison["side"]
+            intended = comparison["passage"][side]["actual_frames"]
+        key = (parent or item, side)
+        candidate = {k: v for k, v in result.get("candidate", {}).items()
+                     if k != "intersection_frames"}
+        identity = encode([intended, _view(result, condition), candidate])
+        if identities.setdefault(key, identity) != identity:
+            hold("Saved windows disagree about their parent listening request")
+        group = groups.setdefault(key, dict(
+            parent_id=parent, condition=condition, intended=intended, registered=[], items={},
+        ))
+        mapping = result["mapping"]
+        start, stop = mapping["source_start_frame"], mapping["source_stop_frame"]
+        if intended is not None and not intended[0] <= start < stop <= intended[1]:
+            hold("Listening window lies outside the intended request")
+        group["registered"].append((start, stop))
+        group["items"][item] = result
+
+    for group in groups.values():
+        registered = group["registered"] = _union(group["registered"])
+        intended = group["intended"]
+        # A legacy prefix cannot establish the extent of the original request.
+        group["unregistered"] = None if intended is None else list(_gaps([intended], registered))
+    return list(groups.values())
 
 
 def _items(db):

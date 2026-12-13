@@ -31,7 +31,8 @@ history use `{"reconciled_bytes":N}` instead, counting every prior obligation.
 A new thread hint, missing file or compaction proves nothing. Hold on unknown
 usage or conflict. Never initialize to clear a balance.
 
-Each attempt reserves four estimated bytes per output frame per channel.
+Include outstanding reservations across runs. Each attempt reserves four
+estimated bytes per output frame per channel, including overlap and padding.
 Default ordinary work stays below 20 MiB, with up to 25 MiB for finishing
 underway batches or necessary retries. These are provisional planning
 assumptions, independent of tokens and service limits.
@@ -76,7 +77,10 @@ For 48 kHz packed signed little-endian 24-bit interleaved stereo include
 Check the returned selection and save the handle and item IDs. Defaults
 are an equal-weight mono view and 24 kHz PCM16 with filtering and protective
 gain as needed. A [split request](recovery.md#long-requests) needs each
-listed passage. With an existing handoff use only the eligible items.
+listed passage. If an append fails, keep the existing handle and
+[check what committed](recovery.md#private-sighted-review) before any new
+preparation. With an existing handoff use only eligible items. A fresh
+listener skips private review and coverage.
 
 ## Native call
 
@@ -114,15 +118,20 @@ that response procedure now. The remaining steps are for sighted work.
 "${listen[@]}" observe '{"handle":"RUN","item":"ITEM","attempt":"ATTEMPT","evidence":"received","answer":"Your actual impression"}'
 ```
 
-A quiet or uncertain impression is valid after receipt. For absent or
-uncertain association substitute `"missing"` or `"ambiguous"` and omit the
-answer. Expect `judged: true` only for a matched answer. Stop on error,
-missing delivery or an unconfirmed save and follow [recovery](recovery.md).
+A quiet or uncertain impression is valid after receipt. If you can confirm
+only that the complete item arrived, record `"received"` without an answer.
+For absent audio or uncertain association use `"missing"`
+or `"ambiguous"` and omit the answer. Only `judged: true` confirms a
+matched answer. Stop on error, missing delivery or an unconfirmed judgment
+and follow [recovery](recovery.md). Keep the charge for every possible call.
 
-After the last answer check `"${listen[@]}" coverage '{"handle":"RUN"}'`
-for actual coverage and gain. Report only matched judgments. For a simple
-impression, finish here. After final review remove only completed, unneeded
-standalone runs under `/tmp/audio-investigation-runs-<uid>/<handle>/`.
+For a simple uninterrupted impression check
+`"${listen[@]}" coverage '{"handle":"RUN"}'` for actual coverage and gain.
+Report only matched judgments. For interrupted or split work use
+[private sighted review](recovery.md#private-sighted-review) outside a
+fresh listening pass. An empty handoff can leave work unanswered or
+unprepared. Keep unresolved state. After final review remove only completed,
+unneeded standalone runs under `/tmp/audio-investigation-runs-<uid>/<handle>/`.
 Preserve the conversation ledger, originals and requested outputs.
 
 For combined work retain the run and original judgment through any

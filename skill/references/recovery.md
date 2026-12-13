@@ -1,33 +1,82 @@
 # Pause and continue
 
-Stop on a storage failure, unknown ledger, exhausted allowance or unavailable
-audio. Report the last confirmed item and any uncertain delivery or save.
-Keep the handle. Private temporary storage can disappear. Never reconstruct
-a judgment from labels, order or counts.
+Stop presentation on a storage failure, changed evidence, unknown usage,
+exhausted allowance or unavailable audio. Report what was last confirmed
+and any uncertain delivery or save. Keep the handle and private run files.
+Temporary storage can disappear. Never reconstruct a judgment from labels,
+order or counts. Continue independent requested file work in sighted contexts.
+
+## Resume a listening pass
 
 1. Once no call is in flight, check the presentation path and establish the
    [destination balance](presentation.md#before-presenting). Preserve its
-   existing usage. Compaction uses the same ledger. A changed thread hint
-   alone proves no isolation.
+   charges and reservations. Compaction uses the same ledger. A changed
+   thread hint alone proves no isolation. If usage is unknown, explain
+   the hold and wait for reconciled usage or a verified clean destination.
 2. With the common shell array, run
    `"${listen[@]}" resume '{"handle":"RUN","ledger":"LEDGER"}'`.
    This reconciles interrupted attempts against their original ledgers,
-   verifies pending sources and copies and returns only eligible IDs.
+   verifies pending sources and copies and returns the handle and eligible
+   item IDs. Check the balance again after settlement. An empty list means
+   there is nothing to offer now. Leave completion to private review.
    Stop on mismatches and resolve them privately. A [concealed listener](pairs.md#listener)
    leaves this to separate review. If a previous ledger is inaccessible,
    only a verified isolated destination can use `"verified_isolated":true`
    on resume and in the presentation request. Earlier obligations remain.
-3. Use only returned IDs for [individual calls](presentation.md#native-call)
-   with fresh attempts. Return to the [protected response](pairs.md#listener)
-   for concealed trials. One retry per item persists across resumptions.
-   Stop earlier when progress is blocked.
-   Only verified pre-call rejection releases cost. Possible calls retain
-   their full charge. Let the caller handle settlement. Never edit SQLite.
-4. For ordinary work, check `coverage` for half-open source frame unions
-   by view and condition. Distinguish delivered, judged, numerically checked,
-   unheard and outstanding intervals, including exhausted items. Complete
-   delivery cannot guarantee detection. For concealed work defer coverage
-   to separate review.
+3. Use only returned IDs for [individual calls](presentation.md#native-call).
+   Each needs a fresh attempt and budget check. One retry per item persists
+   across resumptions. Only verified pre-call rejection releases cost.
+   Count each possible call once. Let the caller handle settlement. Never
+   edit SQLite or replay a saved judgment. Return to the [protected response](pairs.md#listener)
+   for concealed trials.
+
+Fresh listeners stop after saving their own responses and reporting progress
+or a hold. Keep prior answers and all review data outside the listening pass.
+
+## Private sighted review
+
+After the pass or a failed append, reconcile in the original sighted
+context. Use the [shell array](presentation.md#before-presenting). For
+protected runs leave all review to the separate coordinator.
+
+```bash
+"${listen[@]}" sighted-review '{"handle":"RUN"}'
+```
+
+This verifies the saved sources and copies without settling attempts,
+reserving or playing audio. Stop on a mismatch. Preserve the checkpoint
+and earlier judgments until the original evidence can be verified.
+
+1. Check each parent in `requests` separately. Compare the `intended`
+   source interval with the union of `registered` windows. Report
+   `unregistered` gaps even when all saved items have answers. Another
+   parent in the same view cannot fill them. Matched copies have separate
+   entries for each side's actual passage. Check their comparison margins.
+2. Verify each `items[ITEM]` render and map. For a detected event check
+   `candidate` against the original scan, including key, solo channel,
+   event bounds and both margins. A null `intersection_frames` means
+   context only. For older items without a saved request, `intended` and
+   `unregistered` are null. Keep verified maps and answers. Leave a missing
+   event link unverified unless independently recovered from original
+   evidence. Never infer it from a current rank or nearby time.
+3. Check `attempts`, `receipts`, `responses` and `judgments` by item and
+   attempt. Flag conflicts and unsettled obligations. The `pending` map
+   includes `unreconciled`, `exhausted` and `eligible` items. Only
+   `resume` supplies IDs for another pass. A receipt without a matched
+   answer remains delivered and unanswered even after full measurement
+   or retry exhaustion.
+4. Read `coverage` by source, channel view and condition. Its `requested`
+   union covers registered windows only. Report `presented`, `judged` and
+   [numerical](signal-analysis.md#keep-listening-evidence-separate) support
+   separately. `unheard` lacks delivery and `outstanding` lacks a judgment.
+   Overlap counts once and can hide an unanswered item. Keep its status
+   visible. Complete delivery cannot guarantee detection.
+
+If nothing committed, report failed preparation. Do not invent a run or
+item. After a partial append keep the saved prefix. Once uncertainty is
+resolved, prepare only uncovered portions still needed, under the same
+handle with fresh item IDs. Check source, condition and gain again.
+Account for the new request separately when explaining the original gap.
 
 ## Long requests
 
@@ -55,7 +104,9 @@ Keep answers, clues, file names, measurements, ledger details and keys
 outside the handoff. Verify accounting isolation separately from lack of
 priming. Do not start a conversation or delegate automatically.
 
-After review, close and remove only completed, unneeded standalone run
-files under `/tmp/audio-investigation-runs-<uid>/<handle>/`. Preserve
-unsettled obligations, requested exports, originals and the conversation
-ledger under `/tmp/audio-investigation-<uid>/`. Respect requested retention.
+Keep unresolved runs, including exhausted items, preparation gaps and
+unsettled obligations. After final review, close and remove only the
+completed, unneeded standalone run's checkpoint and copies under
+`/tmp/audio-investigation-runs-<uid>/<handle>/`. Preserve other runs,
+requested exports, originals and the shared conversation ledger under
+`/tmp/audio-investigation-<uid>/`. Respect requested retention.

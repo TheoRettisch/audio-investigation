@@ -1629,13 +1629,21 @@ Keep `run.review()`, `run.attempts()`, paths and diagnostics private.
 Resolve conflicting responses in separate review without replacing the
 first accepted answer.
 
+For private [sighted review](../skill/references/recovery.md#private-sighted-review),
+`run.sighted_review()` rechecks the originals and renders. Inspect
+`pending` for unanswered items even when the handoff is empty. Check
+`requests` for the intended extent and unregistered gaps per parent.
+The installed helper saves `requested_frames` with each prepared window
+and `candidate` for event solos. Without a saved extent, `intended` and
+`unregistered` are unknown. Keep any missing event association unverified.
+
 Record actual numerical inspection with `run.examined(item, start, stop)`
-in absolute source frames. `run.coverage()` returns half-open unions per
-source, channel contributions and listening condition. Outstanding frames
-lack a judgment, unheard frames lack delivery and unexamined frames have
-neither delivery nor numerical inspection. Overlap counts once and padding
-contributes nothing. Complete coverage cannot establish that every cue was
-detected.
+in absolute source frames. `run.coverage()` returns half-open unions of
+registered work per source, channel contributions and listening condition.
+Outstanding frames lack a judgment, unheard frames lack delivery and
+unexamined frames have neither delivery nor numerical inspection. Overlap
+counts once and padding contributes nothing. Complete coverage cannot
+establish that every cue was detected.
 
 Standalone work lives in the owner-only directory
 `/tmp/audio-investigation-runs-<uid>/<handle>/`. Temporary storage can

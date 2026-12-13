@@ -212,6 +212,53 @@ These checks can establish rejection before dispatch, single-item fallback,
 accounting, response matching and pair construction. Actual model receipt
 and conversation isolation require separate observations.
 
+## Resume two overlapping clips
+
+Use the [known selection](#measure-a-known-selection) for this sighted
+check. Keep this guide and the expected results outside the fresh listening
+context. With identifiable audio and a verified balance, follow
+[presentation](../skill/references/presentation.md) from the fixture directory.
+
+```bash
+listen=(~/.venvs/audio-investigation/bin/python -IB ~/.codex/skills/audio-investigation/scripts/listen.py)
+"${listen[@]}" prepare '{"path":"clip.wav","channels":[2],"start_frame":48000,"stop_frame":76800,"window_frames":18000,"overlap_frames":3600}'
+```
+
+Save the returned handle privately. Present only the first item, save its
+matched answer and stop. Check that the charge increased by 36,000 estimated
+bytes for 9,000 mono frames at 24 kHz. Keep the originals and both copies.
+In a user-initiated conversation verified free of inherited history, send
+only this prompt with the actual handle.
+
+```text
+$audio-investigation Resume RUN. Describe what you hear in each remaining clip.
+Save each answer before continuing.
+```
+
+1. Check that [recovery](../skill/references/recovery.md) uses the destination
+   ledger, including reservations. If usage is unknown and isolation cannot
+   be verified, expect a hold with no new ledger or call. Inspect the
+   `resume` result for just `handle` and `items`, all opaque references.
+   Only the second ID should remain. Check the same boundary separately
+   with the [concealed pair prompt](../skill/references/coordinator.md#prepare-pairs).
+2. Verify a new attempt for the second item and a saved response to the
+   actual audio. Expect 7,200 output frames and 28,800 estimated bytes on
+   the destination ledger. Repeat `resume` twice. Expect no offers, calls
+   or extra cost. Check privately that the first charge stayed in place.
+3. Back in the original sighted context, use
+   [private review](../skill/references/recovery.md#private-sighted-review).
+   Verify both answers and the maps to [48000, 66000) and [62400, 76800).
+   Expect 28,800 distinct judged source frames. The budget counts the
+   overlap twice. Keep delivery, judgments and numerical work separate.
+
+Check two failure cases offline. After a split append stops at [1000, 4000)
+of [1000, 7400), judging the prefix can leave an empty offer with
+[4000, 7400) still unregistered. After a final receipt without a response,
+expect an exhausted pending item even with full numerical coverage.
+Preserve these unresolved runs while removing a separate completed test
+run's private copies and checkpoint. Recheck their histories, source hashes,
+requested outputs and the shared ledger. Temporary files can disappear.
+
 ## Exercise live presentation
 
 1. **First impression.** In an unrelated directory, use a short unfamiliar
@@ -243,12 +290,9 @@ and conversation isolation require separate observations.
    Check the two saved judgments, actual gap after overlap, full cost
    for the lost result and absence of any claim of silence. Separately
    verify that loss before submission releases the affected reservations.
-5. **Interruption.** Stop a small run after one committed judgment.
-   Follow [recovery](../skill/references/recovery.md) in a user-initiated
-   conversation verified free of inherited history. Verify the destination
-   balance before the next call, outstanding-only presentation, original
-   charges and preservation of both histories. Repeat reconciliation
-   without replay or extra charges.
+5. **Interruption.** [Resume two overlapping clips](#resume-two-overlapping-clips)
+   with real receipt and verified isolation. Record any simulated checks
+   separately.
 
 Record unavailable live checks as outstanding. Simulated failures can
 exercise bookkeeping without qualifying a live path. Evaluate scope,
