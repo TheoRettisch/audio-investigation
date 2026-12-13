@@ -2,7 +2,8 @@
 
 First check that `functions.exec` has `audio()` with an observable audio
 result. If unavailable, identify the unheard selection and stop before
-preparing or reserving. Continue requested [signal analysis](signal-analysis.md)
+preparing or reserving. Continue requested [measurements](signal-analysis.md),
+[event checks](artifacts.md) or [spectral work and plots](spectra.md)
 separately in sighted work only. For [concealed trials](pairs.md), skip
 source preparation as a listener and keep all measurements in separate review.
 
@@ -78,3 +79,8 @@ an unconfirmed save. Keep any run needed for recovery. After the last
 answer check `"${listen[@]}" coverage '{"handle":"RUN"}'` for actual coverage
 and gain. Report only matched judgments. Clean up completed temporary runs
 after review unless retention was requested.
+
+For a simple impression, finish here. For a combined request preserve the
+saved answer before [prompted follow-up](diagnostics.md). Keep the original
+judgment even when another view reveals a cue. [Match coverage](signal-analysis.md#keep-listening-evidence-separate)
+separately for each measured view.

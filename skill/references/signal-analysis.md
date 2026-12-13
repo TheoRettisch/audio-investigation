@@ -1,14 +1,18 @@
 # Measure the original recording
 
 Use the installed toolkit from any directory. For format, rate or duration
-alone use `inspect`. For measurements use `analyze` directly on the supplied
-path. Skip rendering, playback, run creation and budget checks.
+alone use `inspect`. For levels, counts and loudness use `analyze` directly
+on the supplied path. To locate a gap or transient use [events](artifacts.md).
+For frequency questions or requested plots use [spectra and views](spectra.md).
+Run only the relevant operation. Skip listening preparation and budget checks.
 
 ## Select the evidence
 
-Confirm ambiguous channel numbering, roles and time origins. Omitted options
-select the whole file in stored order. Preserve the requested order of
-distinct zero-based source channels. Use absolute frames [start, stop).
+The same selection options apply to `inspect`, `analyze`, `events`,
+`spectrum` and `plot`. Confirm ambiguous channel numbering, roles and
+time origins. Omitted options select the whole file in stored order.
+Preserve the requested order of distinct zero-based source channels.
+Use absolute frames [start, stop).
 
 ```bash
 tool=~/.venvs/audio-investigation/bin/audio-investigation
@@ -19,7 +23,7 @@ tool=~/.venvs/audio-investigation/bin/audio-investigation
 
 Use the raw example only for confirmed headerless, interleaved three-channel
 48 kHz signed 16-bit little-endian PCM. Supply all four raw options to
-`inspect` too. Stored order alone gives no speaker assignments.
+the chosen operation. Stored order alone gives no speaker assignments.
 
 For seconds, use the [diagnostic convention](diagnostics.md#limit-the-selection).
 Check that start precedes stop before rounding. Multiply exact decimal
@@ -52,9 +56,10 @@ using its reason. A measured zero is valid. On failure give the actionable
 error and leave the failed measurement open.
 
 Return only relevant findings. Keep full JSON, windows and blocks local.
-Only on request use `--details NEW_PATH` or `result.write_details(path)`
-after source close. Choose a new local file outside the installation,
-preserve existing files and give the path after successful export.
+For requested statistics detail use `analyze` with `--details NEW_PATH`
+or `result.write_details(path)` after source close. For events or spectra
+request detail during the scan. Choose a new local file outside the
+installation, preserve existing files and give the path after successful export.
 
 ## Choose the measurement
 
@@ -131,4 +136,6 @@ contributions and actual absolute interval. Use
 `run.examined(item, start, stop)` only for a verified matching view and a
 measured interval contained in that item. Respect each metric's actual
 coverage. Report unmatched work separately. Never credit a solo to a mix,
-another channel or a protected pair.
+another channel or a protected pair. A plot or whole-file validation alone
+earns no credit. Report scanned, judged, unheard and unexamined intervals
+separately by source, channel and view.

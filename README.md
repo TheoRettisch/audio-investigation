@@ -5,11 +5,12 @@ checking what you hear against the original samples. Start with “What do you
 hear?” and follow up with “Where exactly does that second tick start?”
 
 The current **0.1 development build** supports file inspection,
-[signal measurements](#measure-a-passage), listening copies, native
+[signal measurements](#measure-a-passage), [event detection](skill/references/artifacts.md),
+[spectra and plots](skill/references/spectra.md), listening copies, native
 presentation, concealed trials and temporary recovery. The [Python API and
-CLI](toolkit/README.md) also support [spectral analysis](toolkit/README.md#measure-spectra-over-time)
-and work offline without Codex, audio hardware, project setup or a running
-service. Event detection, plots and automatic alignment are [pending](docs/roadmap.md).
+CLI](toolkit/README.md) work offline without Codex, audio hardware, project
+setup or a running service. [Detector calibration and automatic alignment](docs/roadmap.md)
+remain open.
 
 ## Install the personal skill in WSL
 
@@ -128,6 +129,8 @@ interleaved left then right, no header.”
 | Ask | What you get |
 | --- | --- |
 | “What stands out in the last verse?” | A short listening impression of that passage. |
+| “Where is the click near 1.25 s?” | [Candidate locations](skill/references/artifacts.md#where-is-the-click) on the original channels, including checks beyond the shortlist. |
+| “Show me how that whine fades.” | A [spectrogram](skill/references/spectra.md#choose-a-view) of the requested passage with its time and frequency limits. |
 | “Listen to channel 1 from 1 to 1.6 seconds, then slow it down.” | A solo and a separate prompted pass mapped to the original frames. |
 | “Can you bring that high tone down where I can hear it?” | A listening copy with the selected band shifted down, linked to the original frequencies and times. |
 | “Can you compare these two passages without seeing the labels?” | [Shuffled pairs](skill/references/pairs.md) with controls, an unprimed listener and separate review when isolation is available. |

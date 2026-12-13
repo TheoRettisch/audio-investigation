@@ -48,9 +48,9 @@ where a new caller or evidence boundary can fail.
 
 ## 6. Specialist guidance and installed skill
 
-- [ ] 6.1 Update `skill/SKILL.md` and cross-link the signal, diagnostic and presentation references. Walk through simple impression, metadata, narrow measurement and plot requests from the installed layout. Check that only the needed guidance and operations run.
-- [ ] 6.2 Add `skill/references/artifacts.md` with detector selection, context, controls, follow-up and interpretation examples. Exercise “Where is the click?” outside a limited shortlist and “Was that a dropout?” on an intentional mute. Check actual frames and channels, uncertainty and separate consideration of missing delivery.
-- [ ] 6.3 Add `skill/references/spectra.md` with resolution, leakage, background, interference, alias and view selection guidance. Exercise a high-band question with and without listening. Verify source measurements, prompted-only observations when delivered, and no invented impression or attempt when presentation is unavailable.
+- [x] 6.1 Update `skill/SKILL.md` and cross-link the signal, diagnostic and presentation references. Walk through simple impression, metadata, narrow measurement and plot requests from the installed layout. Check that only the needed guidance and operations run.
+- [x] 6.2 Add `skill/references/artifacts.md` with detector selection, context, controls, follow-up and interpretation examples. Exercise “Where is the click?” outside a limited shortlist and “Was that a dropout?” on an intentional mute. Check actual frames and channels, uncertainty and separate consideration of missing delivery.
+- [x] 6.3 Add `skill/references/spectra.md` with resolution, leakage, background, interference, alias and view selection guidance. Exercise a high-band question with and without listening. Verify source measurements, prompted-only observations when delivered, and no invented impression or attempt when presentation is unavailable.
 - [x] 6.4 Update the root README and `docs/listening-evaluation.md` with repeatable prompts, controls and remaining release limits. Check the documented commands and inspect coverage from a mixed request. Preserve prior judgments and let only actually measured matching intervals receive numerical credit. Document and verify the [placement study](../../../docs/listening-evaluation.md#compare-event-positions) offline, including matched controls, mapped centers and actual rendered cost.
 
 ## 7. Integrated verification

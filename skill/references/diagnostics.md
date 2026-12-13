@@ -1,6 +1,7 @@
 # Investigate a passage
 
-For measurements alone go directly to [signal analysis](signal-analysis.md).
+For file work alone choose [levels and counts](signal-analysis.md),
+[event candidates](artifacts.md) or [spectra and views](spectra.md).
 For listening use the shell array and steps in [presentation](presentation.md).
 Keep the initial answer before inspecting markers or measurements when
 possible. Record prior clues even if they came from the user. If the user
@@ -50,7 +51,8 @@ padding cannot replace missing source context.
 
 ## Follow a detected event
 
-For a sighted follow-up, pair the chosen shortlist or detail record
+For a sighted follow-up, [check the candidate on the source](artifacts.md).
+Pair the chosen shortlist or detail record
 `hit` with its parent event `summary`. Use the same recording and include
 the original `raw` description for headerless samples. With the installed
 Python, pass this private request to the `prepare` action as JSON.
@@ -80,7 +82,8 @@ Use only the [listener handoff](recovery.md#handoff-and-cleanup) for concealed w
 ## Translate a measured high band
 
 Keep the original and a normal-speed, unshifted reference at source rate.
-Measure the original solo first in a targeted pass. For example, check
+Use [source spectra](spectra.md) to measure the original solo first in
+a targeted pass. For example, check
 the steady interior of a 48 kHz recording's burst at [2400, 12000).
 
 ```bash
