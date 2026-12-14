@@ -1,6 +1,7 @@
 from fractions import Fraction
 import hashlib
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -11,8 +12,9 @@ import numpy as np
 import soundfile as sf
 
 from audio_investigation import (
-    AudioError, map_interval, map_position, open_audio, render, render_group,
+    AudioError, map_interval, map_position, open_audio, render, render_group, render_output,
 )
+from audio_investigation._render import _stage
 
 
 def amplitude(samples, rate, frequency):
@@ -239,6 +241,124 @@ class ListeningCopies(unittest.TestCase):
             self.assertLess(words[300], 0.96)
             self.assertGreater(result["operations"][-2]["processed_peak_fs"], 1)
             self.assertEqual(source.select(300, 301).samples.item(), 1.25)
+
+    def test_render_detects_replacement_before_returning(self):
+        other = self.directory / "other.wav"
+        sf.write(other, [0.125], 48000)
+
+        def replace_after_staging(stack, path, rate, words):
+            staged = _stage(stack, path, rate, words)
+            if Path(path) == last:
+                replacement = self.path.with_suffix(".new")
+                replacement.write_bytes(b"replacement")
+                replacement.replace(self.path)
+            return staged
+
+        for group in (False, True):
+            with self.subTest(group=group), tempfile.TemporaryDirectory() as directory:
+                first, last = Path(directory) / "first.wav", Path(directory) / "last.wav"
+                # Identical bytes still require independent checks of both open sources.
+                self.path.write_bytes(other.read_bytes())
+                with (
+                    self.assertRaises(AudioError) as closed,
+                    open_audio(self.path) as a, open_audio(other) as b,
+                    patch("audio_investigation._render._stage", replace_after_staging),
+                ):
+                    with self.assertRaises(AudioError) as caught:
+                        if group:
+                            render_group([(a.select(), first), (b.select(), last)])
+                        else:
+                            render(a.select(), last)
+                    self.assertEqual(caught.exception.code, "io_error")
+                    self.assertEqual(list(Path(directory).iterdir()), [])
+                self.assertEqual(closed.exception.code, "io_error")
+                self.assertEqual(self.path.read_bytes(), b"replacement")
+
+    def test_render_output_waits_for_outer_exit(self):
+        other = self.directory / "other.wav"
+        sf.write(self.path, [0.0, 0.25], 48000)
+        sf.write(other, [-0.5], 48000)
+        first, second = self.directory / "first.wav", self.directory / "second.wav"
+        with render_output() as output:
+            with open_audio(self.path) as a, open_audio(other) as b:
+                copies = output.stage([(a.select(1), first), (b.select(), second)], gain=1.5)
+                self.assertFalse(first.exists() or second.exists())
+            self.assertFalse(first.exists() or second.exists())
+        expected = [(first, 1, 12288), (second, 0, -24576)]
+        for copy, (path, start, word) in zip(copies, expected, strict=True):
+            info = copy["output"]
+            self.assertEqual(info["path"], str(path))
+            self.assertEqual(info["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+            self.assertEqual(map_position(copy, 0)["source_frame"], start)
+            self.assertEqual(sf.read(path, dtype="int16")[0].item(), word)
+
+    def test_render_output_cancels_group_on_source_close_error(self):
+        other = self.directory / "other.wav"
+        sf.write(self.path, [0.25], 48000)
+        sf.write(other, [0.125], 48000)
+        with self.assertRaises(AudioError) as caught, render_output() as output:
+            with open_audio(self.path) as a, open_audio(other) as b:
+                output.stage([
+                    (a.select(), self.directory / "first.wav"),
+                    (b.select(), self.directory / "second.wav"),
+                ])
+                replacement = self.path.with_suffix(".new")
+                replacement.write_bytes(b"replacement")
+                replacement.replace(self.path)
+        self.assertEqual(caught.exception.code, "io_error")
+        self.assertEqual(self.path.read_bytes(), b"replacement")
+        self.assertEqual(set(self.directory.iterdir()), {self.path, other})
+
+    def test_render_output_cancels_on_caller_error_after_source_close(self):
+        sf.write(self.path, [0.25], 48000)
+        with self.assertRaisesRegex(ValueError, "summary"), render_output() as output:
+            with open_audio(self.path) as source:
+                output.stage([(source.select(), self.directory / "copy.wav")])
+            raise ValueError("invalid summary")
+        self.assertEqual(list(self.directory.iterdir()), [self.path])
+
+    def test_render_output_rejects_reuse(self):
+        sf.write(self.path, [0.25], 48000)
+        with self.assertRaises(AudioError) as caught, render_output() as output:
+            with open_audio(self.path) as source:
+                output.stage([(source.select(), self.directory / "first.wav")])
+                output.stage([(source.select(), self.directory / "second.wav")])
+        self.assertEqual(caught.exception.code, "invalid_render")
+        self.assertEqual(list(self.directory.iterdir()), [self.path])
+
+        with render_output() as unused:
+            pass
+        with open_audio(self.path) as source, self.assertRaises(AudioError) as caught:
+            unused.stage([(source.select(), self.directory / "late.wav")])
+        self.assertEqual(caught.exception.code, "invalid_render")
+        with self.assertRaises(AudioError) as caught, unused:
+            pass
+        self.assertEqual(caught.exception.code, "invalid_render")
+        self.assertEqual(list(self.directory.iterdir()), [self.path])
+
+    def test_rollback_preserves_a_replaced_first_link(self):
+        sf.write(self.path, [0.25], 48000)
+        first, second = self.directory / "first.wav", self.directory / "second.wav"
+        link = os.link
+
+        def compete(staged, path):
+            if Path(path) == second:
+                self.assertTrue(first.exists())
+                replacement = self.directory / "replacement"
+                replacement.write_bytes(b"new first")
+                replacement.replace(first)
+                second.write_bytes(b"new second")
+            link(staged, path)
+
+        with (
+            self.assertRaises(AudioError) as caught, patch("os.link", compete),
+            render_output() as output, open_audio(self.path) as source,
+        ):
+            output.stage([(source.select(), first), (source.select(), second)])
+        self.assertEqual(caught.exception.code, "invalid_render")
+        self.assertEqual(first.read_bytes(), b"new first")
+        self.assertEqual(second.read_bytes(), b"new second")
+        self.assertEqual(set(self.directory.iterdir()), {self.path, first, second})
 
     def test_failed_verification_or_publication_leaves_no_copy(self):
         sf.write(self.path, [0.5], 48000)

@@ -1391,9 +1391,21 @@ heard. Keep the original for measurement and comparison. The CLI publishes
 the copy only after serializing the summary and completing its final
 source identity check.
 
-Once all destination links are published, the WAVs are ready to use. If
-removing a temporary link fails, Python logs its path. The CLI prints the
-warning on stderr and still returns the normal summary with exit code 0.
+In Python, `render()` returns one summary and `render_group()` returns a
+list in request order. Both prepare and verify all WAVs, then recheck
+each distinct open source before publishing the first file. A changed
+source raises `io_error` from the call and leaves every destination
+unpublished. On success the WAVs are ready when the call returns, while
+the inputs are still open. A later error on leaving `open_audio()`
+cannot undo that publication. Use [`render_output()`](#wait-for-source-closure)
+to wait for those final checks.
+
+Use distinct destinations. Existing files and links, including aliases
+of a source, are refused. Group members appear one at a time. If a link
+fails, the renderer removes only earlier links that still identify its
+own copies. If a temporary link cannot be removed after publication,
+Python logs its path. The CLI prints the warning on stderr and still
+returns the normal summary with exit code 0.
 
 ```bash
 audio-investigation render capture.wav --output baseline.wav
@@ -1488,6 +1500,39 @@ with open_audio("capture.wav") as source:
         (source.select(channels=[1]), "second.wav"),
     ], gain=1.5)
 ```
+
+### Wait for source closure
+
+Enter `render_output()` **before** opening any inputs. Call `stage()`
+once while they are open. Supply the same pairs and options as for
+`render_group()`, including a one-element list for a single copy.
+The ordered summaries are provisional. Use the WAVs only after the
+outer context exits successfully.
+
+```python
+from audio_investigation import AudioError, map_position, open_audio, render_output
+
+try:
+    with render_output() as output:
+        with open_audio("a.wav") as a, open_audio("b.wav") as b:
+            copies = output.stage([
+                (a.select(), "copy-a.wav"),
+                (b.select(), "copy-b.wav"),
+            ], gain=1.5)
+except AudioError as error:
+    print(error.code, error.message)
+    raise
+
+for copy in copies:
+    print(copy["output"], map_position(copy, 0))
+```
+
+Catch errors outside `render_output()`. An exception that propagates
+out of its body, including `io_error` from either source's final check,
+discards the entire staged group. Suppressing an error inside can let
+publication proceed. An unused context publishes nothing. Reusing the
+context or calling `stage()` again raises `invalid_render`. Neither
+interface locks the originals against changes after a check.
 
 ## Plan listening work offline
 

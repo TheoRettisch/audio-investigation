@@ -144,7 +144,10 @@ def _encode(samples, operations, requested, worst):
 
 
 def render(selection, output, **options):
-    """Write one new PCM16 WAV. See render_group for shared processing options."""
+    """Publish one PCM16 WAV and return its summary while the source is open.
+
+    See render_group for options and render_output to wait for source closure.
+    """
     return render_group([(selection, output)], **options)[0]
 
 
@@ -152,7 +155,12 @@ def render_group(
     items, *, mix="mono", rate_hz=None, speed=1, cue_hz=None, band_hz=None, shift_hz=0,
     leading_frames=0, trailing_frames=0, gain=1,
 ):
-    """Render (open selection, new path) pairs at one safe gain, returning results in order."""
+    """Publish (open selection, new path) pairs at one safe gain and return summaries in order.
+
+    Recheck all open sources after encoding and before publication. A later
+    open_audio exit error leaves published WAVs in place. Use render_output
+    to defer publication through those final checks.
+    """
     with staged_group(
         items, gain=gain, mix=mix, rate_hz=rate_hz, speed=speed, cue_hz=cue_hz,
         band_hz=band_hz, shift_hz=shift_hz, leading_frames=leading_frames,
@@ -161,18 +169,63 @@ def render_group(
         return results
 
 
+def render_output():
+    """Publish one staged group only on successful exit.
+
+    Enter before opening the sources and catch errors outside this context.
+    A propagated exception, including a final source check failure, discards
+    the staged WAVs.
+
+        with render_output() as output:
+            with open_audio("source.wav") as source:
+                copy, = output.stage([(source.select(), "copy.wav")])
+    """
+    return _RenderOutput()
+
+
+class _RenderOutput:
+    def __init__(self):
+        self._stack = ExitStack()
+        self._state = "new"
+
+    def __enter__(self):
+        if self._state != "new":
+            raise AudioError("invalid_render", "Enter each render_output context only once")
+        self._state = "open"
+        return self
+
+    def stage(self, items, **options):
+        """Return provisional summaries in request order, with render_group options and defaults.
+
+        Supply a nonempty iterable of (open selection, new path) pairs once.
+        Reuse or staging outside the context raises invalid_render.
+        """
+        if self._state != "open":
+            raise AudioError("invalid_render", "Stage one group per open render_output context")
+        self._state = "used"
+        return self._stack.enter_context(staged_group(items, **options))
+
+    def __exit__(self, *exc):
+        self._state = "closed"
+        return self._stack.__exit__(*exc)
+
+
 @contextmanager
-def staged_group(items, *, gain, **options):
+def staged_group(items, *, gain=1, **options):
     """Keep the group private until the caller finishes validating its inputs and result."""
     items = list(items)
     if not items:
         raise AudioError("invalid_render", "Supply at least one selection and output path")
     with ExitStack() as stack:
         paths = _destinations(output for _, output in items)
+        selections = [selection for selection, _ in items]
         results, files = _stage_group(
-            stack, [selection for selection, _ in items], paths,
-            requested=requested_gain(gain), **options,
+            stack, selections, paths, requested=requested_gain(gain), **options,
         )
+        # An earlier input can change while a later copy is being encoded.
+        sources = {id(s._source): s._source for s in selections}
+        for source in sources.values():
+            source._check_open()
         yield results
         _publish(files)
 
@@ -200,7 +253,7 @@ def render_digest(result):
 
 
 def _stage_group(
-    stack, selections, paths, *, requested, rate_hz, cue_hz, mix="mono", speed=1,
+    stack, selections, paths, *, requested, rate_hz=None, cue_hz=None, mix="mono", speed=1,
     band_hz=None, shift_hz=0, leading_frames=0, trailing_frames=0,
 ):
     """Measure a common peak, verify each encoding and defer all publication."""

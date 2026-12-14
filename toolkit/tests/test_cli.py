@@ -16,7 +16,7 @@ from audio_investigation import (
     AudioError, RawPCM, analyze, compare, detect_events, local_output, open_audio, plot, render, spectrum,
 )
 from audio_investigation._cli import main
-from audio_investigation._render import _stage
+from audio_investigation._results import strict_json
 
 
 class RecordingCommands(unittest.TestCase):
@@ -486,19 +486,20 @@ class RecordingCommands(unittest.TestCase):
         output = self.path.with_suffix(".wav")
         sf.write(self.path, [0.125], 48000, format="WAV")
 
-        def replace_after_staging(*args):
-            staged = _stage(*args)
+        def replace_after_serialization(summary):
+            payload = strict_json(summary)
             replacement = self.path.with_suffix(".new")
             sf.write(replacement, [0.25], 48000, format="WAV")
             replacement.replace(self.path)
-            return staged
+            return payload
 
-        with patch("audio_investigation._render._stage", side_effect=replace_after_staging):
+        with patch("audio_investigation._cli.strict_json", replace_after_serialization):
             status = main(["render", str(self.path), "--output", str(output)])
         self.assertEqual(status, 1)
         self.assertEqual(self.stdout.getvalue(), "")
         self.assertEqual(json.loads(self.stderr.getvalue())["code"], "io_error")
         self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+        self.assertEqual(sf.read(self.path)[0].item(), 0.25)
 
     def test_render_refuses_source_as_destination(self):
         sf.write(self.path, [0.25], 48000, format="WAV")
