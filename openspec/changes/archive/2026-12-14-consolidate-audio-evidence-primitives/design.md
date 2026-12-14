@@ -3,7 +3,7 @@
 ## Context
 
 The mixed-rate gain and alias-coverage defects are already fixed.
-[Grid](../../../toolkit/src/audio_investigation/_comparison_grid.py)
+[Grid](../../../../toolkit/src/audio_investigation/_comparison_grid.py)
 owns selection phase, valid rows and filter footprints. Gain fitting
 repeats the lag intersection in `overlap()`. A separate dependency
 runs from coverage and checkpoints to the renderer for dropping paths
@@ -12,9 +12,9 @@ from source metadata. See the [proposal](proposal.md) for scope.
 ## Goals / Non-Goals
 
 Reduce the number of places that encode the same arithmetic or metadata
-rule. Preserve the [alignment](../../specs/recording-alignment/spec.md),
-[comparison](../../specs/recording-comparison/spec.md) and
-[recovery](../../specs/listening-recovery/spec.md) contracts. Keep
+rule. Preserve the [alignment](../../../specs/recording-alignment/spec.md),
+[comparison](../../../specs/recording-comparison/spec.md) and
+[recovery](../../../specs/listening-recovery/spec.md) contracts. Keep
 the existing module boundaries, numerical methods, saved data and
 caller-specific validation. Each extraction can stand on its own.
 
@@ -34,12 +34,12 @@ the existing rational positions. Keep the public support and gain
 report shapes distinct, including empty spans, rounded nominal bounds,
 filter frames, pair counts and unmatched regions.
 
-- [Timing](../../../toolkit/src/audio_investigation/_comparison.py)
+- [Timing](../../../../toolkit/src/audio_investigation/_comparison.py)
   selects each reference independently on the original recording.
   Retain the target phase origin, including negative rows for lead-ins,
   and report any reuse of the target. Leave lag search and its batched
   correlation calculations alone.
-- [Gain](../../../toolkit/src/audio_investigation/_comparison_gain.py)
+- [Gain](../../../../toolkit/src/audio_investigation/_comparison_gain.py)
   keeps the parent shift and phase. Check the inward-rounded request
   against paired target rows before restricting filter support. Where
   filtered, use `Grid.within()` with the original fractional boundaries
@@ -89,7 +89,7 @@ reuse changed inputs. Leave the independent frozen evaluator intact.
 ## Migration Plan
 
 Take the compatibility baseline immediately before this refactor so any
-earlier [analysis corrections](../archive/2026-12-14-align-audio-analysis-boundary-decisions/proposal.md)
+earlier [analysis corrections](../2026-12-14-align-audio-analysis-boundary-decisions/proposal.md)
 are already reflected. Apply and verify each extraction independently.
 Defer or revert the affected extraction on unexplained differences.
 No rehashing of stored evidence, method bump or checkpoint migration
