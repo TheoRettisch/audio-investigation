@@ -855,14 +855,17 @@ Read `band_power_difference_db_reason` when the difference is null.
 Zero power, insufficient support, unequal physical windows, different
 averaging schedules or unequal bin coverage prevent a ratio. Including
 Nyquist on only one side gives that endpoint different weighting.
-Line matching uses the larger main-lobe half-width. Competing peaks,
-limited context or omitted lines can leave correspondence unresolved.
+Comparison revision 6 uses each peak's exact bin center on its own
+clock. A separation equal to the larger first-null half-width qualifies
+in either direction. Competing peaks remain ambiguous even when rounding
+the reported Hz values would favor one. Limited context or omitted
+lines can also leave correspondence unresolved.
 Leakage can bias both frequency and level. These measurements cannot
 establish that a component is absent or identify a transfer function.
 
 ### Relate original event candidates
 
-Set `events=True` to run the [revision 1 detector](#choose-sensitivity-and-check-support)
+Set `events=True` to run the [event detector](#choose-sensitivity-and-check-support)
 once per original selection. For the [lead-in example](#estimate-a-delay-without-fitting-away-the-change),
 keep the same crops and reference. Suppose A channel 2 has an impulse
 at frame 60000 and B channel 0 has one at 108144.
@@ -897,11 +900,24 @@ Each match requires exactly one same-category candidate in range in
 both directions on the mapped channels. Competing endpoints remain
 `ambiguous`. An event outside paired coverage is `out_of_overlap`.
 One that crosses a boundary or has an unobserved zero-run edge is
-`truncated`. With no eligible search location on the other side the
-result is `unsupported`. Even a searched but `unmatched` detection may
-reflect different flanks, thresholds, masking or timing. Coincidence
-cannot establish a shared cause, and a missing detection cannot prove
-a lost sound or a defect.
+`truncated`.
+
+Comparison revision 6 checks whether a complete event could fit at any
+tolerated anchor on the other channel. It uses that scan's cell grid,
+minimum duration and context. Flanks, an impulse return or a repeat's
+preceding block can lie outside paired coverage. Any searched repeat
+length can qualify. No eligible anchor gives `unsupported`. An eligible
+search with no qualifying detection gives `unmatched`.
+
+For example, at zero tolerance, compare a 48 kHz repeat at A [128, 192)
+with a 24 kHz repeat at B [64, 128), both scans starting at zero. With
+254 frames on A, only [0, 127) on B is paired. The shortest repeat
+needs 64 frames. In `by_category["repeat"]`, A counts one `unsupported`
+and B one `truncated`. At 256 frames on A the two unique repeats count
+as one `matched` on each side. Break B's only repeat by changing one
+sample and A counts one `unmatched`. Different flanks, thresholds, masking
+or timing can also explain a miss. Neither coincidence nor a miss proves
+a shared cause, a lost sound or a defect.
 
 `scans.a` and `scans.b` retain the original ranked summaries. All
 detections participate before display limits. Each pair reports counts
@@ -1128,10 +1144,10 @@ print(early["key"], early["evidence"]["jump_fs"])  # 2/impulse/60000/60001 0.25
 ```
 
 Keep the parent `input`, `method`, `settings` and `findings.scan_id` with
-the record. The scan ID binds the bytes, interpretation, selection and
-detector settings independently of output path and limit. Each key is
-local to that scan. Use `source_index`, `channel_role`, absolute
-`[start_frame, stop_frame)` and `anchor_frame` to locate it. Check
+the record. The scan ID binds the bytes, interpretation, selection,
+method revision and detector settings independently of output path and
+limit. Each key is local to that scan. Use `source_index`, `channel_role`,
+absolute `[start_frame, stop_frame)` and `anchor_frame` to locate it. Check
 `support_frames`, `edge_flags` and `evidence` for the wider measurement
 interval, missing context, signed values, references, thresholds and timing
 precision. On MP3 the clock and all comparisons refer to decoded samples.
@@ -1174,10 +1190,18 @@ no source evidence. Preparation alone gives no listening judgment.
 
 ### Choose sensitivity and check support
 
-Revision 1 uses provisional screening settings. Python keywords replace
-hyphens with underscores. Use positive finite dB margins and positive
-integer lengths and limits. Durations round to frames, ties up, minimum
-one. Cells start at the selection origin and span about 1 ms. Read
+**Event revision 2** corrects the ringing frequency test. Even unchanged
+hits have new scan IDs. Preserve earlier records with their original
+revision. For a new follow-up, rescan the same selection and use the new
+candidate and parent together. The [validation baseline](../docs/research/artifact-trial-plan.md#comparisons)
+remains revision 1 at `543520b`. Later code also reported revision 1, so
+use the pinned commit to reproduce that scanner.
+
+The provisional thresholds, ranking and repeat lengths are unchanged.
+Python keywords replace hyphens with underscores. Use positive finite
+dB margins and positive integer lengths and limits. Durations round to
+frames, ties up, minimum one. Cells start at the selection origin and
+span about 1 ms. Read
 `support` for the searched channels, eligible anchor ranges, complete
 windows, unused tail and any insufficient support. A crop changes the
 available context. An empty search can still miss weak or masked events.
@@ -1187,9 +1211,17 @@ available context. An empty search can still miss weak or masked events.
 | Impulse or step | `--transient-db 18` above the larger median absolute first difference from available 20 ms flanks, with a one-cell guard around the anchor cell. The floor is one signed PCM code or 1e−12 FS for floats. A prompt return within one cell belongs to the excursion. A step marks only its first changed frame. |
 | Exact zeros | `--min-gap-frames` defaults to one cell. A `gap` requires activity in both nearest cells and the median of up to 20 cells on each side. Other observed runs are `zero_run`. A cropped run can continue beyond the selection. |
 | Nonzero attenuation | With `--drop-db 20`, the level must cross 20 dB below the preceding 20-cell median RMS and stay at least 20 dB below the quieter flank for 2–20 complete cells. A longer plateau needs a new crossing for another onset. Interior RMS gives the contrast. Adjacent samples refine the estimated edges at cell resolution. |
-| Burst or ringing | Two cells must rise by the transient margin above the preceding floored median RMS. Bursts span 2–20 cells and clear both flanks. Ringing requires a consistent prominent line in eleven roughly 5 ms Hann windows, with at least seven falling hops and 6 dB decay over ten hops. The reported tail ends at the last measured window. A burst with the same onset is retained as corroboration. |
+| Burst or ringing | Two cells must rise by the transient margin above the preceding floored median RMS. Bursts span 2–20 cells and clear both flanks. Ringing requires a prominent dominant line in eleven roughly 5 ms Hann windows, with at least seven falling hops and 6 dB decay over ten hops. The reported tail ends at the last measured window. A burst with the same onset is retained as corroboration. |
 | Adjacent repeats | `--repeat-frames 64 128 256` checks every offset for those distinct lengths. Compare native signed words or stored float bits where available. Inspect both intervals. The scanner groups successive matches, suppresses constant blocks and qualifies low diversity, sustained patterns and consecutive samples at full scale. Near matches and other lengths remain untested. |
 | Counter departure | Only declare `--counter-channel I` for a selected signed PCM channel expected to increment by one without wrap or reset. Audio heuristics skip that index. A forward skip gives conditional missing **values** between observed words. A duplicate or reversal contradicts the assumption. No frame is inserted or moved. |
+
+The highest and lowest dominant bins across **all eleven** ringing
+windows may differ by up to one first-null half-width, inclusive. For
+221-frame Hann windows at 44.1 kHz this is two bins, or 88200/221 Hz.
+Both 10–12 and 14–16 qualify. A sweep from 10 through 13 back to 11
+exceeds the limit even though its endpoints are close. Use the bin
+positions for this check because subtracting rounded Hz values can
+change the decision at equality.
 
 ### Read the shortlist
 
@@ -1253,7 +1285,16 @@ tone, allowing for greater leakage off the grid. Neither window removes
 DC. The FFT defaults to the window length. Padding a 4800-frame window to
 19200 points reduces spacing from 10 to 2.5 Hz while preserving the 40 Hz
 main lobe. To distinguish components 5 Hz apart, seek a longer stationary
-interval. Both band edges include bin centers, from DC through Nyquist.
+interval.
+
+Spectrum revision 3 and the spectrograms in `plot` revision 3 and
+`plot_comparison` revision 2 include both band edges. They compare
+exact bin centers (`bin × rate / FFT length`) with the decimal Hz
+settings before rounding for display. For example, with 1323 frames
+at 44100 Hz and no padding, a band of 33.333333333333336–100 Hz
+includes bins 2 and 3. Bin 1 at 100/3 Hz falls just below the band.
+The first-null half-width is two native spacings for Hann and one for
+boxcar, independent of padding.
 
 ### Read levels and test a fold
 
@@ -1304,8 +1345,11 @@ and uses neighboring bins even beyond the requested band. A persistent
 unmatched line warrants a check for interference. It may be intentional.
 Frequency drift or leakage can reduce exact-bin persistence. The background
 is the median of time-averaged densities outside DC and prominent lobes.
-It requires at least eight remaining native frequency centers. Programme
-content contributes to this estimate, so it cannot establish device noise.
+It requires at least eight in-band native centers whose nearest FFT bins
+survive the exclusions. Halfway ties go to the higher bin, except at
+Nyquist on an odd FFT where only the lower bin exists. Padding adds no
+native centers. Programme content contributes to this estimate, so it
+cannot establish device noise.
 
 With `--details NEW.json` or the [Python output context](#stream-local-investigation-outputs),
 the file contains the same `summary` and a `records` array. For measured

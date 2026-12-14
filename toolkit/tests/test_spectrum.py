@@ -136,6 +136,16 @@ class Spectrum(unittest.TestCase):
             10 * math.log10(4), delta=0.05,
         )
 
+    def test_decimal_edge_excludes_a_native_center_rounded_up_to_it(self):
+        # 100/3 Hz is below the lower edge. With padding its nearest FFT
+        # bin is inside the band, so the mask alone cannot exclude it.
+        for fft, last in ((1323, 3), (2400, 5)):
+            summary = self.measure(np.zeros(1323), rate=44100, fft_frames=fft,
+                                   band_hz=(33.333333333333336, 100))
+            support = summary["support"]
+            self.assertEqual((support["first_bin"], support["last_bin"]), (2, last))
+            self.assertEqual(summary["findings"][0]["background"]["included_native_bins"], 2)
+
     def test_padding_does_not_resolve_close_lines_or_invent_background_support(self):
         pair = 0.25 * (sine(1000) + sine(1005))
         for size in (4800, 19200):

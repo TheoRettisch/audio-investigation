@@ -753,6 +753,25 @@ class RecordingComparison(unittest.TestCase):
                 pair, = result["events"]["bases"]["original"]["pairs"]
                 self.assertEqual(pair["by_category"]["zero_run"], {"a": {status: 1}, "b": {peer: 1}})
 
+    def test_repeat_needs_room_for_the_second_block_on_the_other_clock(self):
+        samples = np.arange(1, 257, dtype=np.int16)
+        samples[128:192] = samples[64:128]
+        sf.write(self.a, samples, 48000)
+        b = np.column_stack((samples[64:192], samples[64:192]))
+        b[-1, 1] += 1  # Break the only possible 64-frame repeat.
+        self.b.write_bytes(b.astype("<i2").tobytes())
+        raw = RawPCM(24000, 2, "s16le", "interleaved")
+        with open_audio(self.a) as left, open_audio(self.b, raw=raw) as right:
+            def repeats(stop, channel):
+                result = compare(left.select(0, stop), right.select(channels=[channel]),
+                                 events=True, event_tolerance_ms=0).summary()
+                pair, = result["events"]["bases"]["original"]["pairs"]
+                return pair["by_category"]["repeat"]
+
+            self.assertEqual(repeats(254, 0), {"a": {"unsupported": 1}, "b": {"truncated": 1}})
+            self.assertEqual(repeats(256, 0), {"a": {"matched": 1}, "b": {"matched": 1}})
+            self.assertEqual(repeats(256, 1), {"a": {"unmatched": 1}, "b": {}})
+
     def test_full_event_index_aborts_instead_of_returning_a_partial_scan(self):
         samples = np.full((4800, 2), 0.125)
         samples[240, 0] = 0.5

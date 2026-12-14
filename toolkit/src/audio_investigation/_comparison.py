@@ -500,7 +500,7 @@ def compare(
         **spectrum_settings(a, b, spectrum, band_hz, window_ms),
         **event_settings(events, event_tolerance_ms, limit),
     }
-    method = {"name": "compare", **method_versions(5), "minimum_strong_correlation": MIN_STRENGTH}
+    method = {"name": "compare", **method_versions(6), "minimum_strong_correlation": MIN_STRENGTH}
     try:
         with np.errstate(over="raise", invalid="raise", divide="raise", under="ignore"):
             views, grids, parent = _base_views(a, b, settings)

@@ -20,7 +20,7 @@ from ._sequences import Repeats, comparison_basis, departures
 from ._transients import Transients, chunks, milliseconds
 
 
-_REVISION = 1
+_REVISION = 2
 _TRANSIENT_DB = 18
 _DROP_DB = 20
 _REPEAT_FRAMES = (64, 128, 256)
@@ -99,8 +99,8 @@ class Scan:
             "burst": "2 to 20 elevated cells, median clears transient_db over both flanks",
             "ringing": {
                 "window": "periodic Hann", "window_frames": detector.grid.length,
-                "hop_frames": w, "bin_spacing_hz": detector.grid.spacing,
-                "frequency_tolerance_hz": detector.grid.half_width,
+                "hop_frames": w, "bin_spacing_hz": float(detector.grid.spacing),
+                "frequency_tolerance_hz": float(detector.grid.half_width),
                 "minimum_line_contrast_db": detector.lines.settings()["minimum_contrast_db"],
                 "rule": "Consistent dominant prominent line, at least 7 of 10 hops falling "
                         "and at least 6 dB decay in 10 hops",

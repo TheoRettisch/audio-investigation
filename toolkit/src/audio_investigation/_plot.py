@@ -353,5 +353,5 @@ def plot(
     except (ArithmeticError, ValueError, RuntimeError) as exc:
         raise AudioError("analysis_failed", f"Cannot plot {kind}: {exc}") from exc
     return investigation_result(
-        selection, method="plot", revision=2, **result, output=output if canvas is not None else None,
+        selection, method="plot", revision=3, **result, output=output if canvas is not None else None,
     )

@@ -5,6 +5,9 @@ from ._formats import AudioError
 from ._results import integer_setting, method_versions
 
 
+_REVISIONS = {"plot_comparison": 2, "render_comparison": 1}
+
+
 def _pair(mapping, requested):
     if requested is None:
         if len(mapping) != 1:
@@ -40,7 +43,7 @@ def checked_view(a, b, result, basis, view_pair, *, method):
     view = views.get(basis)
     export = {
         "comparison_id": parent["comparison_id"], "inputs": inputs,
-        "method": {"name": method, **method_versions(1)},
+        "method": {"name": method, **method_versions(_REVISIONS[method])},
         "basis": basis, "view_pair": indices,
         "support": view["support"] if view else None,
     }

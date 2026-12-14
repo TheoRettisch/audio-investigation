@@ -68,7 +68,7 @@ def _channel(search, channel, peak, density, tally, details):
     # With sub-Hz bins the density sum can overflow even when its integral fits.
     shift = math.frexp(density[index])[1]
     scaled = math.fsum(np.ldexp(density[band], -shift))
-    power = math.ldexp(scaled * grid.spacing, shift)
+    power = math.ldexp(scaled * float(grid.spacing), shift)
     if density[index] and not power:
         raise ArithmeticError("band power underflow")
     item = {"source_index": channel, **_power("band_power", "fs2", power)}
@@ -147,7 +147,7 @@ def spectrum(
     except ArithmeticError as exc:
         raise AudioError("analysis_failed", f"Cannot represent spectral measurements: {exc}") from exc
     return investigation_result(
-        selection, method="spectrum", revision=2,
+        selection, method="spectrum", revision=3,
         settings={
             **grid.settings(),
             **search.settings(),

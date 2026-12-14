@@ -7,7 +7,7 @@ import math
 from ._comparison_grid import milliseconds_setting, native_intervals, on_side
 from ._formats import AudioError
 from ._levels import _missing
-from ._spectral import _band
+from ._spectral import WindowGrid, _band
 from ._spectrum import spectrum
 
 
@@ -64,7 +64,7 @@ def _incompatible(a, b):
     # band, but only one side may give its last bin Nyquist weighting.
     left, right = a["support"], b["support"]
     if (left["bin_count"] != right["bin_count"] or
-            (left["last_hz"] == fa / 2) != (right["last_hz"] == fb / 2)):
+            (2 * left["last_bin"] == x["fft_frames"]) != (2 * right["last_bin"] == y["fft_frames"])):
         return "unequal_bin_coverage"
     # Equal spans and apertures fix the final placement. Only intermediate
     # starts depend on how each half-window hop rounded.
@@ -77,9 +77,7 @@ def _incompatible(a, b):
 
 def _lines(left, right, tolerance, reason):
     """Relate only unambiguous peaks among the reported native lines."""
-    # Subtract exact Hz positions before rounding to the reported resolution.
-    # Subtracting rounded centers can break a tie at the first null.
-    edges = [(x, y) for x in left for y in right if float(abs(x - y)) <= tolerance]
+    edges = [(x, y) for x in left for y in right if abs(x - y) <= tolerance]
     counts_a = Counter(x for x, _ in edges)
     counts_b = Counter(y for _, y in edges)
     unique = [(x, y) for x, y in edges if counts_a[x] == counts_b[y] == 1]
@@ -105,8 +103,10 @@ def _pair(indices, left, right, tolerance, reason):
             result[side] = channel
         else:
             grid = scan["settings"]
-            spacing = Fraction(grid["rate_hz"], grid["fft_frames"])
-            levels[side] = {line["bin"] * spacing: line["peak_dbfs"] for line in channel["lines"]}
+            levels[side] = {
+                WindowGrid.bin_center(line["bin"], grid["rate_hz"], grid["fft_frames"]): line["peak_dbfs"]
+                for line in channel["lines"]
+            }
             result[side] = {
                 "band_power_fs2": channel["band_power_fs2"], "omitted_lines": channel["omitted_lines"],
                 "lines": [{k: line[k] for k in ("frequency_hz", "peak_fs", "peak_dbfs")}
@@ -135,7 +135,10 @@ def compare_spectra(a, b, views, settings):
         return {"status": "not_requested"}
     sources = {"a": a, "b": b}
     full = {side: _measure(view, side, settings) for side, view in sources.items()}
-    tolerance = max(s["settings"]["main_lobe_width_hz"] for s in full.values()) / 2
+    tolerance = max(
+        WindowGrid.first_null(grid["window"], grid["rate_hz"], grid["window_frames"])
+        for grid in (full["a"]["settings"], full["b"]["settings"])
+    )
     bases = {}
     for name, interval in native_intervals(views):
         basis = bases[name] = interval.summary()
@@ -158,7 +161,7 @@ def compare_spectra(a, b, views, settings):
             for p in settings["pairs"]
         ]
     return {
-        "status": "completed", "full": full, "bases": bases, "line_tolerance_hz": tolerance,
+        "status": "completed", "full": full, "bases": bases, "line_tolerance_hz": float(tolerance),
         "differences": "A minus B on native tracks. Band power is 10 log10(PA/PB) in dB.",
         "limitations": [
             "Frequency matches use the larger main-lobe half-width. Leakage, unresolved "

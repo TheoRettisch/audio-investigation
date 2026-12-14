@@ -25,8 +25,8 @@ class Events(unittest.TestCase):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         self.path = Path(directory) / "capture.wav"
 
-    def scan(self, samples, **options):
-        sf.write(self.path, samples, 48000, subtype="DOUBLE")
+    def scan(self, samples, *, rate=48000, **options):
+        sf.write(self.path, samples, rate, subtype="DOUBLE")
         with open_audio(self.path) as source:
             return candidates(source.select(), **options)
 
@@ -127,6 +127,28 @@ class Events(unittest.TestCase):
         self.assertGreater(burst["stop_frame"], 4800)
         self.assertGreater(burst["evidence"]["rise_db"], 30)
         self.assertFalse(any(h["source_index"] == 2 and h["category"] != "repeat" for h in hits))
+
+    def test_ringing_accepts_two_bins_but_checks_the_whole_decay(self):
+        # Sweep through the centers of the first, middle and last 221-frame
+        # windows. All three tones decay by over 12 dB in ten 44-frame hops.
+        n = np.arange(661)
+        samples = np.full((62 * 44, 3), 0.0001)
+        for channel, bins in enumerate(((10, 11, 12), (14, 15, 16), (10, 13, 11))):
+            frequency = np.interp(n, [110, 330, 550], bins)
+            phase = 2 * np.pi * np.cumsum(frequency) / 221
+            samples[1100:1761, channel] = 0.5 * np.exp(-n / 300) * np.sin(phase)
+
+        hits = self.scan(samples, rate=44100)
+        tails = {h["source_index"]: h["evidence"] for h in hits if h["category"] == "ringing"}
+        self.assertEqual(set(tails), {0, 1})
+        for channel, first in enumerate((10, 14)):
+            evidence = tails[channel]
+            np.testing.assert_allclose(evidence["frequency_range_hz"],
+                                       [first * 44100 / 221, (first + 2) * 44100 / 221])
+            self.assertAlmostEqual(evidence["frequency_hz"], (first + 1) * 44100 / 221)
+            self.assertAlmostEqual(evidence["tolerance_hz"], 88200 / 221)
+        burst, = [h for h in hits if h["category"] == "burst"]
+        self.assertEqual((burst["source_index"], burst["anchor_frame"]), (2, 1100))
 
     def test_native_repeat_off_grid_and_single_bit_mismatch(self):
         words = np.random.default_rng(7).integers(2**30, 2**31, 1600, dtype="<i4")
@@ -236,7 +258,7 @@ class Events(unittest.TestCase):
 
             for changes in (
                 dict(settings=dict(scan["settings"], transient_db=18)),
-                dict(method=dict(scan["method"], revision=0)),
+                dict(method=dict(scan["method"], revision=1)),  # Stale method with a current scan ID.
                 dict(scan_id="other"),
                 dict(candidate=dict(hit, scan_id="other")),
                 dict(candidate=dict(hit, key="0/impulse/60000/60001")),

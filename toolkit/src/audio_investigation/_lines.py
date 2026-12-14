@@ -55,14 +55,14 @@ class LineSearch:
         null = grid.null_native_bins
         # Compare first-null distances on the rational grid, rounding only
         # the display values. Use the same decimal Hz basis for user inputs.
-        self.spacing = Fraction(grid.rate, grid.fft)
-        self.tolerance = Fraction(null * grid.rate, grid.length)
-        self.low, self.high = (Fraction(str(edge)) for edge in grid.band)
-        self.radius = null * grid.fft // grid.length
-        self.separation = math.ceil(2 * self.tolerance / self.spacing)
+        self.spacing = grid.spacing
+        self.tolerance = grid.half_width
+        self.low, self.high = grid.exact_band
+        radius = self.tolerance / self.spacing
+        self.radius = math.floor(radius)
+        self.separation = math.ceil(2 * radius)
         # Sample the flanks at native spacing even for a heavily padded FFT.
-        steps = (null + np.arange(1, 9)) * (grid.fft / grid.length)
-        offsets = np.floor(steps + 0.5).astype(int)
+        offsets = grid.nearest_fft_bins(null + 1, null + 9)
         self.offsets = np.concatenate((-offsets, offsets))
         # On very short grids neither flank of a central bin may fit.
         gap = int(offsets[0])
@@ -77,7 +77,7 @@ class LineSearch:
         return result
 
     def settings(self):
-        result = {**line_settings(), "match_tolerance_hz": self.grid.half_width}
+        result = {**line_settings(), "match_tolerance_hz": float(self.tolerance)}
         for name, value in (("fundamental_hz", self.fundamental), ("test_alias_hz", self.hypothesis)):
             if value is None:
                 result.update(_missing(name, "not_requested"))
@@ -115,7 +115,7 @@ class LineSearch:
         fold = min(remainder, grid.rate - remainder)
         result = {
             "hypothesis_hz": self.hypothesis, "sampling_rate_hz": grid.rate,
-            "predicted_fold_hz": float(fold), "tolerance_hz": grid.half_width,
+            "predicted_fold_hz": float(fold), "tolerance_hz": float(self.tolerance),
             "in_band": self.low <= fold <= self.high,
         }
         if not result["in_band"]:
@@ -177,12 +177,9 @@ class LineSearch:
 
     def background(self, density, mask):
         grid = self.grid
-        native = np.arange(grid.length // 2 + 1, dtype=float)
-        hz = native * grid.rate / grid.length
-        nearest = np.floor(native * grid.fft / grid.length + 0.5).astype(int)
+        nearest = grid.nearest_fft_bins(grid.native_first, grid.native_stop)
         # An odd FFT has no Nyquist bin. Round its half-bin tie down.
-        included = (hz >= grid.band[0]) & (hz <= grid.band[1]) & mask[nearest.clip(max=len(mask) - 1)]
-        count = int(included.sum())
+        count = int(mask[nearest.clip(max=len(mask) - 1)].sum())
         bins = int(mask.sum())
         result = {
             "included_bins": bins,

@@ -77,8 +77,7 @@ class _Track:
         self.channel = channel
         self.rate = view.metadata.rate_hz
         self.support = scan["support"]
-        self.width = scan["settings"]["cell_frames"]
-        self.min_gap = scan["settings"]["min_gap_frames"]
+        self.settings = scan["settings"]
         delay = interval.delay if side == "b" else 0
         self.origin = view.start_frame + delay * self.rate
         self.first = self.origin + interval.start * self.rate
@@ -93,60 +92,86 @@ class _Track:
         ):
             yield clipped, json.loads(record)
 
-    def search_range(self, time, tolerance):
-        # Both tolerance endpoints are inclusive. Clamp before binding to
-        # SQLite even for tolerances much longer than either recording.
+    def anchor_ranges(self, category, time, tolerance):
+        """Tolerated anchors with scan context and room for a complete event."""
         center = self.origin + time * self.rate
         radius = tolerance * self.rate
-        return (math.ceil(max(self.first, center - radius)),
-                min(math.floor(self.stop) - 1, math.floor(center + radius)))
+        low = math.ceil(max(self.first, center - radius))
+        high = math.floor(center + radius)
+        end = math.floor(self.stop)
 
-    def candidates(self, category, low, high):
-        # Two witnesses prove non-uniqueness. Order is independent of score.
-        return self.db.execute("""
+        def placements(first, stop, extent, step=1, *, refine=False):
+            # Scan support bounds possible starts, not the event's far edge.
+            last = min(stop - 1, end - extent)
+            last -= (last - first) % step
+            if refine:
+                # Each eligible interior cell admits every onset back to
+                # one frame past the previous cell start. These ranges touch.
+                first -= step - 1
+                step = 1
+            start = max(first, low)
+            start += (first - start) % step
+            anchors = range(start, min(last, high) + 1, step)
+            if anchors:
+                yield anchors
+
+        support = self.support
+        if category == "repeat":
+            # The preceding witness only needs to fit in the original scan.
+            for region in support["repeats"]["lengths"]:
+                if region["status"] == "searched":
+                    yield from placements(region["start_frame"], region["stop_frame"],
+                                          region["length_frames"])
+            return
+        if self.channel not in support["audio_source_indices"]:
+            return
+        w = self.settings["cell_frames"]
+        if category in ("impulse", "step"):
+            for first, stop in support["changes"]["anchor_ranges"]:
+                if category == "impulse":
+                    stop = min(stop, support["stop_frame"] - 1)  # Observe the return.
+                yield from placements(first, stop, 1)
+        elif category in ("gap", "zero_run"):
+            region = support["zero_runs"]
+            if region["status"] == "searched":
+                margin = 2 * w if category == "gap" else 1
+                yield from placements(region["start_frame"] + margin, region["stop_frame"] - margin,
+                                      self.settings["min_gap_frames"])
+        elif category in ("attenuation", "burst"):
+            region = support["attenuation_and_burst"]
+            if region["status"] == "searched":
+                yield from placements(region["start_frame"], region["stop_frame"], 2 * w, w,
+                                      refine=category == "attenuation")
+        elif category == "ringing":
+            region = support["ringing"]
+            if region["status"] == "searched":
+                ringing = self.settings["ringing"]
+                extent = 10 * ringing["hop_frames"] + ringing["window_frames"]
+                yield from placements(region["start_frame"], region["stop_frame"], extent, w)
+
+    def candidates(self, category, time, tolerance):
+        """Return None for no eligible anchor, otherwise up to two witnesses."""
+        ranges = list(self.anchor_ranges(category, time, tolerance))
+        if not ranges:
+            return None
+        # One indexed pass counts each hit once even where repeat lengths
+        # overlap. Check disjoint ranges and cell alignment before limiting.
+        low = min(r.start for r in ranges)
+        high = max(r[-1] for r in ranges)
+        rows = self.db.execute("""
             SELECT anchor, key, record FROM hits
             WHERE side=? AND channel=? AND category=? AND anchor BETWEEN ? AND ?
                 AND first>=? AND stop<=? AND clipped=0
-            ORDER BY anchor, key LIMIT 2
+            ORDER BY anchor, key
         """, (self.side, self.channel, category, low, high,
-              math.ceil(self.first), math.floor(self.stop))).fetchall()
-
-    def searched(self, hit, low, high):
-        """Could this method have reported an anchor in the tolerated range?"""
-        category = hit["category"]
-        if low > high:
-            return False
-        if category in ("impulse", "step"):
-            # An impulse also needs an observed return after its anchor.
-            if category == "impulse":
-                high = min(high, self.support["stop_frame"] - 2)
-            return any(max(low, a) <= min(high, b - 1)
-                       for a, b in self.support["changes"]["anchor_ranges"])
-        if category == "repeat":
-            size = hit["evidence"]["length_frames"]
-            ranges = self.support["repeats"]["lengths"]
-            region = next(r for r in ranges if r["length_frames"] == size)
-        elif category in ("gap", "zero_run"):
-            region = self.support["zero_runs"]
-        elif category == "ringing":
-            region = self.support["ringing"]
-        else:
-            region = self.support["attenuation_and_burst"]
-        if region["status"] != "searched":
-            return False
-        first, stop = region["start_frame"], region["stop_frame"]
-        if category in ("gap", "zero_run"):
-            # Both edges must be observed in the scan. The run itself must
-            # fit in paired coverage, even if its flanks extend beyond it.
-            margin = 2 * self.width if category == "gap" else 1
-            first += margin
-            stop = min(stop - margin, math.floor(self.stop) - self.min_gap + 1)
-        if category in ("attenuation", "burst", "ringing"):
-            # Attenuation can refine an onset into the preceding cell.
-            if category == "attenuation":
-                high += self.width - 1
-            low += (first - low) % self.width
-        return max(low, first) <= min(high, stop - 1)
+              math.ceil(self.first), math.floor(self.stop)))
+        witnesses = []
+        for row in rows:
+            if any(row[0] in r for r in ranges):
+                witnesses.append(row)
+                if len(witnesses) == 2:
+                    break
+        return witnesses
 
 
 def _classify(track, other, hit, clipped, time, tolerance):
@@ -156,18 +181,17 @@ def _classify(track, other, hit, clipped, time, tolerance):
     if clipped or first < track.first or stop > track.stop:
         return "truncated", {}
 
-    low, high = other.search_range(time, tolerance)
     category = hit["category"]
-    peers = other.candidates(category, low, high)
+    peers = other.candidates(category, time, tolerance)
+    if peers is None:
+        return "unsupported", {"reason": "no_eligible_partner_anchor"}
     if not peers:
-        if not other.searched(hit, low, high):
-            return "unsupported", {"reason": "no_eligible_partner_anchor"}
         return "unmatched", {}
     if len(peers) == 1:
         anchor, _, record = peers[0]
         peer_time = other.elapsed(anchor)
-        reverse = track.candidates(category, *track.search_range(peer_time, tolerance))
-        if len(reverse) == 1:
+        reverse = track.candidates(category, peer_time, tolerance)
+        if reverse and len(reverse) == 1 and reverse[0][1] == hit["key"]:
             if track.side == "b":
                 return "matched", {}  # The A endpoint supplies the shared example.
             difference = peer_time - time
@@ -236,6 +260,8 @@ def compare_events(a, b, views, settings):
         "status": "completed", "scans": scans, "bases": bases,
         "tolerance_seconds_ratio": tolerance.as_integer_ratio(),
         "association": "Same category, mutual singletons within inclusive anchor tolerance. "
+                       "Require complete events in paired coverage and context in the original scans. "
+                       "Unsupported means no eligible anchor, unmatched means no eligible detection. "
                        "Positive difference means B later after the stated shift.",
         "display": "Chronological examples per pair. Count a match once in total and once on "
                    "each side in counts. Keep up to two partner keys for competing associations.",

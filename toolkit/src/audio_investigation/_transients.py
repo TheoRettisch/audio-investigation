@@ -1,5 +1,7 @@
 """Local audio evidence on a selection-relative grid, independent of decoder reads."""
 
+from statistics import median
+
 import numpy as np
 
 from ._levels import _dbfs, _missing
@@ -303,13 +305,13 @@ class Transients:
         windows = ((origin + k, x[k:k + grid.length, None])
                    for k in range(start, start + 11 * w, w))
         amplitudes = []
-        frequencies = []
+        bins = []
         for _, peak, density in grid.spectra(windows):
             k = int(density[0].argmax())
-            if not k or grid.hz(k) == self.rate / 2 or k not in self.lines.prominent(density[0]):
+            if not k or 2 * k == grid.fft or k not in self.lines.prominent(density[0]):
                 return
-            frequencies.append(grid.hz(k))
-            if max(frequencies) - min(frequencies) > grid.half_width:
+            bins.append(k)
+            if (max(bins) - min(bins)) * grid.length > grid.null_native_bins * grid.fft:
                 return
             amplitudes.append(float(peak[0, k]))
         decay = _dbfs(amplitudes[0]) - _dbfs(amplitudes[-1])
@@ -324,9 +326,9 @@ class Transients:
             "evidence": {
                 "timing": "estimated attack through last measured window", "edge_resolution_frames": w,
                 "pre_attack_frames": [a - 20 * w, a], "pre_attack_rms_fs": left,
-                "attack_threshold_fs": attack, "frequency_hz": float(np.median(frequencies)),
-                "frequency_range_hz": [min(frequencies), max(frequencies)],
-                "tolerance_hz": grid.half_width, "first_peak_fs": amplitudes[0],
+                "attack_threshold_fs": attack, "frequency_hz": grid.hz(median(bins)),
+                "frequency_range_hz": [grid.hz(min(bins)), grid.hz(max(bins))],
+                "tolerance_hz": float(grid.half_width), "first_peak_fs": amplitudes[0],
                 "last_peak_fs": amplitudes[-1], "decay_db": decay, "decay_frames": 10 * w,
                 "falling_hops": falling,
             },

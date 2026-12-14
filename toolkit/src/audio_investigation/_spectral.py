@@ -1,6 +1,6 @@
 """Complete source-rate windows shared by spectral measurements and views."""
 
-from bisect import bisect_left, bisect_right
+from fractions import Fraction
 import math
 from numbers import Real
 import sys
@@ -37,11 +37,21 @@ def _band(band_hz, rate):
 class WindowGrid:
     """Complete spectral windows over a block stream on one stated clock."""
 
+    _NULL_BINS = {"hann": 2, "boxcar": 1}
+
+    @staticmethod
+    def bin_center(index, rate, frames):
+        return Fraction(index * rate, frames)
+
+    @classmethod
+    def first_null(cls, window, rate, window_frames):
+        return cls.bin_center(cls._NULL_BINS[window], rate, window_frames)
+
     def __init__(
         self, selection, rate_hz, *, window="hann", window_frames=None, hop_frames=None,
         fft_frames=None, band_hz=None,
     ):
-        if not isinstance(window, str) or window not in ("hann", "boxcar"):
+        if not isinstance(window, str) or window not in self._NULL_BINS:
             raise AudioError("invalid_analysis", "Choose window='hann' or 'boxcar'")
         self.selection = selection
         self.rate = rate_hz
@@ -60,10 +70,13 @@ class WindowGrid:
             raise AudioError(
                 "resource_exhausted", "Spectral workspace too large. Reduce FFT size or channels."
             )
-        # Compare actual bin centers to both inclusive edges, without allocating an axis.
-        bins = range(self.fft // 2 + 1)
-        self.first = bisect_left(bins, self.band[0], key=self.hz)
-        self.stop = bisect_right(bins, self.band[1], key=self.hz)
+        self.exact_band = tuple(Fraction(str(edge)) for edge in self.band)
+        self.spacing = self.bin_center(1, self.rate, self.fft)
+        self.native_spacing = self.bin_center(1, self.rate, self.length)
+        self.null_native_bins = self._NULL_BINS[window]
+        self.half_width = self.first_null(window, self.rate, self.length)
+        self.first, self.stop = self._band_bounds(self.spacing)
+        self.native_first, self.native_stop = self._band_bounds(self.native_spacing)
         self.reason = None
         if available < self.length:
             self.reason = "insufficient_frames"
@@ -73,15 +86,24 @@ class WindowGrid:
         if not self.reason:
             hops, self.extra_hop = divmod(available - self.length, self.hop)
             self.count = 1 + hops + bool(self.extra_hop)
-        self.spacing = self.rate / self.fft
-        self.native_spacing = self.rate / self.length
         # Exact sums for a periodic Hann of length >= 4 and for a rectangle.
         hann = self.window == "hann"
         self.weight_sum = self.length * (0.5 if hann else 1)
         self.energy = self.length * (0.375 if hann else 1)
         self.enbw = self.rate * self.energy / self.weight_sum**2
-        self.null_native_bins = 2 if hann else 1
-        self.half_width = self.null_native_bins * self.native_spacing
+
+    def _band_bounds(self, spacing):
+        low, high = self.exact_band
+        return math.ceil(low / spacing), math.floor(high / spacing) + 1
+
+    def nearest_fft_bins(self, first, stop):
+        """Round native indices or offsets to FFT bins, taking half ties up."""
+        half = self.length // 2
+        if (stop - 1) * self.fft + half > np.iinfo(np.int64).max:
+            # The product can exceed int64 even when the bin numbers fit.
+            return np.fromiter(((k * self.fft + half) // self.length for k in range(first, stop)),
+                               dtype=np.int64)
+        return (np.arange(first, stop, dtype=np.int64) * self.fft + half) // self.length
 
     def hz(self, index):
         return index * self.rate / self.fft
@@ -102,10 +124,10 @@ class WindowGrid:
             "zero_padding_frames": self.fft - self.length,
             "band_hz": self.band,
             "bins": "k * rate_hz / fft_frames, both band edges inclusive",
-            "bin_spacing_hz": self.spacing,
-            "native_spacing_hz": self.native_spacing,
+            "bin_spacing_hz": float(self.spacing),
+            "native_spacing_hz": float(self.native_spacing),
             "enbw_hz": self.enbw,
-            "main_lobe_width_hz": 2 * self.half_width,
+            "main_lobe_width_hz": float(2 * self.half_width),
             "window_sum": self.weight_sum,
             "window_sum_squares": self.energy,
             "one_sided": "g = 1 at DC and even-FFT Nyquist, 2 elsewhere",
