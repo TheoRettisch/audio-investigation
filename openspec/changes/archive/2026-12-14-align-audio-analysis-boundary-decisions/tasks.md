@@ -18,7 +18,7 @@
 
 - [x] 3.1 Assign a distinct corrected event revision, propagate it through summaries, detail and candidate validation, and identify any changed spectrum or plot methods. Check that the same selection has distinct scan IDs under the two revisions, a mismatched candidate cannot be rebound and comparison references the corrected scan.
 - [x] 3.2 Update the toolkit's detector and spectrum guidance with the inclusive boundary rules and revision distinction. Check a temporary generated fixture through Python and the CLI for consistent findings and method identities. Record the environment versions used.
-- [x] 3.3 Verify the [trial plan](../../../docs/research/artifact-trial-plan.md#comparisons) and evaluator still select scanner commit `543520b` and revision 1 independently of the corrected toolkit. Keep the validation installation isolated, the holdout closed and thresholds, ranking and searched lengths unchanged.
+- [x] 3.3 Verify the [trial plan](../../../../docs/research/artifact-trial-plan.md#comparisons) and evaluator still select scanner commit `543520b` and revision 1 independently of the corrected toolkit. Keep the validation installation isolated, the holdout closed and thresholds, ranking and searched lengths unchanged.
 
 ## Verification environment
 

@@ -16,7 +16,7 @@ qualifies as ringing.
   window support across ringing, line matching, band selection and
   background estimates. Keep numerical transforms in NumPy.
 - Distinguish corrected methods and their results from earlier ones.
-  Preserve the [frozen scanner and trial plan](../../../docs/research/artifact-trial-plan.md#comparisons)
+  Preserve the [frozen scanner and trial plan](../../../../docs/research/artifact-trial-plan.md#comparisons)
   for independent validation.
 
 ## Capabilities
@@ -41,5 +41,5 @@ categories, associations, support and method identities at these
 boundaries. Retain the current interfaces, bounded event index, numerical
 units and distinction between candidates and listening judgments.
 Thresholds, review order, repeat lengths and adoption decisions stay
-outside this work. [Detector validation](../validate-audio-artifact-detection/proposal.md)
+outside this work. [Detector validation](../../validate-audio-artifact-detection/proposal.md)
 continues separately.

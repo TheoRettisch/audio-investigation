@@ -56,7 +56,9 @@ The toolkit SHALL localize short energy bursts and examine concentrated
 oscillatory tails for ringing candidates. Report measured time support,
 level change and, for ringing, the dominant frequency and evidence of
 decay with their resolution. Preserve plausible alternatives including
-natural resonance and intentional attacks.
+natural resonance and intentional attacks. The spread of dominant bins
+across all attack windows SHALL pass the frequency test up to and
+including one exact first-null half-width.
 
 #### Scenario: Decay follows an isolated excitation
 
@@ -70,6 +72,19 @@ natural resonance and intentional attacks.
 - **WHEN** a 5 ms broadband burst interrupts steady low noise without a decaying line
 - **THEN** a transient candidate overlaps the burst with elevated energy relative to the surroundings
 - **AND** the level change alone produces no ringing classification
+
+#### Scenario: Equivalent sweeps touch the first null
+
+- **GIVEN** two decaying attacks at 44100 Hz meeting all other ringing criteria in eleven 221-frame Hann windows without padding
+- **WHEN** the dominant bins range from 10 to 12 in one attack and from 14 to 16 in the other
+- **THEN** both are ringing candidates with a spread of 88200/221 Hz, equal to the reported tolerance before rounding
+- **AND** neither becomes a burst alone because of its center frequency
+
+#### Scenario: An intermediate window exceeds the limit
+
+- **WHEN** the dominant bin starts at 10, reaches 13 and returns to 11 on the same grid
+- **THEN** the three-bin spread fails the ringing frequency test even though the endpoints differ by only one bin
+- **AND** an independently qualifying burst remains reportable
 
 ### Requirement: Verify adjacent repeated sequences
 
@@ -153,3 +168,15 @@ SHALL leave undetected events possible.
 
 - **WHEN** a steady 1 kHz sine spans several reads at 48 kHz with no injected event
 - **THEN** the scan yields no isolated jump, gap or decaying tail at a seam or zero crossing and distinguishes any periodic matches from unusual repeats
+
+### Requirement: Distinguish corrected detections from the frozen baseline
+
+The toolkit SHALL identify scans using the corrected ringing decision
+with a method revision distinct from the frozen revision 1 scanner.
+Scan identifiers and candidate bindings SHALL reflect that distinction
+even when the two methods happen to find the same events.
+
+#### Scenario: A baseline candidate is revisited
+
+- **WHEN** the same selection and detection settings are scanned under the frozen and corrected methods
+- **THEN** the summaries and detail records identify their respective scans and a baseline candidate cannot be attributed to the corrected scan

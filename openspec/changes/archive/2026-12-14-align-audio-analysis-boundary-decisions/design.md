@@ -2,7 +2,7 @@
 
 ## Context
 
-[Event comparison](../../../toolkit/src/audio_investigation/_comparison_events.py)
+[Event comparison](../../../../toolkit/src/audio_investigation/_comparison_events.py)
 filters real hits by containment, then estimates search support separately
 when it finds none. The latter can accept a repeat start without room for
 the repeated block. Meanwhile, line analysis uses rational frequencies,
@@ -40,7 +40,7 @@ mapped channel. Preserve disjoint ranges and cell alignment.
 | Burst | Fit at least two complete elevated cells on the scan grid with the required flanks. |
 | Ringing | Fit all eleven windows, spanning ten hops plus one window, from a supported cell start. |
 
-Compute ranges from [scan support](../../../toolkit/src/audio_investigation/_events.py)
+Compute ranges from [scan support](../../../../toolkit/src/audio_investigation/_events.py)
 and the detector's actual cell origin. Keep the existing same-category
 rule for repeats. Consider the union of searched lengths with feasible
 placements. Requiring the incoming hit's length alone could report no
@@ -63,7 +63,7 @@ omissions independent of display limits.
 
 ### Use the window grid for exact frequency decisions
 
-Let [WindowGrid](../../../toolkit/src/audio_investigation/_spectral.py)
+Let [WindowGrid](../../../../toolkit/src/audio_investigation/_spectral.py)
 own small exact operations. For rate `R`, aperture `N`, transform length
 `F` and first null `q` native bins (Hann 2, boxcar 1), spacing is
 `R/F`, center `k*R/F` and half-width `q*R/N`. Allow callers with saved
@@ -100,11 +100,11 @@ Preserve existing verification of candidate identity. Keep historical
 records under their recorded method and require a fresh scan for a new
 follow-up if its earlier binding is unsupported.
 
-The [active study](../validate-audio-artifact-detection/design.md)
+The [active study](../../validate-audio-artifact-detection/design.md)
 calls for revision 1 to remain installed throughout validation. Keep
 that study environment pinned and isolate corrected-method checks from
-it. The [trial plan](../../../docs/research/artifact-trial-plan.md#comparisons)
-and [evaluator](../../../evaluation/measure.py) pin the baseline scanner
+it. The [trial plan](../../../../docs/research/artifact-trial-plan.md#comparisons)
+and [evaluator](../../../../evaluation/measure.py) pin the baseline scanner
 to `543520b8d6068f3c3ae076dafbbdff22c69d9f6d`. Revision 1 alone cannot
 identify that code because later fixes retained the same number. Do
 not replace the pin, relabel old scans or use the correction as evidence

@@ -89,7 +89,7 @@ reuse changed inputs. Leave the independent frozen evaluator intact.
 ## Migration Plan
 
 Take the compatibility baseline immediately before this refactor so any
-earlier [analysis corrections](../align-audio-analysis-boundary-decisions/proposal.md)
+earlier [analysis corrections](../archive/2026-12-14-align-audio-analysis-boundary-decisions/proposal.md)
 are already reflected. Apply and verify each extraction independently.
 Defer or revert the affected extraction on unexplained differences.
 No rehashing of stored evidence, method bump or checkpoint migration
