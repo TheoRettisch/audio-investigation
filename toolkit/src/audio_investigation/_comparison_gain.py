@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from ._comparison_grid import paired_blocks
+from ._comparison_grid import lagged_intersection, paired_blocks, paired_spans
 from ._levels import Power, _dbfs, _level, _missing
 from ._statistics import rms_difference
 
@@ -15,9 +15,10 @@ def _levels(a, b, columns, lag, intervals):
     count = 0
     spans = []
     for first, stop in intervals:
+        (rows_a, span_a), (rows_b, span_b) = paired_spans(a, b, first, stop, lag)
         spans.append({
-            "a_grid_frames": [first, stop], "b_grid_frames": [first + lag, stop + lag],
-            "a": a.interval(first, stop), "b": b.interval(first + lag, stop + lag),
+            "a_grid_frames": rows_a, "b_grid_frames": rows_b,
+            "a": span_a, "b": span_b,
         })
         for x, y in paired_blocks(a, b, first, stop, lag):
             samples = np.column_stack((x[:, columns[0]], y[:, columns[1]]))
@@ -49,9 +50,9 @@ def fit_gain(a, b, support, request):
     # Keep the parent's phase and lag, but exclude any row whose filter
     # reads outside the requested passage on either original.
     if a.kernel is not None:
-        a0, a1 = a.within(begin, finish)
-        b0, b1 = b.within(begin + lag, finish + lag)
-        first, stop = max(a0, b0 - lag), min(a1, b1 - lag)
+        first, stop = lagged_intersection(
+            a.within(begin, finish), b.within(begin + lag, finish + lag), lag,
+        )
         if first >= stop:
             return {**fit, **_missing("factor", "insufficient_filter_support")}
 

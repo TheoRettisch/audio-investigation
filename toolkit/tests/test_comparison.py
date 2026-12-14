@@ -454,6 +454,14 @@ class RecordingComparison(unittest.TestCase):
                 short = compare(*targets, match_gain=(0, 0, start, start + 48), **options).summary()
                 self.assertEqual(short["gain"]["factor_reason"], "insufficient_filter_support")
 
+            # On the slower clock the shifted request is [4411.8375, 8819.08125).
+            # A alone admits one extra filter row at each end.
+            fit = compare(right.select(), left.select(), resample=True, lag_frames=-147,
+                          match_gain=(0, 0, 4962, 9759)).summary()["gain"]
+            span, = fit["reference"]["intervals"]
+            self.assertEqual(span["b"]["filter_frames"], [4412, 8819])
+            self.assertEqual(span["a"]["filter_frames"], [4963, 9758])
+
     def test_silent_and_constant_whole_recordings(self):
         sf.write(self.a, [0., 0.], 48000)
         self.b.write_bytes(bytes.fromhex("1000 1000"))

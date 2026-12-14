@@ -15,7 +15,7 @@ from ._formats import AudioError
 from ._input import AudioSource
 from ._levels import _missing
 from ._results import integer_setting, investigation_result, memory_guard
-from ._selection import Selection
+from ._selection import Selection, source_identity
 from ._sequences import Repeats, comparison_basis, departures
 from ._transients import Transients, chunks, milliseconds
 
@@ -185,11 +185,9 @@ class Scan:
 
 
 def _scan_id(view, settings):
-    # Paths are locators. Bind the bytes, their interpretation, selection and
-    # detector settings independently of destination and review budget.
-    source = view.summary()
-    del source["source"]["path"]
-    binding = ["events", _REVISION, source, {k: v for k, v in settings.items() if k != "limit"}]
+    summary = view.summary()
+    summary["source"] = source_identity(summary["source"])
+    binding = ["events", _REVISION, summary, {k: v for k, v in settings.items() if k != "limit"}]
     return hashlib.sha256(json.dumps(binding, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 

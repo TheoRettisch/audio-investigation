@@ -269,6 +269,15 @@ class Events(unittest.TestCase):
                     candidate_selection(source, {**binding, **changes})
                 self.assertEqual(caught.exception.code, "invalid_selection")
 
+        # A second locator preserves the scan ID but cannot reopen the original binding.
+        alias = self.path.with_suffix(".alias")
+        alias.hardlink_to(self.path)
+        with open_audio(alias, raw=raw) as source:
+            repeated = detect_events(source.select(48000, 76800, [2, 0]), transient_db=21).summary()
+            self.assertEqual(repeated["findings"]["scan_id"], binding["scan_id"])
+            with self.assertRaisesRegex(AudioError, "path differs"):
+                candidate_selection(source, binding)
+
         with open_audio(self.path, raw=RawPCM(44100, 3, "s16le", "interleaved")) as source:
             with self.assertRaisesRegex(AudioError, "interpretation"):
                 candidate_selection(source, binding)

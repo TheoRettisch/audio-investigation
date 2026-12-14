@@ -13,6 +13,13 @@ if TYPE_CHECKING:
     from ._input import AudioSource
 
 
+def source_identity(source):
+    """Keep the supplied bytes and their full interpretation separate from the locator."""
+    identity = source.copy()
+    del identity["path"]
+    return identity
+
+
 def block_frames(stored_channels):
     # Decoding reads every stored channel, even for a solo.
     return max(1, 65536 // stored_channels)

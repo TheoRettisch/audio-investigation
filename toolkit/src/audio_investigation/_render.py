@@ -15,6 +15,7 @@ from ._formats import AudioError
 from ._mapping import time_map
 from ._processing import _finite, process
 from ._results import Investigation, memory_guard, strict_json
+from ._selection import source_identity
 
 
 # Rounding 0.99 FS to the nearest word would slightly exceed the ceiling.
@@ -237,16 +238,13 @@ def requested_gain(gain):
     return requested
 
 
-def without_path(info):
-    return {key: value for key, value in info.items() if key != "path"}
-
-
 def render_digest(result):
     """Bind the render at creation, independently of paths and later request metadata."""
-    source = result["input"]
+    view = result["input"]
+    output = {key: value for key, value in result["output"].items() if key != "path"}
     binding = [
-        dict(source, source=without_path(source["source"])),
-        result["operations"], result["mapping"], without_path(result["output"]),
+        dict(view, source=source_identity(view["source"])),
+        result["operations"], result["mapping"], output,
     ]
     data = json.dumps(binding, sort_keys=True, allow_nan=False)
     return hashlib.sha256(data.encode()).hexdigest()

@@ -13,8 +13,8 @@ import stat
 
 from ._formats import AudioError
 from ._processing import mix_operation
-from ._render import render_digest, without_path
-from ._selection import _channels
+from ._render import render_digest
+from ._selection import _channels, source_identity
 
 
 _ROOT = Path(f"/tmp/audio-investigation-runs-{os.getuid()}")
@@ -79,7 +79,7 @@ def encode(value):
 
 def source_binding(info):
     """Keep the locator separate from the recording digest and interpretation."""
-    return Path(info["path"]).resolve(), encode(without_path(info))
+    return Path(info["path"]).resolve(), encode(source_identity(info))
 
 
 def source_bindings(db):

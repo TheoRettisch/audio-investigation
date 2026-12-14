@@ -20,7 +20,7 @@ from ._processing import MAX_RATE_FACTOR
 from ._results import (
     Investigation, input_fields, integer_setting, memory_guard, method_versions, strict_json,
 )
-from ._selection import Selection, block_frames
+from ._selection import Selection, block_frames, source_identity
 from ._statistics import Correlations, NativeStatistics, rms_difference
 
 
@@ -450,11 +450,8 @@ def comparison_inputs(a, b):
 
 
 def selection_binding(fields):
-    # Bind the interpretation and crop as well as the bytes. Paths are locators.
     view = fields["input"]
-    source = view["source"].copy()
-    del source["path"]
-    return [source, view["selection"]]
+    return [source_identity(view["source"]), view["selection"]]
 
 
 def comparison_id(inputs, settings, method):

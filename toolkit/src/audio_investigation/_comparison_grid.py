@@ -163,7 +163,7 @@ class Grid:
             "filter_frames": self.footprint(start, stop),
         }
 
-    def support(self, start, stop):
+    def support(self, rows, span):
         view = self.selection
         result = {
             "rate_hz": view.metadata.rate_hz,
@@ -180,12 +180,12 @@ class Grid:
                 "filter_excluded_suffix_grid_frames": [end, whole],
                 "partial_tail_grid_frame_ratio": (self.end - whole).as_integer_ratio(),
             })
-        if stop <= start:
+        if span is None:
             return {**result, "unpaired_frames": [view.start_frame, view.stop_frame]}
-        span = self.interval(start, stop)
+        start, stop = rows
         first, end = span["frames"]
         result.update({
-            "paired_grid_frames": [start, stop],
+            "paired_grid_frames": rows,
             "paired_frames": span["frames"],
             "paired_start_frame_ratio": span["start_frame_ratio"],
             "paired_stop_frame_ratio": span["stop_frame_ratio"],
@@ -239,12 +239,23 @@ def paired_blocks(a, b, first, stop, lag):
         yield x, y
 
 
+def lagged_intersection(rows_a, rows_b, lag):
+    """Return A rows whose B counterpart is in range. A stop <= start means empty."""
+    first_a, stop_a = rows_a
+    first_b, stop_b = rows_b
+    return max(first_a, first_b - lag), min(stop_a, stop_b - lag)
+
+
+def paired_spans(a, b, first, stop, lag):
+    """Map the same pairs to rows and contributing source frames on each grid."""
+    for grid, offset in ((a, 0), (b, lag)):
+        rows = [first + offset, stop + offset]
+        yield rows, grid.interval(*rows) if first < stop else None
+
+
 def overlap(a, b, lag):
-    """Intersect the two valid ranges on A's grid, without rounding the shift."""
-    first_a, stop_a = a.valid
-    first_b, stop_b = b.valid
-    first = max(first_a, first_b - lag)
-    stop = min(stop_a, stop_b - lag)
+    first, stop = lagged_intersection(a.valid, b.valid, lag)
+    left, right = paired_spans(a, b, first, stop, lag)
     delay = Fraction(lag, a.rate)
     difference = (
         Fraction(b.origin, b.selection.metadata.rate_hz)
@@ -258,6 +269,6 @@ def overlap(a, b, lag):
         "b_minus_a_file_seconds": float(difference),
         "b_minus_a_file_seconds_ratio": difference.as_integer_ratio(),
         "pair_count": max(0, stop - first),
-        "a": a.support(first, stop),
-        "b": b.support(first + lag, stop + lag),
+        "a": a.support(*left),
+        "b": b.support(*right),
     }

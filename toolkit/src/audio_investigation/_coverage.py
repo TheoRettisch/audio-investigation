@@ -1,7 +1,7 @@
 """Half-open source frame coverage, independent of presentation cost."""
 
 from ._checkpoint import encode, hold, saved_render, verified_mix
-from ._render import without_path
+from ._selection import source_identity
 
 
 def _union(intervals):
@@ -32,7 +32,7 @@ def _view(result, condition):
     stages = {op["op"]: op for op in result["operations"]}
     rate = stages["resample"]
     view = dict(
-        source=without_path(result["input"]["source"]), channels=verified_mix(result)["outputs"],
+        source=source_identity(result["input"]["source"]), channels=verified_mix(result)["outputs"],
         condition=condition, rate_hz=rate["output_rate_hz"], speed=rate["speed"],
         translation=stages.get("translate"), gain=stages["gain"]["applied_linear"],
     )
