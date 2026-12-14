@@ -195,7 +195,8 @@ def _spectrogram(export, tracks, interval, bounds):
         display_floor_db=plot._FLOOR_DB, color_limits_db=[plot._FLOOR_DB, ceiling],
         reduction="max_linear_density", density_db="10 log10(density / 1 FS²/Hz)",
         slice_start_grid_frame="min(first + i * hop_frames, stop - window_frames) on displayed_grid_frames",
-        cell_bounds="Half-open slice and bin indices. Display edges split adjacent centers at midpoints.",
+        cell_bounds="Half-open slice and bin indices. Preserve occupied pixels and split empty "
+                    "space at the nearest centers' midpoint where possible.",
     )
     export["limitations"].append(
         "Cells show maxima across whole windows and bins. The display floor includes zero power."

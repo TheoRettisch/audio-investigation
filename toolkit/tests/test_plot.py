@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
+from PIL import Image
 import soundfile as sf
 
 from audio_investigation import local_output, open_audio, plot
@@ -78,20 +79,25 @@ class SignalViews(unittest.TestCase):
         # Slice centers at offsets 24, 72 and 84. The last hop is only 12 frames.
         np.testing.assert_array_equal(detail.get_coordinates()[0, :, 0], [0, 48, 78, 108])
 
-    def test_nyquist_remains_visible_in_the_top_raster_row(self):
-        samples = np.zeros(9600)
-        samples[4800:] = np.tile([0.5, -0.5], 2400)
-        sf.write(self.path, samples, 48000)
-        with open_audio(self.path) as source:
-            canvas, _ = _spectrogram(SpectralGrid(source.select(), window="boxcar", hop_frames=4800))
-        # Compare silence and the tone after rendering. A border can hide the
-        # entire top row even when the underlying mesh contains the right peak.
-        canvas.draw()
-        pixels = np.asarray(canvas.buffer_rgba())
-        axis = canvas.figure.axes[0]
-        (quiet, top), (tone, _) = axis.transAxes.transform([(0.25, 1), (0.75, 1)])
-        row = pixels[len(pixels) - round(top)]
-        self.assertFalse(np.array_equal(row[round(quiet)], row[round(tone)]))
+    def test_band_edges_remain_visible_in_the_saved_png(self):
+        path = self.path.with_suffix(".png")
+        for band, hz in (((17000, 19400), 17000), ((17000, 19400), 19400),
+                         ((0, 2400), 0), ((0, 24000), 24000)):
+            with self.subTest(hz=hz):
+                samples = np.zeros(9600)
+                samples[4800:] = 0.5 * np.cos(2 * np.pi * hz * np.arange(4800) / 48000)
+                sf.write(self.path, samples, 48000, subtype="DOUBLE")
+                with open_audio(self.path) as source:
+                    grid = SpectralGrid(source.select(), window="boxcar", hop_frames=4800, band_hz=band)
+                    canvas, result = _spectrogram(grid)
+                self.assertEqual(result["findings"][0]["peak"]["frequency_hz"], hz)
+                canvas.print_png(path)
+                axis = canvas.figure.axes[0]
+                top = hz == band[1]
+                (quiet, edge), (tone, _) = axis.transAxes.transform([(0.25, top), (0.75, top)])
+                with Image.open(path) as image:
+                    row = image.height - round(edge) - int(not top)
+                    self.assertNotEqual(image.getpixel((round(quiet), row)), image.getpixel((round(tone), row)))
 
     def test_silence_has_a_display_floor_but_insufficient_support_has_no_image(self):
         sf.write(self.path, np.zeros(480), 48000)

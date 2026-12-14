@@ -78,6 +78,7 @@ class _Track:
         self.rate = view.metadata.rate_hz
         self.support = scan["support"]
         self.width = scan["settings"]["cell_frames"]
+        self.min_gap = scan["settings"]["min_gap_frames"]
         delay = interval.delay if side == "b" else 0
         self.origin = view.start_frame + delay * self.rate
         self.first = self.origin + interval.start * self.rate
@@ -134,10 +135,12 @@ class _Track:
         if region["status"] != "searched":
             return False
         first, stop = region["start_frame"], region["stop_frame"]
-        if category == "gap":
-            # Active flanks require at least two cells on each side.
-            first += 2 * self.width
-            stop -= 2 * self.width
+        if category in ("gap", "zero_run"):
+            # Both edges must be observed in the scan. The run itself must
+            # fit in paired coverage, even if its flanks extend beyond it.
+            margin = 2 * self.width if category == "gap" else 1
+            first += margin
+            stop = min(stop - margin, math.floor(self.stop) - self.min_gap + 1)
         if category in ("attenuation", "burst", "ringing"):
             # Attenuation can refine an onset into the preceding cell.
             if category == "attenuation":

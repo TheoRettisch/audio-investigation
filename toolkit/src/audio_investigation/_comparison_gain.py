@@ -35,8 +35,9 @@ def fit_gain(a, b, support, request):
     i, j, start, end = request
     columns = a.selection.channels.index(i), b.selection.channels.index(j)
     lag = support["lag_frames"]
-    first = math.ceil((start - a.origin) / a.step)
-    stop = math.floor((end - a.origin) / a.step)
+    begin = (start - a.origin) / a.step
+    finish = (end - a.origin) / a.step
+    first, stop = math.ceil(begin), math.floor(finish)
     fit = {
         "source_indices": [i, j], "requested_a_frames": [start, end],
         "rounded_inward": a.position(first) != start or a.position(stop) != end,
@@ -44,6 +45,15 @@ def fit_gain(a, b, support, request):
     lo, hi = support["a"]["paired_grid_frames"]
     if not lo <= first < stop <= hi:
         return {**fit, **_missing("factor", "insufficient_paired_coverage")}
+
+    # Keep the parent's phase and lag, but exclude any row whose filter
+    # reads outside the requested passage on either original.
+    if a.kernel is not None:
+        a0, a1 = a.within(begin, finish)
+        b0, b1 = b.within(begin + lag, finish + lag)
+        first, stop = max(a0, b0 - lag), min(a1, b1 - lag)
+        if first >= stop:
+            return {**fit, **_missing("factor", "insufficient_filter_support")}
 
     reference = _levels(a, b, columns, lag, [(first, stop)])
     fit["reference"] = reference

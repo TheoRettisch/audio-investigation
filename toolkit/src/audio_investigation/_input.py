@@ -11,7 +11,8 @@ import numpy as np
 import soundfile as sf
 import zstandard as zstd
 
-from ._formats import AudioError, RawPCM, flac_info, raw_info, wave_info
+from ._flac import flac_info
+from ._formats import AudioError, RawPCM, raw_info, wave_info
 from ._mp3 import decode_mp3, is_mp3_candidate
 from ._selection import Selection, block_frames
 
@@ -249,7 +250,7 @@ def _open_source(stack, path, raw):
         _unwrap(file, payload)
         header = payload.read(12)
     mp3_version = None
-    if is_mp3_candidate(header):
+    if is_mp3_candidate(payload, header, explicit_raw=raw is not None):
         if wrapper:
             raise AudioError("unsupported_format", "MP3 must be standalone, outside Zstandard")
         if raw is not None:

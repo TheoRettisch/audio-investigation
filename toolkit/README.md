@@ -120,6 +120,10 @@ format, encoding, precision, rate, channel count, frame count and decoder
 versions. Each frame has one sample per channel. Index `channel_roles` in
 file order starting at zero. A WAVE speaker mask supplies the declared roles.
 An unspecified role is `None`. Finite floats can exceed unity.
+For FLAC, the toolkit follows the [encoded subframes](https://www.rfc-editor.org/rfc/rfc9639.html#section-9)
+and checks each frame's rate, channel count and sample width against
+STREAMINFO, including frames that inherit stream defaults. Stereo coding
+may change between frames.
 
 ### Describe raw PCM
 
@@ -148,6 +152,10 @@ with open_audio("capture.pcm", raw=raw) as source:
 
 Check the description against the recorder settings. A different rate
 changes the time represented by each frame while the SHA-256 stays the same.
+With explicit raw settings, a possible Layer III sync word alone does not
+establish MP3 framing. A matching next packet boundary, a complete single
+packet, an ID3 header or an ambiguous free-format header still blocks raw
+interpretation.
 
 ## Open compressed recordings
 
@@ -162,7 +170,10 @@ to the enclosed recording.
 Standalone MP3 requires host `ffprobe` and `ffmpeg` on `PATH` in WSL. Only
 this input uses them. Supply one MPEG Audio Layer III audio stream with
 a consistent rate and one or two channels. FFmpeg decodes from the start
-once per open. Frame zero is the first PCM frame it emits. The number of
+once per open. The toolkit checks bytes skipped before the first reported
+packet for ID3v2 tags or a recognized [Xing, Info or VBRI header](https://ffmpeg.org/doxygen/trunk/mp3dec_8c_source.html).
+Unexplained skipped data invalidates the recording.
+Frame zero is the first PCM frame it emits. The number of
 emitted frames sets the selection limit, even if a duration estimate differs.
 The summary records the FFmpeg version, `lossy: true` and the `decoded`
 timeline. Encoder delay and padding make timing relative to the original
@@ -779,7 +790,12 @@ period, and clock drift or an echo can still bias a supported result.
 interval inside the target. Choose an unaffected passage with energy
 on both sides. The fit uses the requested unscaled timing basis, including
 the shift if alignment was requested. It rounds inward to whole grid rows
-and requires paired coverage throughout. A silent side, unsupported
+and requires paired coverage throughout. On a converted grid, only rows
+whose filter inputs fit inside the reference on **both** originals enter
+the fit. The phase origin and lag stay fixed. Check `gain.reference.intervals`
+for contributing grid rows and each side's `filter_frames`. Rows excluded
+from the fit remain in the unscaled comparison and count toward
+`gain.remaining` when a gain is available. A silent side, unsupported
 alignment or incomplete coverage leaves `views.gain_matched` unavailable
 with a reason. No other interval or timing basis is substituted.
 
@@ -1164,7 +1180,7 @@ available context. An empty search can still miss weak or masked events.
 | --- | --- |
 | Impulse or step | `--transient-db 18` above the larger median absolute first difference from available 20 ms flanks, with a one-cell guard around the anchor cell. The floor is one signed PCM code or 1e−12 FS for floats. A prompt return within one cell belongs to the excursion. A step marks only its first changed frame. |
 | Exact zeros | `--min-gap-frames` defaults to one cell. A `gap` requires activity in both nearest cells and the median of up to 20 cells on each side. Other observed runs are `zero_run`. A cropped run can continue beyond the selection. |
-| Nonzero attenuation | `--drop-db 20` below the quieter flanking 20-cell median RMS for 2–20 complete cells. Interior RMS gives the contrast. Adjacent samples refine the edges, which remain estimates at cell resolution. |
+| Nonzero attenuation | With `--drop-db 20`, the level must cross 20 dB below the preceding 20-cell median RMS and stay at least 20 dB below the quieter flank for 2–20 complete cells. A longer plateau needs a new crossing for another onset. Interior RMS gives the contrast. Adjacent samples refine the estimated edges at cell resolution. |
 | Burst or ringing | Two cells must rise by the transient margin above the preceding floored median RMS. Bursts span 2–20 cells and clear both flanks. Ringing requires a consistent prominent line in eleven roughly 5 ms Hann windows, with at least seven falling hops and 6 dB decay over ten hops. The reported tail ends at the last measured window. A burst with the same onset is retained as corroboration. |
 | Adjacent repeats | `--repeat-frames 64 128 256` checks every offset for those distinct lengths. Compare native signed words or stored float bits where available. Inspect both intervals. The scanner groups successive matches, suppresses constant blocks and qualifies low diversity, sustained patterns and consecutive samples at full scale. Near matches and other lengths remain untested. |
 | Counter departure | Only declare `--counter-channel I` for a selected signed PCM channel expected to increment by one without wrap or reset. Audio heuristics skip that index. A forward skip gives conditional missing **values** between observed words. A duplicate or reversal contradicts the assumption. No frame is inserted or moved. |
@@ -1271,7 +1287,9 @@ channel in the selection gives `matched` within 20 Hz and the 13 kHz
 control gives `no_match`. A genuine 17 kHz tone fits the same observation.
 Keep `outside_band`, insufficient support and ambiguous matches separate
 from a measured disagreement. Supply `--fundamental-hz` to compare lines
-to integer multiples using the same half-main-lobe tolerance.
+to integer multiples using the same half-main-lobe tolerance. Both tests
+include lines exactly at the first null and compare exact bin distances
+before rounding reported Hz values.
 
 The summary shows up to ten prominent lines per channel, ordered by
 density. Check `omitted_lines`. The fold check considers all of them.
@@ -1344,8 +1362,9 @@ spectral workspace and display data. No viewer opens.
 - **Spectrogram.** Group slice centers by horizontal pixel over the crop
   and bin centers by vertical pixel over the band. Include the left edge
   and the final upper edge. Number occupied columns from the left and
-  rows from the bottom, starting at zero. Neighboring groups meet halfway
-  between their closest centers. Outer cells extend to the selection and
+  rows from the bottom, starting at zero. Each occupied group keeps its
+  full pixel. Boundaries split empty space halfway between the closest
+  centers where possible. Outer cells extend to the selection and
   band edges. Each slice still covers a full window, including after a
   shorter final hop. Hann attenuates the edges and ignores the first sample.
 - **Color and support.** Each cell keeps the maximum linear density of all
@@ -1362,7 +1381,9 @@ spectral workspace and display data. No viewer opens.
 `render` accepts the same input, raw PCM and selection options as `inspect`.
 Choose a **new path** in an existing directory. The toolkit writes a PCM16
 WAV and returns one JSON object. It never plays the file or claims it was
-heard. Keep the original for measurement and comparison.
+heard. Keep the original for measurement and comparison. The CLI publishes
+the copy only after serializing the summary and completing its final
+source identity check.
 
 Once all destination links are published, the WAVs are ready to use. If
 removing a temporary link fails, Python logs its path. The CLI prints the
@@ -1399,7 +1420,11 @@ print(map_interval(result, 2400, 26400))   # source frames [48000, 60000)
 The result keeps the unchanged selection summary in `input`, derivative
 steps in `operations`, WAV dimensions, path, byte size and SHA-256 in
 `output`, and the exact frame ratio, content bounds and filter support
-in `mapping`. The mapping functions also accept a result loaded from JSON.
+in `mapping`. The renderer binds these four records in `render_sha256`,
+excluding the source and output paths. Keep the checksum with the render
+when moving files or adding listening request metadata. It detects mixed
+records, including a different WAV with identical dimensions and peak.
+The mapping functions also accept a result loaded from JSON.
 They take zero-based output frame indices and return absolute source
 coordinates with exact Python fractions for positions and seconds. Intervals
 exclude padding, round out to covering frames and stop at the selection end.
@@ -1648,7 +1673,10 @@ and `candidate` for event solos. Without a saved extent, `intended` and
 `unregistered` are unknown. Keep any missing event association unverified.
 Matched comparisons require a saved request digest on each member and
 reciprocal links to the same passage. Older matched items without digests
-require reconciliation. Their saved answers remain in `run.review()`.
+require reconciliation. Registration, reuse and source coverage also
+require the original `render_sha256` for each copy. Older renders without
+that checksum need reconciliation. Their saved answers remain available
+through `run.review()`. Prepare fresh copies for new work.
 
 For a pair added with `run.add_pair()` in an unprotected run, `requests`
 lists the source sections in playback order. They share one item ID and
@@ -1660,6 +1688,10 @@ Subtract the interval start before using `map_position` on that entry's
 Record actual numerical inspection with `run.examined(item, start, stop)`
 in absolute source frames. `run.coverage()` returns half-open unions of
 registered work per source, channel contributions and listening condition.
+Equivalent paths to the same bytes and interpretation share a union.
+`source_paths` retains all registered locators. Different processing,
+conditions and comparison sides keep separate unions. Each presentation
+attempt still has its own cost.
 Outstanding frames lack a judgment, unheard frames lack delivery and
 unexamined frames have neither delivery nor numerical inspection. Overlap
 counts once and padding contributes nothing. Complete coverage cannot

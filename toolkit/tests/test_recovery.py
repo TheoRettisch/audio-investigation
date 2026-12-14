@@ -177,6 +177,28 @@ class ListeningRecovery(unittest.TestCase):
                 run.coverage()
             run.end(item, attempt, "pre_call_rejected")
 
+    def test_solo_cannot_borrow_another_output_of_equal_shape_and_peak(self):
+        self.path.write_bytes(b"\x00\x20\x00\xe0" * 100)
+        with Run.create("Describe") as run:
+            left = self.copy(run)
+            right = self.copy(run, channels=(1,))
+            swapped = dict(left, output=right["output"])
+            with self.assertRaisesRegex(AudioError, "render checksum"):
+                run.add(swapped)
+            with self.assertRaisesRegex(AudioError, "render checksum"):
+                run.add({key: value for key, value in swapped.items() if key != "render_sha256"})
+            # A path-only move preserves the render. A later descriptor
+            # swap in a saved item must still block reuse and attribution.
+            moved = Path(left["output"]["path"]).rename(self.base / "moved.wav")
+            left["output"]["path"] = str(moved)
+            item = run.add(left)
+            with run._db:
+                run._db.execute("UPDATE items SET render=? WHERE item_id=?", (json.dumps(swapped), item))
+            with self.assertRaisesRegex(AudioError, "render checksum"):
+                run.verify(item)
+            with self.assertRaisesRegex(AudioError, "render checksum"):
+                run.coverage()
+
     def test_conflicting_candidates_before_receipt_do_not_choose_a_winner(self):
         with Run.create("Describe") as run:
             item = run.add(self.copy(run))
@@ -279,15 +301,22 @@ class ListeningRecovery(unittest.TestCase):
             self.assertEqual(view["requested"], [(100, 190)])
 
     def test_source_coverage_separates_views_conditions_and_numerical_work(self):
+        subdir = self.base / "subdir"
+        subdir.mkdir()
+        alias = subdir / ".." / self.path.name
         with Run.create("Describe") as run:
             for start, stop in ((0, 600), (500, 900), (900, 1000)):
-                mix = run.add(self.copy(run, start, stop, (0, 1), leading_frames=20))
+                result = self.copy(run, start, stop, (0, 1), leading_frames=20)
+                if start == 500:
+                    result["input"]["source"]["path"] = str(alias)
+                mix = run.add(result)
                 attempt = self.submit(run, mix)
                 run.receipt(mix, attempt)
                 if start != 900:
                     run.respond(mix, attempt, "quiet")
                 else:
                     run.examined(mix, start, stop)
+            self.assertEqual(self.ledger.balance().charged, (600 + 400 + 100 + 3 * 20) * 4)
             solo = run.add(self.copy(run, 0, 1000))
             run.examined(solo, 100, 200)
             run.examined(solo, 150, 300)
@@ -300,7 +329,10 @@ class ListeningRecovery(unittest.TestCase):
             run.add(self.copy(run, 0, 1000, speed=0.5))
             handle = run.handle
         with Run.open(handle) as run:
-            mix, solo, prompted, slow = run.coverage()
+            groups = run.coverage()
+            self.assertEqual(len(groups), 4)
+            mix, solo, prompted, slow = groups
+            self.assertEqual(mix["source_paths"], [str(self.path), str(alias)])
             self.assertEqual(mix["requested"], [(0, 1000)])
             self.assertEqual(mix["presented"], [(0, 1000)])
             self.assertEqual(mix["judged"], [(0, 900)])

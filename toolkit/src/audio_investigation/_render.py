@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack, contextmanager
 import hashlib
+import json
 import logging
 import math
 import os
@@ -152,6 +153,17 @@ def render_group(
     leading_frames=0, trailing_frames=0, gain=1,
 ):
     """Render (open selection, new path) pairs at one safe gain, returning results in order."""
+    with staged_group(
+        items, gain=gain, mix=mix, rate_hz=rate_hz, speed=speed, cue_hz=cue_hz,
+        band_hz=band_hz, shift_hz=shift_hz, leading_frames=leading_frames,
+        trailing_frames=trailing_frames,
+    ) as results:
+        return results
+
+
+@contextmanager
+def staged_group(items, *, gain, **options):
+    """Keep the group private until the caller finishes validating its inputs and result."""
     items = list(items)
     if not items:
         raise AudioError("invalid_render", "Supply at least one selection and output path")
@@ -159,12 +171,10 @@ def render_group(
         paths = _destinations(output for _, output in items)
         results, files = _stage_group(
             stack, [selection for selection, _ in items], paths,
-            requested=requested_gain(gain), mix=mix, rate_hz=rate_hz, speed=speed,
-            cue_hz=cue_hz, band_hz=band_hz, shift_hz=shift_hz,
-            leading_frames=leading_frames, trailing_frames=trailing_frames,
+            requested=requested_gain(gain), **options,
         )
+        yield results
         _publish(files)
-    return results
 
 
 def requested_gain(gain):
@@ -172,6 +182,21 @@ def requested_gain(gain):
     if requested <= 0:
         raise AudioError("invalid_render", "Linear gain must be positive")
     return requested
+
+
+def without_path(info):
+    return {key: value for key, value in info.items() if key != "path"}
+
+
+def render_digest(result):
+    """Bind the render at creation, independently of paths and later request metadata."""
+    source = result["input"]
+    binding = [
+        dict(source, source=without_path(source["source"])),
+        result["operations"], result["mapping"], without_path(result["output"]),
+    ]
+    data = json.dumps(binding, sort_keys=True, allow_nan=False)
+    return hashlib.sha256(data.encode()).hexdigest()
 
 
 def _stage_group(
@@ -204,10 +229,12 @@ def _stage_group(
             raise AudioError("io_error", f"Cannot write listening copy {path}: {exc}") from exc
         info["path"] = path
         files.append((staged, target))
-        results.append({
+        result = {
             "input": selection.summary(), "operations": operations, "output": info,
             "mapping": time_map(selection, operations),
-        })
+        }
+        result["render_sha256"] = render_digest(result)
+        results.append(result)
         del samples, words
     return results, files
 

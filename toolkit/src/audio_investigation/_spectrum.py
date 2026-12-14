@@ -147,7 +147,7 @@ def spectrum(
     except ArithmeticError as exc:
         raise AudioError("analysis_failed", f"Cannot represent spectral measurements: {exc}") from exc
     return investigation_result(
-        selection, method="spectrum", revision=1,
+        selection, method="spectrum", revision=2,
         settings={
             **grid.settings(),
             **search.settings(),

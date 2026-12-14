@@ -13,6 +13,7 @@ import stat
 
 from ._formats import AudioError
 from ._processing import mix_operation
+from ._render import render_digest, without_path
 from ._selection import _channels
 
 
@@ -78,7 +79,7 @@ def encode(value):
 
 def source_binding(info):
     """Keep the locator separate from the recording digest and interpretation."""
-    return Path(info["path"]).resolve(), encode({k: v for k, v in info.items() if k != "path"})
+    return Path(info["path"]).resolve(), encode(without_path(info))
 
 
 def source_bindings(db):
@@ -94,7 +95,18 @@ def source_bindings(db):
 
 
 def verified_mix(result):
-    """Check saved channel provenance even for coverage of historical evidence."""
+    """Check the mix and its binding to this WAV, including for historical coverage."""
+    expected = _check_mix(result)
+    try:
+        digest = render_digest(result)
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise AudioError("checkpoint_hold", "Incomplete listening render") from exc
+    if result.get("render_sha256") != digest:
+        hold("Missing or inconsistent render checksum. Reconcile this listening copy")
+    return expected
+
+
+def _check_mix(result):
     try:
         mix, = (op for op in result["operations"] if op["op"] == "mix")
         roles = result["input"]["source"]["channel_roles"]

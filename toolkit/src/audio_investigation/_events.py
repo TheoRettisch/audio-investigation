@@ -92,8 +92,9 @@ class Scan:
                         "lag matches and retain a burst at the same cell onset with a ringing tail.",
             "min_gap_frames": detector.min_gap, "drop_db": detector.drop_db,
             "activity": "Both adjacent cells and median of up to 20 cells at or above floor",
-            "attenuation": "2 to 20 complete nonzero RMS cells below quieter 20-cell median "
-                           "by drop_db. Refine with adjacent samples below threshold.",
+            "attenuation": "Cross the preceding median minus drop_db, then require 2 to 20 "
+                           "complete nonzero RMS cells below the quieter 20-cell median by "
+                           "drop_db. Refine with adjacent samples below threshold.",
             "attack": "Two cells clearing transient_db over floored preceding 20-cell median",
             "burst": "2 to 20 elevated cells, median clears transient_db over both flanks",
             "ringing": {

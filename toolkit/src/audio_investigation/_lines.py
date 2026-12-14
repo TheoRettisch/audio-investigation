@@ -53,8 +53,13 @@ class LineSearch:
             if self.hypothesis <= grid.rate / 2:
                 raise AudioError("invalid_analysis", "test_alias_hz must be above Nyquist")
         null = grid.null_native_bins
+        # Compare first-null distances on the rational grid, rounding only
+        # the display values. Use the same decimal Hz basis for user inputs.
+        self.spacing = Fraction(grid.rate, grid.fft)
+        self.tolerance = Fraction(null * grid.rate, grid.length)
+        self.low, self.high = (Fraction(str(edge)) for edge in grid.band)
         self.radius = null * grid.fft // grid.length
-        self.separation = math.ceil(2 * null * grid.fft / grid.length)
+        self.separation = math.ceil(2 * self.tolerance / self.spacing)
         # Sample the flanks at native spacing even for a heavily padded FFT.
         steps = (null + np.arange(1, 9)) * (grid.fft / grid.length)
         offsets = np.floor(steps + 0.5).astype(int)
@@ -84,44 +89,44 @@ class LineSearch:
         if self.fundamental is None:
             return {"status": "not_requested"}
         grid = self.grid
-        hz = grid.hz(index)
+        hz = index * self.spacing
         # Bound the order interval without enumerating multiples of a tiny reference.
-        step = Fraction(self.fundamental)
-        first = max(1, math.ceil(Fraction(hz - grid.half_width) / step))
-        last = math.floor(Fraction(min(grid.rate / 2, hz + grid.half_width)) / step)
+        step = Fraction(str(self.fundamental))
+        first = max(1, math.ceil((hz - self.tolerance) / step))
+        last = math.floor(min(Fraction(grid.rate, 2), hz + self.tolerance) / step)
         if first > last or not index:
             return {"status": "unmatched"}
         if first != last:
             return {"status": "ambiguous", "first_order": first, "last_order": last}
-        target = float(first * step)
-        if not grid.band[0] <= target <= grid.band[1]:
-            return {"status": "outside_band", "target_hz": target}
-        shared = any(k != index and abs(grid.hz(k) - target) <= grid.half_width for k in indices)
+        target = first * step
+        if not self.low <= target <= self.high:
+            return {"status": "outside_band", "target_hz": float(target)}
+        shared = any(k != index and abs(k * self.spacing - target) <= self.tolerance for k in indices)
         return {
             "status": "ambiguous" if shared else "matched",
-            "order": first, "target_hz": target, "offset_hz": hz - target,
+            "order": first, "target_hz": float(target), "offset_hz": float(hz - target),
         }
 
     def alias(self, indices):
         if self.hypothesis is None:
             return {"status": "not_requested"}
         grid = self.grid
-        remainder = self.hypothesis % grid.rate
+        remainder = Fraction(str(self.hypothesis)) % grid.rate
         fold = min(remainder, grid.rate - remainder)
         result = {
             "hypothesis_hz": self.hypothesis, "sampling_rate_hz": grid.rate,
-            "predicted_fold_hz": fold, "tolerance_hz": grid.half_width,
-            "in_band": grid.band[0] <= fold <= grid.band[1],
+            "predicted_fold_hz": float(fold), "tolerance_hz": grid.half_width,
+            "in_band": self.low <= fold <= self.high,
         }
         if not result["in_band"]:
             return {**result, "status": "outside_band"}
         if grid.reason:
             return {**result, "status": grid.reason}
         matches = [
-            {"bin": k, "frequency_hz": grid.hz(k), "offset_hz": grid.hz(k) - fold}
-            for k in indices if abs(grid.hz(k) - fold) <= grid.half_width
+            {"bin": k, "frequency_hz": grid.hz(k), "offset_hz": float(k * self.spacing - fold)}
+            for k in indices if abs(k * self.spacing - fold) <= self.tolerance
         ]
-        nearest = min(grid.stop - 1, max(grid.first, round(fold / grid.spacing)))
+        nearest = min(grid.stop - 1, max(grid.first, round(fold / self.spacing)))
         if not matches and nearest in self.unsupported:
             return {**result, "status": "insufficient_line_context"}
         status = "ambiguous" if len(matches) > 1 else "matched" if matches else "no_match"

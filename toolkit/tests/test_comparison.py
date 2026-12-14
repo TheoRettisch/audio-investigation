@@ -392,6 +392,36 @@ class RecordingComparison(unittest.TestCase):
         self.assertEqual(short["views"]["gain_matched_reason"], "insufficient_paired_coverage")
         self.assertEqual(short["views"]["aligned"]["support"]["pair_count"], 115)
 
+    def test_gain_filters_use_only_the_shifted_reference_on_both_clocks(self):
+        slow, fast = np.full(13230, 0.25), np.zeros(14400)
+        # A 147-row delay is 160 frames on the faster clock.
+        fast[[4959, 9760]] = 0.5
+        sf.write(self.a, slow, 44100)
+        self.b.write_bytes((fast * 32768).astype("<i2").tobytes())
+        raw = RawPCM(48000, 1, "s16le", "interleaved")
+        with open_audio(self.a) as left, open_audio(self.b, raw=raw) as right:
+            for a, b, lag, bounds, silent in (
+                (left, right, 147, {"a": (4410, 8820), "b": (4960, 9760)}, "b"),
+                (right, left, -147, {"a": (4960, 9760), "b": (4410, 8820)}, "a"),
+            ):
+                targets = a.select(), b.select()
+                options = dict(resample=True, lag_frames=lag)
+                start, end = bounds["a"]
+                result = compare(*targets, match_gain=(0, 0, start, end), **options).summary()
+                views = result["views"]
+                self.assertEqual(result["gain"]["status"], "unavailable")
+                self.assertEqual(views["gain_matched_reason"], "zero_amplitude")
+                reference = result["gain"]["reference"]
+                self.assertEqual(reference[silent]["rms_fs"], 0)
+                span, = reference["intervals"]
+                for side, (lo, hi) in bounds.items():
+                    first, stop = span[side]["filter_frames"]
+                    self.assertTrue(lo <= first < stop <= hi)
+                self.assertEqual(views["original"]["full"][silent]["channels"][0]["peak_fs"], 0.5)
+                self.assertGreater(views["aligned"]["pairs"][0][silent]["rms_fs"], 0)
+                short = compare(*targets, match_gain=(0, 0, start, start + 48), **options).summary()
+                self.assertEqual(short["gain"]["factor_reason"], "insufficient_filter_support")
+
     def test_silent_and_constant_whole_recordings(self):
         sf.write(self.a, [0., 0.], 48000)
         self.b.write_bytes(bytes.fromhex("1000 1000"))
@@ -679,6 +709,17 @@ class RecordingComparison(unittest.TestCase):
         self.assertEqual(limited["examples"][0]["status"], "unsupported")
         self.assertEqual(limited["examples"][0]["a"]["anchor_frame"], 32)
         self.assertEqual(limited["counts"]["a"]["unmatched"], 0)
+
+    def test_zero_run_needs_an_observable_recovery_to_search_for_a_match(self):
+        samples = np.full(144, 0.25)
+        samples[48:96] = 0
+        sf.write(self.a, samples, 48000)
+        with open_audio(self.a) as source:
+            for stop, status, peer in ((96, "unsupported", "truncated"), (97, "matched", "matched")):
+                result = compare(source.select(), source.select(0, stop), events=True,
+                                 event_tolerance_ms=0).summary()
+                pair, = result["events"]["bases"]["original"]["pairs"]
+                self.assertEqual(pair["by_category"]["zero_run"], {"a": {status: 1}, "b": {peer: 1}})
 
     def test_full_event_index_aborts_instead_of_returning_a_partial_scan(self):
         samples = np.full((4800, 2), 0.125)

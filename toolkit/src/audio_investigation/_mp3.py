@@ -25,14 +25,78 @@ def _layer_iii(header):
     )
 
 
-def is_mp3_candidate(header):
-    return header.startswith(b"ID3") or _layer_iii(header)
+def _packet(header):
+    """Return clock, channels and packet bytes, including any padding byte."""
+    version = (header[1] >> 3) & 3
+    hz = _RATES[version][(header[2] >> 2) & 3]
+    channels = 1 if header[3] >> 6 == 3 else 2
+    index = header[2] >> 4
+    if not index:
+        return hz, channels, None  # Free format requires the probed packet size.
+    # Layer III uses 1152 samples per MPEG-1 packet and 576 for MPEG-2/2.5.
+    length = (144000 * _MPEG1_KBPS[index] if version == 3 else 72000 * _MPEG2_KBPS[index]) // hz
+    return hz, channels, length + ((header[2] >> 1) & 1)
+
+
+def is_mp3_candidate(file, header, *, explicit_raw):
+    if header.startswith(b"ID3"):
+        return True
+    if not _layer_iii(header):
+        return False
+    if not explicit_raw:
+        return True
+    # A plausible sync word also occurs in PCM. For an explicit raw request,
+    # check for packet structure when the header predicts a boundary.
+    _, _, length = _packet(header)
+    fd = file.fileno()
+    if length is None or length == os.fstat(fd).st_size:
+        return True
+    following = os.pread(fd, 4, length)
+    return _layer_iii(following) or following.startswith((b"TAG", b"APET", b"ID3"))
+
+
+def _check_prefix(fd, start, rate, channels):
+    """Account for bytes the demuxer skipped before its first emitted packet."""
+    offset = 0
+    while offset < start:
+        tag = os.pread(fd, 10, offset)
+        if not tag.startswith(b"ID3"):
+            break
+        if (len(tag) != 10 or tag[3] not in (2, 3, 4) or tag[4] == 255
+                or tag[5] & (255 >> tag[3]) or any(b >= 128 for b in tag[6:])):
+            raise AudioError("invalid_data", "Invalid MP3 ID3v2 header")
+        size = 0
+        for byte in tag[6:]:
+            size = size * 128 + byte
+        offset += 10 + size
+        if tag[5] & 0x10:
+            if os.pread(fd, 10, offset) != b"3DI" + tag[3:]:
+                raise AudioError("invalid_data", "Invalid MP3 ID3v2 footer")
+            offset += 10
+    if offset == start:
+        return
+
+    # A seek/delay header occupies exactly one Layer III packet. Only
+    # recognize its signature at the defined offset for this layout.
+    header = os.pread(fd, 4, offset)
+    if _layer_iii(header):
+        hz, count, length = _packet(header)
+        if (hz, count) != (rate, channels):
+            raise AudioError("invalid_data", f"MP3 rate or channel count changed at byte {offset}")
+        if length == start - offset:
+            side_info = (17 if count == 1 else 32) if hz >= 32000 else (9 if count == 1 else 17)
+            packet = os.pread(fd, length, offset)
+            marker = 4 + side_info
+            if (packet[marker:marker + 4] in (b"Xing", b"Info")
+                    or packet[36:42] == b"VBRI\x00\x01"):
+                return
+    raise AudioError("invalid_data", f"Unexplained MP3 prefix before packet at byte {start}")
 
 
 def _check_frames(fd, offset, first_size, rate, channels):
     # FFmpeg can emit a complete block of PCM from a truncated last packet.
-    # Start at the probed audio packet, past any ID3 and Xing/Info headers.
     size = os.fstat(fd).st_size
+    _check_prefix(fd, offset, rate, channels)
     free_length = None
     while offset < size:
         header = os.pread(fd, 4, offset)
@@ -40,24 +104,16 @@ def _check_frames(fd, offset, first_size, rate, channels):
             break
         if not _layer_iii(header):
             raise AudioError("invalid_data", f"Invalid MP3 frame at byte {offset}")
-        version = (header[1] >> 3) & 3
-        hz = _RATES[version][(header[2] >> 2) & 3]
-        count = 1 if header[3] >> 6 == 3 else 2
+        hz, count, length = _packet(header)
         if (hz, count) != (rate, channels):
             raise AudioError("invalid_data", f"MP3 rate or channel count changed at byte {offset}")
-        # Layer III uses 1152 samples per MPEG-1 packet and 576 for MPEG-2/2.5.
-        index = header[2] >> 4
-        padding = (header[2] >> 1) & 1
-        if not index:
+        if length is None:
             # Free-format frames have a fixed unpadded length.
+            padding = (header[2] >> 1) & 1
             if free_length is None:
                 free_length = first_size - padding
-            length = free_length
-        elif version == 3:
-            length = 144000 * _MPEG1_KBPS[index] // rate
-        else:
-            length = 72000 * _MPEG2_KBPS[index] // rate
-        offset += length + padding
+            length = free_length + padding
+        offset += length
     if offset > size:
         raise AudioError("invalid_data", "Truncated final MP3 frame")
 

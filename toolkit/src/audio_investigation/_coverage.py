@@ -1,6 +1,7 @@
 """Half-open source frame coverage, independent of presentation cost."""
 
 from ._checkpoint import encode, hold, saved_render, verified_mix
+from ._render import without_path
 
 
 def _union(intervals):
@@ -31,7 +32,7 @@ def _view(result, condition):
     stages = {op["op"]: op for op in result["operations"]}
     rate = stages["resample"]
     view = dict(
-        source=result["input"]["source"], channels=verified_mix(result)["outputs"],
+        source=without_path(result["input"]["source"]), channels=verified_mix(result)["outputs"],
         condition=condition, rate_hz=rate["output_rate_hz"], speed=rate["speed"],
         translation=stages.get("translate"), gain=stages["gain"]["applied_linear"],
     )
@@ -112,8 +113,11 @@ def coverage(db):
     for row, _, result in _coverage_sections(db):
         view = _view(result, row["condition"])
         group = groups.setdefault(encode(view), dict(
-            **view, requested=[], presented=[], judged=[], numerical=[]
+            **view, source_paths=[], requested=[], presented=[], judged=[], numerical=[]
         ))
+        path = result["input"]["source"]["path"]
+        if path not in group["source_paths"]:
+            group["source_paths"].append(path)
         # A receipt covers the whole copy. Its source selection excludes
         # padding and any rounding beyond the exclusive source stop.
         selection = result["input"]["selection"]
@@ -127,6 +131,8 @@ def coverage(db):
         ))
 
     for group in groups.values():
+        # Preserve the original single-locator field as well as all aliases.
+        group["source"]["path"] = group["source_paths"][0]
         for key in ("requested", "presented", "judged", "numerical"):
             group[key] = _union(group[key])
         requested = group["requested"]

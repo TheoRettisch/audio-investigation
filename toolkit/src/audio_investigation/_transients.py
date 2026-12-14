@@ -228,11 +228,13 @@ class Transients:
                     hit = tail or burst
                     hit["evidence"]["attack_cells_rms_fs"] = levels[i:i + 2].tolist()
                     yield hit
+            # A rejected long run cannot supply a fresh onset on its low plateau.
+            threshold = left * self.drop_factor
             if (origin + i * w < self.next_drop or not levels[i] or left < self.floor
-                    or levels[i] > left * self.drop_factor):
+                    or not (levels[i] <= threshold < levels[i - 1])):
                 continue
             j = i + 1
-            while j < len(levels) and j <= i + 20 and levels[j] <= left * self.drop_factor:
+            while j < len(levels) and j <= i + 20 and levels[j] <= threshold:
                 j += 1
             if j - i < 2 or j - i > 20 or j + 20 > len(levels) or not levels[i:j].all():
                 continue

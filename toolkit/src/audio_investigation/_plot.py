@@ -171,16 +171,23 @@ def _waveform(selection):
 def _cells(indices, center, lower, upper, pixels):
     """Combine centers in the same pixel. Never allocate a full source axis."""
     cuts = [indices.start]
-    for i in range(1, pixels):
+    boundaries = [lower]
+    previous_end = lower
+    for i in range(1, pixels + 1):
         edge = lower + i * (upper - lower) / pixels
-        index = indices.start + bisect_left(indices, edge, key=center)
-        if index != cuts[-1]:
-            cuts.append(index)
-    if cuts[-1] != indices.stop:
-        cuts.append(indices.stop)
-    # Split unoccupied space halfway between the nearest measured centers.
-    boundaries = [(center(i - 1) + center(i)) / 2 for i in cuts[1:-1]]
-    return np.array(cuts), [lower, *boundaries, upper]
+        stop = indices.stop if i == pixels else indices.start + bisect_left(indices, edge, key=center)
+        first = cuts[-1]
+        if stop == first:
+            continue
+        if first != indices.start:
+            # Only split empty space. A midpoint inside an occupied pixel
+            # can round onto its other edge and erase its peak in the PNG.
+            midpoint = (center(first - 1) + center(first)) / 2
+            pixel_start = lower + (i - 1) * (upper - lower) / pixels
+            boundaries.append(max(previous_end, min(midpoint, pixel_start)))
+        previous_end = edge
+        cuts.append(stop)
+    return np.array(cuts), [*boundaries, upper]
 
 
 def _peak_density(grid, columns, rows):
@@ -274,8 +281,8 @@ def _spectrogram(grid):
         grouping=(
             "Group centers in equal intervals over the selection (panel_width_pixels) and "
             "band (panel_height_pixels), left inclusive, final upper edge included. "
-            "Number occupied groups from zero in increasing order. Display boundaries are "
-            "midpoints between adjacent groups' nearest centers, extended to the outer limits."
+            "Number occupied groups from zero in increasing order. Preserve occupied pixels "
+            "and split empty space at the nearest centers' midpoint where possible."
         ),
         display_floor_db=_FLOOR_DB, color_limits_db=[_FLOOR_DB, ceiling],
     )
@@ -346,5 +353,5 @@ def plot(
     except (ArithmeticError, ValueError, RuntimeError) as exc:
         raise AudioError("analysis_failed", f"Cannot plot {kind}: {exc}") from exc
     return investigation_result(
-        selection, method="plot", revision=1, **result, output=output if canvas is not None else None,
+        selection, method="plot", revision=2, **result, output=output if canvas is not None else None,
     )

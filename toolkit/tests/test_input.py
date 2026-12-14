@@ -32,10 +32,10 @@ def extensible(bits, mask, tag):
     return struct.pack("<HHII", 22, bits, mask, tag) + bytes.fromhex("00001000800000aa00389b71")
 
 
-def mp3(rate=48000, channels=1):
+def mp3(rate=48000, channels=1, *, cbr=False):
     return subprocess.check_output([
         "ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"sine=f=850:d=1.1:r={rate}",
-        "-ac", str(channels), "-c:a", "libmp3lame", "-q:a", "2",
+        "-ac", str(channels), "-c:a", "libmp3lame", *(("-b:a", "128k") if cbr else ("-q:a", "2")),
         "-write_xing", "0", "-id3v2_version", "0", "-f", "mp3", "pipe:1",
     ])
 
@@ -254,6 +254,33 @@ class RecordingInput(unittest.TestCase):
         self.path.write_bytes(data[:18] + bytes([data[18] ^ 1]) + data[19:])
         self.assertIn("rate", self.assert_rejected("invalid_data"))
 
+    def test_flac_checks_the_clock_beyond_the_first_frame_even_with_matching_pcm_md5(self):
+        # Three constant blocks of 4096 mono zeros. Both middle frames have
+        # valid header and frame CRCs, and decode to the same PCM words.
+        prefix = bytes.fromhex(
+            "664c6143 80000022 10001000 00000b00000b 0bb800f000003000 "
+            "91ff0dac5df86e798bfef5e573536b08 fff8ca08002800000006bb"
+        )
+        suffix = bytes.fromhex("fff8ca080226000000de4b")
+        inherited = bytes.fromhex("fff8c00001000000006c66")
+        self.path.write_bytes(prefix + inherited + suffix)
+        with open_audio(self.path) as source:
+            self.assertEqual((source.metadata.rate_hz, source.metadata.frame_count), (48000, 12288))
+        other_clock = bytes.fromhex("fff8c90801920000004dc5")
+        self.path.write_bytes(prefix + other_clock + suffix)
+        self.assertIn("rate", self.assert_rejected("invalid_data"))
+
+    def test_flac_follows_subframes_across_stereo_coding_changes_and_embedded_sync(self):
+        # Independent noise, then strongly correlated channels with coded
+        # residuals. The verbatim portion contains a false frame header.
+        words = np.random.default_rng(42).integers(-32768, 32768, (24000, 2), dtype=np.int16)
+        words[20:23, 0] = [-8, -14072, 0]  # ff f8 c9 08 00 00
+        words[16384:, 0] = np.arange(7616) + np.arange(7616) % 17
+        words[16384:, 1] = words[16384:, 0] + 1
+        sf.write(self.path, words, 48000, format="FLAC", subtype="PCM_16")
+        with open_audio(self.path) as source:
+            np.testing.assert_array_equal(source.select().native, words)
+
     def test_big_endian_raw_keeps_bytes_and_supplied_clock(self):
         data = bytes.fromhex("8000 0102 ffff 7fff")
         self.path.write_bytes(data)
@@ -391,6 +418,17 @@ class RecordingInput(unittest.TestCase):
         self.assert_rejected("invalid_raw", raw=RawPCM(48000, 2, "s16le", "interleaved"))
         self.assertEqual(self.path.read_bytes(), data)
 
+    def test_isolated_mp3_sync_word_does_not_override_explicit_pcm(self):
+        data = bytes.fromhex("ff fb 90 00") + bytes(4092)
+        raw = RawPCM(48000, 2, "s16le", "interleaved")
+        self.path.write_bytes(data)
+        with open_audio(self.path, raw=raw) as source:
+            self.assertEqual(source.select(0, 1).native.tolist(), [[-1025, 144]])
+            self.assertEqual(source.metadata.frame_count, 1024)
+        # A second header at the predicted packet boundary is ambiguous.
+        self.path.write_bytes(data[:417] + data[:4] + data[421:])
+        self.assert_rejected("invalid_raw", raw=raw)
+
     def test_wrapped_lossless_uses_inner_coordinates_and_outer_identity(self):
         words = np.array([[1, 2], [-3, 4], [5, -6]], dtype="<i2")
         sf.write(self.path, words, 44100, format="FLAC")
@@ -524,6 +562,18 @@ class RecordingInput(unittest.TestCase):
         self.assertIn("Truncated", self.assert_rejected("invalid_data"))
         self.path.write_bytes(mono + mp3(channels=2))
         self.assertIn("channel", self.assert_rejected("invalid_data"))
+        # FFprobe may start at the suffix, skipping the whole first packet.
+        self.path.write_bytes(mp3(rate=44100, cbr=True)[:417] + mono)
+        self.assert_rejected("invalid_data")
+
+    @requires_mp3
+    def test_tagged_gapless_mp3_keeps_the_decoder_timeline(self):
+        subprocess.run([
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=f=850:d=0.1:r=48000",
+            "-metadata", "title=example", "-c:a", "libmp3lame", "-f", "mp3", self.path,
+        ], check=True)
+        with open_audio(self.path) as source:
+            self.assertEqual((source.metadata.rate_hz, source.metadata.frame_count), (48000, 4800))
 
     @requires_mp3
     def test_mp3_decoder_failures_discard_output(self):

@@ -125,13 +125,22 @@ class Grid:
 
     @property
     def valid(self):
+        return self._valid_rows(self.start, self.end)
+
+    def within(self, first, stop):
+        """Complete rows and taps inside a reference on this grid's clock."""
+        start = (math.ceil(self.position(first)) - self.origin) / self.step
+        end = (math.floor(self.position(stop)) - self.origin) / self.step
+        return self._valid_rows(start, end)
+
+    def _valid_rows(self, start, end):
         # The last tap is floor((k + trim) * step). It must precede the
         # source stop, and the entire nominal cell must also fit.
-        whole = math.floor(self.end)
+        whole = math.floor(end)
         # ceil(position(k - trim)) must be at least the reference start.
-        first_tap = math.floor(self.start - 1 / self.step) + self.trim + 1
-        first = min(whole, max(math.ceil(self.start), first_tap))
-        stop = min(whole, math.ceil(self.end) - self.trim)
+        first_tap = math.floor(start - 1 / self.step) + self.trim + 1
+        first = min(whole, max(math.ceil(start), first_tap))
+        stop = min(whole, math.ceil(end) - self.trim)
         return first, max(first, stop)
 
     def position(self, row):

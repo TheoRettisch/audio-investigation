@@ -168,6 +168,23 @@ class Spectrum(unittest.TestCase):
         self.assertEqual(other["prominent_slices"], 19)
         self.assertAlmostEqual(other["peak_fs"], 0.2, delta=1e-9)
 
+    def test_fractional_first_null_is_inclusive_on_both_sides(self):
+        phase = 2 * np.pi * np.arange(3 * 1323) / 1323
+        samples = 0.25 * (np.sin(28 * phase) + np.sin(32 * phase))
+        # Both lines are exactly 200/3 Hz from 1 kHz. A small shift
+        # brings one inside the tolerance and puts the other outside.
+        for target, statuses in ((1000, {28: "ambiguous", 32: "ambiguous"}),
+                                 (1000.001, {28: "unmatched", 32: "matched"})):
+            item, = self.measure(samples, rate=44100, window_frames=1323, hop_frames=1323,
+                                 fundamental_hz=target, test_alias_hz=44100 - target)["findings"]
+            lines = {line["bin"]: line for line in item["lines"]}
+            self.assertEqual({k: line["harmonic"]["status"] for k, line in lines.items()}, statuses)
+            self.assertEqual({k for k, line in lines.items() if line["interference_candidate"]},
+                             {k for k, status in statuses.items() if status == "unmatched"})
+            self.assertEqual({m["bin"] for m in item["alias"]["matches"]},
+                             {k for k, status in statuses.items() if status != "unmatched"})
+            self.assertEqual(item["alias"]["status"], statuses[32])
+
     def test_fold_considers_lines_beyond_the_summary_and_tests_a_matched_control(self):
         louder = sum(0.05 * sine(f) for f in range(500, 5500, 500))
         samples = np.column_stack((louder + 0.01 * sine(17000), 0.01 * sine(13000)))

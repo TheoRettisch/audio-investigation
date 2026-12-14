@@ -85,6 +85,14 @@ class Events(unittest.TestCase):
         self.assertAlmostEqual(drop["evidence"]["reduction_db"], 40, delta=0.1)
         self.assertGreater(drop["evidence"]["edge_resolution_frames"], 1)
 
+    def test_overlong_drop_cannot_restart_inside_the_low_plateau(self):
+        samples = np.tile([0.25, -0.25], 10000)
+        samples[250 * 48:280 * 48] *= 0.01  # Continues into the next processing block.
+        samples[320 * 48:340 * 48] *= 0.01
+        drops = [h for h in self.scan(samples) if h["category"] == "attenuation"]
+        self.assertEqual([(h["start_frame"], h["stop_frame"]) for h in drops], [(320 * 48, 340 * 48)])
+        self.assertAlmostEqual(drops[0]["evidence"]["reduction_db"], 40)
+
     def test_cropped_fade_has_no_observed_recovery(self):
         hits = self.scan(np.r_[np.linspace(0.5, 0, 4800, endpoint=False), np.zeros(1000)])
         run, = [h for h in hits if h["category"] == "zero_run"]
@@ -122,6 +130,7 @@ class Events(unittest.TestCase):
 
     def test_native_repeat_off_grid_and_single_bit_mismatch(self):
         words = np.random.default_rng(7).integers(2**30, 2**31, 1600, dtype="<i4")
+        words[[1021, 1084]] = 2**31 - 1
         words[1085:1149] = words[1021:1085]
         raw = RawPCM(48000, 1, "s32le", "interleaved")
         for changed in (False, True):
@@ -138,6 +147,8 @@ class Events(unittest.TestCase):
                 self.assertEqual(e["comparison"], "native_signed_words")
                 self.assertEqual(e["previous_frames"], [1021, 1085])
                 self.assertEqual(e["repeated_frames"], [1085, 1149])
+                self.assertEqual(e["ambiguity"], ["consecutive_full_scale_samples"])
+                self.assertEqual(match["demotion"], 2)
 
     def test_sustained_pattern_grouped_across_chunks_at_stored_float_precision(self):
         period = np.sin(np.arange(64) * np.pi / 32)

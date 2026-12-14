@@ -7,9 +7,10 @@ import sys
 
 from . import (
     AudioError, RawPCM, analyze, compare, detect_events, local_output, open_audio,
-    paired_output, plot, plot_comparison, render, render_comparison, spectrum,
+    paired_output, plot, plot_comparison, render_comparison, spectrum,
 )
 from ._comparison_grid import on_side
+from ._render import staged_group
 from ._results import memory_guard, strict_json
 
 
@@ -256,7 +257,7 @@ def _single(args):
         stage = local_output(args.output)
     elif investigation and args.details is not None:
         stage = local_output(args.details)
-    with stage as output, _selection(args) as window:
+    with ExitStack() as outputs, stage as output, _selection(args) as window:
         if args.command == "inspect":
             summary = window.summary()
         elif args.command == "analyze":
@@ -285,12 +286,14 @@ def _single(args):
                     details=output, **grid,
                 ).payload
         else:
-            summary = render(
-                window, args.output, mix=args.weights or args.mix, rate_hz=args.rate_hz,
+            # The output stack exits after the selection's final identity check.
+            summary, = outputs.enter_context(staged_group(
+                [(window, args.output)], mix=args.weights or args.mix, rate_hz=args.rate_hz,
                 speed=args.speed, cue_hz=args.cue_hz, band_hz=args.band_hz,
                 shift_hz=args.shift_hz, gain=args.gain, leading_frames=args.leading_frames,
                 trailing_frames=args.trailing_frames,
-            )
+            ))
+            return strict_json(summary)
     # Finish source validation and buffer stdout before publishing any detail.
     with memory_guard("summary serialization"):
         export = args.command == "analyze" and args.details is not None

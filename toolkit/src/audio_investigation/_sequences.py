@@ -85,7 +85,8 @@ class Repeats:
             lower = -self.view._full_scale
             upper = self.view._full_scale - 1
         at_limit = (values <= lower) | (values >= upper)
-        return bool(np.any(at_limit[:-1] & at_limit[1:]))
+        # The preceding copy ends immediately before this copy starts.
+        return bool((at_limit[-1] and at_limit[0]) or np.any(at_limit[:-1] & at_limit[1:]))
 
     def _match(self, a, b, d, diversity, at_limit):
         flags = []

@@ -322,6 +322,8 @@ class Run:
         if self._local_attempt(item_id, attempt_id)["state"] != "reserved":
             hold("Transfer requires a matching unused reservation")
         result = saved_render(self._db, self._item(item_id))
+        if "segments" not in result:
+            verified_mix(result)
         Size.from_render(result)
         return Path(result["output"]["path"])
 
