@@ -4,7 +4,7 @@
 checking what you hear against the original samples. Start with “What do you
 hear?” and follow up with “Where exactly does that second tick start?”
 
-[**Version 0.1.0**](docs/releases/v0.1.0.md) supports file inspection,
+[**Version 0.1.1**](docs/releases/v0.1.1.md) supports file inspection,
 [signal measurements](#measure-a-passage), [event detection](skill/references/artifacts.md),
 [spectra and plots](skill/references/spectra.md), [recording comparison](#compare-two-recordings),
 listening copies, native presentation, concealed trials and temporary

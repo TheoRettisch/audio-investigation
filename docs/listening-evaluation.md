@@ -662,6 +662,23 @@ The WSL environment used Python 3.14.4, NumPy 2.5.5, SciPy 1.18.1,
 SoundFile 0.14.0, libsndfile 1.2.2, Matplotlib 3.11.2, Zstandard 0.26.0,
 FFmpeg and FFprobe 8.0.1, Node 24.18.0 and OpenSpec 2.2.0.
 
+### Version 0.1.1 packaging checks on 14 December 2026
+
+The [0.1.1 package](releases/v0.1.1.md) uses the toolkit code at `e655bb1`.
+These checks used temporary installations with the same WSL dependency
+versions as the [0.1.0 checks](#version-010-packaging-checks-on-13-december-2026).
+
+- The wheel passed 197 toolkit tests, 16 installed skill caller tests
+  and 23 calibration tests without skips. The caller tests simulated
+  delivery. This run included no live listening or holdout recordings.
+- The wheel and editable install both passed `pip check`. Outside the
+  checkout, the [Python and CLI crop checks](#check-the-installed-tools-independently)
+  matched the stored PCM words on both installs. Both CLIs returned
+  identical event results for channel 2 of `clip.wav`, reporting toolkit
+  `0.1.1` and event revision 2. Both input hashes were unchanged.
+- All 17 OpenSpec specifications and the active change passed strict
+  validation.
+
 ## Compare event positions
 
 **Coordinator procedure.** Keep this section, the generator, keys, measurements
