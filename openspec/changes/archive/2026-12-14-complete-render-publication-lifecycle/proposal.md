@@ -29,7 +29,7 @@ None.
 
 ## Impact
 
-First in the review sequence. Changes are local to the [renderer](../../../toolkit/src/audio_investigation/_render.py),
+First in the review sequence. Changes are local to the [renderer](../../../../toolkit/src/audio_investigation/_render.py),
 public Python exports, toolkit examples and focused render tests. Reuse
 the current source checks and publication machinery. Keep the CLI and
 matched comparison exports compatible. Checkpoint-backed preparation

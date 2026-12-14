@@ -2,7 +2,7 @@
 
 ## Context
 
-The [renderer](../../../toolkit/src/audio_investigation/_render.py) stages
+The [renderer](../../../../toolkit/src/audio_investigation/_render.py) stages
 and verifies each WAV before linking it to its destination. Today
 `render_group()` exits `staged_group()` inside the caller's source
 contexts. The CLI keeps that same stage open on an outer exit stack
@@ -27,7 +27,7 @@ opens, each with its own validation obligation.
 
 Checking each source only as its copy finishes misses changes during
 later encodes. Reopening files would discard the identity captured
-by [open_audio](../../../toolkit/src/audio_investigation/_input.py).
+by [open_audio](../../../../toolkit/src/audio_investigation/_input.py).
 Let failures unwind the staging stack before any call to `_publish()`.
 
 ### Offer an outer context for callers that need final validation
@@ -61,7 +61,7 @@ the output context. Source checks happen while files are open.
 
 Reuse destination preflight, verified staging, no-replace links and
 identity-checked rollback. Keep the existing cleanup warning after
-successful publication. The [listening helper](../../../skill/scripts/listen.py)
+successful publication. The [listening helper](../../../../skill/scripts/listen.py)
 needs published copies to register each item and preserve a committed
 prefix on interruption. It retains immediate rendering with the new
 source check. Keep the matched-pair and CLI lifetimes intact.
