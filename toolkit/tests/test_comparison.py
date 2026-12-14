@@ -247,6 +247,38 @@ class RecordingComparison(unittest.TestCase):
         withheld(x, rng.uniform(-0.25, 0.25, len(x)), 50, "unreliable", "weak_correlation")
         withheld(burst, burst, 10, "unreliable", "insufficient_agreement")
 
+    def test_nearly_periodic_peaks_keep_signed_order_on_each_overlap(self):
+        # A four-frame cycle inverted at +7 gives peaks of alternating sign
+        # at every odd lag. Small variations distinguish the placements.
+        a = np.tile([8192, 8192, -8192, -8192], 192)
+        a += np.random.default_rng(42).integers(-4, 5, len(a))
+        b = -np.roll(a, 7)
+        # Make A subnormal so scaling it requires more than a finite multiplier.
+        samples = np.column_stack((a * 2.0**-1040, b * 2.0**-15))
+        sf.write(self.a, samples, 48000, subtype="DOUBLE")
+        with open_audio(self.a) as source, patch(
+            "audio_investigation._comparison_grid.block_frames", return_value=113
+        ):
+            result = compare(source.select(channels=[0]), source.select(channels=[1]),
+                             timing="align", max_lag_frames=95)
+
+        timing = result.summary()["timing"]
+        intervals = [(0, 768), (0, 256), (256, 512), (512, 768)]
+        for region, (first, stop) in zip([timing, *timing["regions"]], intervals, strict=True):
+            # Use the well-scaled originals and each placement's actual pairs.
+            scores = {}
+            for lag in range(-95, 96, 2):
+                lo, hi = max(first, -lag), min(stop, len(b) - lag)
+                scores[lag] = np.corrcoef(a[lo:hi], b[lo + lag:hi + lag])[0, 1]
+            ranked = sorted(scores, key=lambda lag: -abs(scores[lag]))
+            peaks = [region["best"], *region["alternatives"]]
+            self.assertEqual(region["status"], "ambiguous")
+            self.assertNotIn("tied_peak", region["reasons"])
+            self.assertEqual([p["lag_frames"] for p in peaks], ranked[:5])
+            self.assertEqual(region["omitted_peaks"], len(ranked) - len(peaks))
+            for peak in peaks:
+                self.assertAlmostEqual(peak["correlation"], scores[peak["lag_frames"]], delta=1e-12)
+
     def test_quieter_conflicting_third_vetoes_a_strong_global_peak(self):
         x = np.random.default_rng(82).uniform(-0.25, 0.25, 3000)
         x[2000:] *= 0.2

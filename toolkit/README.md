@@ -759,6 +759,12 @@ uniqueness. At least two thirds of the A reference must independently
 support the same sign and a delay within one frame of the overall peak.
 An informative conflicting third vetoes alignment.
 
+The search directly rechecks close scores, uncertain variances and
+reported peaks. Nearby lags share bounded reads, but each uses its own
+overlap and centred samples. On repetitive material every eligible lag
+may need a recheck, both overall and in each third. A wider search can
+therefore take proportionally longer even when the result is ambiguous.
+
 For a refusal example, take two identical mono recordings of a varying, repeating
 16-frame pattern, each 2400 frames long.
 

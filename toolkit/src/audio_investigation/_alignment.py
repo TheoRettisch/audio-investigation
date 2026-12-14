@@ -5,7 +5,7 @@ import math
 import numpy as np
 
 from ._comparison_grid import on_side, overlap, paired_blocks
-from ._levels import Power, _missing
+from ._levels import _missing
 from ._statistics import Correlations
 
 
@@ -18,6 +18,8 @@ _MAX_DEVIATION = 1
 _PEAK_LIMIT = 5
 # Resolve small numerical differences conservatively after direct remeasurement.
 _TOL = 1e-12
+_RECHECK_BATCH = 64
+_FLOAT = np.finfo(float)
 
 
 def _native_range(selection):
@@ -28,15 +30,20 @@ def _native_range(selection):
     return low, high
 
 
+def _reference_rows(grid, start, stop):
+    values = np.empty(stop - start)
+    for row in range(start, stop, grid.block_size):
+        end = min(row + grid.block_size, stop)
+        values[row - start:end - start] = grid.read(row, end)[:, 0]
+    return values
+
+
 def _centred(grid, start, stop, bounds, extrema):
     """Scale before centring, preserving small variations around a large DC."""
     low, high = bounds
     exponent = math.frexp(max(abs(low), abs(high)))[1]
     centre = (math.ldexp(low, -exponent) + math.ldexp(high, -exponent)) / 2
-    values = np.empty(stop - start)
-    for row in range(start, stop, grid.block_size):
-        end = min(row + grid.block_size, stop)
-        values[row - start:end - start] = grid.read(row, end)[:, 0]
+    values = _reference_rows(grid, start, stop)
     extrema[0] = min(extrema[0], float(values.min()))
     extrema[1] = max(extrema[1], float(values.max()))
     return np.ldexp(values, -exponent) - centre
@@ -49,16 +56,65 @@ def _sums(values, starts, stops):
     return prefix[stops] - prefix[starts]
 
 
+class _PairMoments(Correlations):
+    """Keep Power's per-channel scaling without computing unused levels."""
+
+    def __init__(self):
+        super().__init__(2)
+        self.peak = np.zeros(2)
+        self.exponent = np.zeros(2, dtype=int)
+
+    def add(self, x, y, count):
+        self.peak = np.maximum(self.peak, [np.abs(x).max(), np.abs(y).max()])
+        exponent = np.frexp(self.peak)[1]
+        # Scale straight into contiguous columns. Shift samples individually
+        # if the multiplier itself would be subnormal or overflow.
+        pair = np.empty((len(x), 2), order="F")
+        for i, samples in enumerate((x, y)):
+            shift = -int(exponent[i])
+            if _FLOAT.minexp <= shift < _FLOAT.maxexp:
+                np.multiply(samples, math.ldexp(1.0, shift), out=pair[:, i])
+            else:
+                np.ldexp(samples, shift, out=pair[:, i])
+        self.update(pair, self.exponent - exponent, count)
+        self.exponent = exponent
+
+
 def paired_correlation(a, b, first, stop, lag, columns=(0, 0)):
     """Measure one lag with centred paired moments on just its own support."""
-    power, moments = Power(2), Correlations(2)
+    moments = _PairMoments()
     count = 0
     for x, y in paired_blocks(a, b, first, stop, lag):
-        samples = np.column_stack((x[:, columns[0]], y[:, columns[1]]))
-        scaled, shift = power.update(samples, np.abs(samples))
-        moments.update(scaled, shift, count)
-        count += len(samples)
+        moments.add(x[:, columns[0]], y[:, columns[1]], count)
+        count += len(x)
     return moments.coefficient(1)
+
+
+def _blocks_at(grid, rows, lengths):
+    """Share a reference read across overlapping blocks, keeping each slice exact."""
+    first = int(rows.min())
+    values = _reference_rows(grid, first, int((rows + lengths).max()))
+    return [values[i:i + n] for i, n in zip(rows - first, lengths)]
+
+
+def _direct_scores(a, b, lags, starts, ends):
+    """Remeasure nearby lags with independent centred moments and scales."""
+    size = min(a.block_size, b.block_size)
+    counts = ends - starts
+    moments = [_PairMoments() for _ in lags]
+    # Advance from each lag's own start, as in paired_blocks. Changing
+    # the reduction boundaries can reorder nearly tied peaks.
+    for offset in range(0, int(counts.max()), size):
+        active = np.flatnonzero(counts > offset)
+        rows = starts[active] + offset
+        lengths = np.minimum(counts[active] - offset, size)
+        with on_side("A"):
+            x = _blocks_at(a, rows, lengths)
+        with on_side("B"):
+            y = _blocks_at(b, rows + lags[active], lengths)
+        for i, left, right in zip(active, x, y):
+            moments[i].add(left, right, offset)
+    return [m.coefficient(1) for m in moments]
 
 
 def _scores(a, b, bounds, lags, starts, ends):
@@ -105,12 +161,15 @@ def _scores(a, b, bounds, lags, starts, ends):
                       / np.sqrt(vx[stable] * vy[stable]))
     checked = np.zeros(len(lags), dtype=bool)
 
-    def recheck(indices):
-        for i in indices:
-            if not checked[i]:
-                score = paired_correlation(a, b, int(starts[i]), int(ends[i]), int(lags[i]))
-                scores[i] = np.nan if score is None else score
-                checked[i] = True
+    def recheck(pending):
+        while len(pending):
+            # Bound both the number of accumulators and the read span.
+            # A lag span below one block needs at most two blocks per side.
+            batch = pending[:_RECHECK_BATCH]
+            batch = batch[lags[batch] - lags[batch[0]] < size]
+            scores[batch] = _direct_scores(a, b, lags[batch], starts[batch], ends[batch])
+            checked[batch] = True
+            pending = pending[len(batch):]
 
     recheck(np.flatnonzero(~stable | ~np.isfinite(scores) | (np.abs(scores) > 1)))
     # Re-evaluate the winner, close alternatives, cutoff cases and runner-up.
@@ -123,9 +182,10 @@ def _scores(a, b, bounds, lags, starts, ends):
         candidates = ((gap < 1e-6) | (np.abs(gap - _MARGIN) < 1e-6)
                       | (np.abs(strength - MIN_STRENGTH) < 1e-6))
         candidates[_peaks(scores)[:_PEAK_LIMIT]] = True
-        if not (candidates & ~checked).any():
+        pending = np.flatnonzero(candidates & ~checked)
+        if not len(pending):
             break
-        recheck(np.flatnonzero(candidates))
+        recheck(pending)
     return scores
 
 
