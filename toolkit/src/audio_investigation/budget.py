@@ -102,6 +102,7 @@ class Balance:
     policy: Policy = Policy()
     outside_bytes: int = 0
     audio_too_large: bool = False
+    outside_unknown: bool = False
 
     def __post_init__(self):
         _count(self.charged, "Charged bytes")
@@ -120,7 +121,7 @@ class Balance:
             fits = total <= self.policy.ceiling_bytes
         else:
             raise AudioError("invalid_budget", "Choose ordinary, finish or retry work")
-        return fits and not self.audio_too_large and total <= MAX_DECODED_BYTES
+        return fits and not self.audio_too_large and not self.outside_unknown and total <= MAX_DECODED_BYTES
 
 
 def forecast(

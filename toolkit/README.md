@@ -1650,11 +1650,14 @@ compaction provides no evidence of a fresh allowance.
    added outside the ledger since initialization. Exclude the initial
    reconciliation and ledger attempts. Equal totals are safe to repeat and
    decreases are refused. `ledger.balance().projected(0)` includes charges,
-   reservations and this outside total. Pause if the history is uncertain.
+   reservations and this outside total. Use `ledger.reconcile_outside(None)`
+   to persist a hold for unknown usage. It retains the last known total.
+   Clear `outside_unknown` only with a reconciled total at least that large.
    To adjust future decisions, import
    `Policy` from `audio_investigation.budget` and call, for example,
    `ledger.set_policy(Policy(16 * MIB, 20 * MIB))`. Previous attempts
-   retain their policy and cost.
+   retain their policy and cost. The installed skill also applies its own
+   20/25 MiB upper bounds via `policy_limit` on handoff, reserve and dispatch.
 3. Use opaque `uuid4().hex` IDs. Save the run, batch, item, ledger and
    fresh attempt IDs in the investigation before reserving. Call
    `ledger.reserve(run_id, batch_id, {item_id: (attempt_id, result)}, max_transport_bytes=4 * MIB)`
@@ -1765,6 +1768,11 @@ and subsequent opens. This preserves old obligations and still requires a
 known destination balance. A retry new to that ledger uses its ordinary
 allowance.
 
+After a size failure in a prior conversation, continuation requires a
+destination initialized with `verified_fresh=True` or independent confirmation
+via `verified_isolated=True` as above. Older ledgers preserve their charges
+and holds on upgrade but lack a record of initial isolation.
+
 With a transfer limit, `handoff` offers pending items that fit together
 against the current balance, skipping items that exceed either limit.
 The installed helper uses 1 MiB per base64 payload. Planning reserves
@@ -1840,6 +1848,7 @@ later export. Use its `code` for program logic and `message` for details.
 | `invalid_render` | Check the mix, speed, rate, band, gain, padding and WAV size. Use a new destination for every copy. |
 | `invalid_budget` | Check the integer frame counts, overlap, byte limits and work purpose. |
 | `accounting_hold` | Withhold presentation. Check the conversation binding, private storage and attempt history. Offline preparation remains available. |
+| `dispatch_deferred` | The budget check refused this call before dispatch and released its reservation. Check the balance and resolve any hold before resuming. |
 | `checkpoint_hold` | Stop dispatch. Check the run handle, writer lock, evidence and storage. Reopen and reconcile unconfirmed writes before retrying. |
 
 ## Run the tests

@@ -14,13 +14,14 @@ import shutil
 import sys
 from uuid import uuid4
 
-from audio_investigation import RawPCM, candidate_selection, compare, render_group
-from audio_investigation.budget import MIB, Size, forecast, split
+from audio_investigation import AudioError, RawPCM, candidate_selection, compare, render_group
+from audio_investigation.budget import MIB, Policy, Size, forecast, split
 from audio_investigation.ledger import Ledger
 from audio_investigation.recovery import Run
 
 
 MAX_TRANSPORT = MIB
+SKILL_POLICY = Policy()
 CHUNK = 24576  # base64 characters, aligned to three-byte input groups
 _UNSET = object()
 
@@ -286,7 +287,8 @@ def reserve(run, items, finish=False):
     tickets = []
     with ExitStack() as rollback:
         for item in items:
-            attempt = run.reserve(item, max_transport_bytes=MAX_TRANSPORT, finish=finish)
+            attempt = run.reserve(item, max_transport_bytes=MAX_TRANSPORT, finish=finish,
+                                  policy_limit=SKILL_POLICY)
             if attempt is None:
                 return dict(deferred=True)
             rollback.callback(run.end, item, attempt, "pre_call_rejected")
@@ -356,12 +358,17 @@ def main(action, request):
     isolated = request.pop("verified_isolated", False)
     if action in ("reserve", "chunk", "dispatch", "reject", "resume") or "ledger" in request:
         ledger = Ledger.current(expected_id=request.pop("ledger"))
-        if action == "reserve" and ledger.balance().audio_too_large:
-            return dict(audio_too_large=True)
+        if action == "reserve":
+            balance = ledger.balance()
+            if balance.audio_too_large:
+                return dict(audio_too_large=True)
+            if balance.outside_unknown:
+                return dict(outside_unknown=True)
     opener = Run.resume if action == "resume" else Run.open
     with opener(handle, verified_isolated=isolated) as run:
         if action == "resume":
-            return run.handoff(max_transport_bytes=MAX_TRANSPORT, finish=request.get("finish", False))
+            return run.handoff(max_transport_bytes=MAX_TRANSPORT, finish=request.get("finish", False),
+                               policy_limit=SKILL_POLICY)
         if action == "review" and run.protected:
             return review(run)
         if action == "sighted-review":
@@ -373,8 +380,14 @@ def main(action, request):
         if action == "chunk":
             return chunk(run, **request)
         if action == "dispatch":
-            run.dispatch(request["item"], request["attempt"])
-            return request
+            item, attempt = request["item"], request["attempt"]
+            try:
+                run.dispatch(item, attempt, policy_limit=SKILL_POLICY)
+            except AudioError as exc:
+                if exc.code != "dispatch_deferred":
+                    raise
+                return dict(deferred=True)
+            return dict(item=item, attempt=attempt, dispatched=True)
         if action == "reject":
             for pair in request["pairs"]:
                 run.end(pair["item"], pair["attempt"], "pre_call_rejected")

@@ -22,10 +22,13 @@ Check for `audio_too_large: true`. If persistence is uncertain, report it
 and keep the hold. Never mark the destination ledger for a source error.
 Keep the checkpoint and every possible call charged. An error establishes
 no receipt or answer. Offer a [user-initiated handoff](#handoff-and-cleanup)
-to a verified isolated conversation without old audio. Resume fewer pending
-items there. If a clip itself is too large, use shorter passages within
-the requested scope in sighted work. Leave concealed changes to the
-coordinator. Preserve unresolved items and retry limits.
+to a verified isolated conversation without old audio. A destination
+initialized with `verified_fresh` records this check. For an older or
+reconciled ledger, verify isolation independently before including
+`"verified_isolated":true` in both `resume` and the JS presentation request.
+Resume fewer pending items there. If a clip itself is too large, use shorter
+passages within the requested scope in sighted work. Leave concealed
+changes to the coordinator. Preserve unresolved items and retry limits.
 
 ## Follow-ups after compaction
 
@@ -122,9 +125,10 @@ split both members at shared boundaries and keep one gain. For shorter
 windows on one 48 kHz recording, use e.g.
 `"window_frames":96000,"overlap_frames":24000`. Place suspect events
 around 0.5–1 s into a window when useful.
-Every overlapping frame costs again. If the caller reports a deferral,
-no native call ran. Resume to check which items still fit. An unconfirmed
-reservation requires reconciliation before proceeding.
+Every overlapping frame costs again. A confirmed dispatch deferral releases
+the withheld item's reservation. Check the balance and resolve any hold
+before resuming. Unconfirmed reservations or dispatches still require
+reconciliation.
 
 To finish a batch already charged in this conversation, include
 `"finish":true` on both `resume` and the JS request. This limits the offer

@@ -61,6 +61,8 @@
   const tickets = await call("reserve", {items: wanted, finish})
   if (tickets?.audio_too_large === true)
     throw Error("audio_too_large. Stop here. Continue in a fresh conversation.")
+  if (tickets?.outside_unknown === true)
+    throw Error("Outside audio unknown. Stop and reconcile before listening.")
   if (tickets?.deferred === true)
     throw Error("Listening deferred by budget or transfer limit. Resume to check for fitting items.")
   check(Array.isArray(tickets) && tickets.length === wanted.length)
@@ -92,7 +94,11 @@
   for (const [i, pair] of pairs.entries()) {
     // Once marker persistence is uncertain, recovery owns the charge.
     const marker = await call("dispatch", pair)
-    check(marker.item === pair.item && marker.attempt === pair.attempt)
+    if (marker?.deferred === true) {
+      if (i + 1 < pairs.length) await call("reject", {pairs: pairs.slice(i + 1)})
+      throw Error("Listening dispatch deferred. Check the conversation balance before continuing.")
+    }
+    check(marker?.dispatched === true && marker.item === pair.item && marker.attempt === pair.attempt)
     show(pair)
     try {
       await emit("data:audio/wav;base64," + payloads[i])

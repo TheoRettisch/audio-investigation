@@ -47,8 +47,17 @@ see conversation history. A local file or path alone adds nothing. Count
 each actual inclusion once, even if the same recording appears again.
 Estimate decoded frames × channels × 4 bytes, using a reliable upper bound
 if needed. Never substitute compressed bytes, base64 size or token count.
-If the amount or prior accounting is uncertain, stop and follow
-[recovery](recovery.md). Keep concealed identities private.
+If the amount or prior accounting is uncertain, stop. With a confirmed
+ledger ID, record the uncertainty so it survives compaction and other runs.
+
+```bash
+"${listen[@]}" outside '{"ledger":"ID","outside_bytes":null}'
+```
+
+While `outside_unknown` is true, keep listening paused until you can
+reconcile the cumulative total below or [continue in isolation](recovery.md).
+The last known bytes remain counted. A missing ledger or failed write
+also requires a hold. Keep concealed identities private.
 
 For audio added outside this ledger since initialization, report the
 **cumulative** `outside_bytes` before planning or dispatch. Exclude usage
@@ -63,7 +72,8 @@ Confirm the saved total. Repeating the same total is safe. Never reduce it
 after compaction. If `audio_too_large` is true, [stop here](recovery.md#audio-size-failure).
 Project `charged + reserved + outside_bytes` plus proposed audio, counting
 overlap and padding. Ordinary work stays below 20 MiB. Only finishing
-underway batches or necessary retries may reach 25 MiB.
+underway batches or necessary retries may reach 25 MiB. Respect any
+stricter ledger policy. A larger toolkit policy cannot raise these limits.
 
 The [Responses API limits](https://developers.openai.com/api/docs/guides/audio-understanding#formats-and-limits)
 also apply as planning checks. Each WAV must fit 20 minutes and a 50 MiB

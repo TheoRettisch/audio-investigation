@@ -581,6 +581,8 @@ class Presentation(unittest.TestCase):
         self.assertEqual(self.ledger.balance().charged, 32000)
 
     def test_outside_audio_invalidates_dispatch_and_persists_across_runs(self):
+        # A toolkit policy can be looser than the installed skill's limits.
+        self.ledger.set_policy(Policy(80 * MIB, 90 * MIB))
         self.prepare()
         request = dict(ledger=self.ledger.ledger_id, outside_bytes=20 * MIB - 48000)
 
@@ -590,19 +592,47 @@ class Presentation(unittest.TestCase):
             return result
 
         result = self.present(change=after_reserve)
-        self.assertIn("dispatch", result["error"])
+        self.assertIn("dispatch deferred", result["error"])
         self.assertFalse(result["calls"])
+        with Run.resume(self.handle) as run:
+            row, = run.attempts()
+            self.assertEqual(row["outcome"], "pre_call_rejected")
+            self.assertEqual(run.pending(), tuple(self.items))
         balance = listen.main("outside", request)
         self.assertEqual(balance["outside_bytes"], 20 * MIB - 48000)
-        self.assertEqual(balance["reserved"], 48000)
+        self.assertEqual((balance["reserved"], balance["charged"]), (0, 0))
         with self.assertRaisesRegex(AudioError, "reduce"):
             listen.main("outside", dict(request, outside_bytes=0))
-        with Run.open(self.handle) as run:
-            row, = run.attempts()
-            run.end(row["item_id"], row["attempt_id"], "pre_call_rejected")
+        original = self.handle, self.items
         self.prepare()
+        handoff = listen.main("resume", dict(handle=self.handle, ledger=self.ledger.ledger_id))
+        self.assertFalse(handoff["items"])
         self.assertIn("deferred", self.present()["error"])
         self.assertEqual(self.ledger.balance().projected(0), 20 * MIB - 48000)
+
+        # A retry of the original item would exceed the skill ceiling by one frame.
+        self.handle, self.items = original
+        self.ledger.reconcile_outside(25 * MIB - 48000 + 4)
+        self.assertIn("deferred", self.present()["error"])
+
+    def test_unknown_outside_audio_holds_until_reconciled_without_losing_prior_usage(self):
+        self.prepare()
+        request = dict(ledger=self.ledger.ledger_id, outside_bytes=960000)
+        listen.main("outside", request)
+        listen.main("outside", dict(request, outside_bytes=None))
+        balance = listen.main("balance", {})
+        self.assertTrue(balance["outside_unknown"])
+        self.assertEqual(balance["outside_bytes"], 960000)
+        handoff = listen.main("resume", dict(handle=self.handle, ledger=balance["ledger"]))
+        self.assertFalse(handoff["items"])
+        held = self.present()
+        self.assertIn("Outside audio unknown", held["error"])
+        self.assertFalse(held["calls"])
+        with self.assertRaisesRegex(AudioError, "reduce"):
+            listen.main("outside", dict(request, outside_bytes=0))
+        self.assertTrue(self.ledger.balance().outside_unknown)
+        listen.main("outside", request)
+        self.assertEqual(self.present()["calls"], [24044])
 
     def test_size_error_holds_conversation_and_keeps_pending_work_for_isolation(self):
         self.prepare()
@@ -617,6 +647,11 @@ class Presentation(unittest.TestCase):
         blocked = self.present()
         self.assertIn("audio_too_large", blocked["error"])
         self.assertFalse(blocked["calls"])
+        with patch.dict(os.environ, CODEX_THREAD_ID="fork"):
+            self.ledger = Ledger.initialize(reconciled_bytes=48000)
+            with self.assertRaisesRegex(AudioError, "isolation"):
+                listen.main("resume", dict(handle=self.handle, ledger=self.ledger.ledger_id))
+            self.assertFalse(self.present()["calls"])
         with patch.dict(os.environ, CODEX_THREAD_ID="isolated"):
             self.ledger = Ledger.initialize(verified_fresh=True)
             handoff = listen.main("resume", dict(handle=self.handle, ledger=self.ledger.ledger_id))

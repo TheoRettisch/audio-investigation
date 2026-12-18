@@ -1,7 +1,7 @@
 """Private, conversation-wide SQLite accounting for native listening."""
 
 from contextlib import closing, contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import hashlib
 import os
 from pathlib import Path
@@ -95,9 +95,7 @@ def _transaction(expected_id, *, create=False, thread=None):
                     _opaque(ledger_id)
                     if expected_id is not None and ledger_id != expected_id:
                         _hold("Conversation ledger conflicts with the expected history")
-                    # Upgrade pre-context ledgers under the same lock as the binding check.
-                    if db.execute("PRAGMA user_version").fetchone()[0] == 0:
-                        _add_context(db)
+                    _upgrade(db)
                     yield db, ledger_id
     except FileExistsError as exc:
         raise AudioError("accounting_hold", "Ledger already exists. Recover its balance") from exc
@@ -107,22 +105,36 @@ def _transaction(expected_id, *, create=False, thread=None):
         ) from exc
 
 
-def _add_context(db):
-    db.execute("""ALTER TABLE conversation ADD COLUMN outside_bytes
-                  INTEGER NOT NULL DEFAULT 0 CHECK(outside_bytes >= 0)""")
-    db.execute("""ALTER TABLE conversation ADD COLUMN audio_too_large
-                  INTEGER NOT NULL DEFAULT 0 CHECK(audio_too_large IN (0, 1))""")
-    db.execute("PRAGMA user_version = 1")
+def _upgrade(db):
+    """Upgrade under the binding lock. Old ledgers cannot attest to fresh isolation."""
+    version, = db.execute("PRAGMA user_version").fetchone()
+    if version == 0:
+        db.execute("""ALTER TABLE conversation ADD COLUMN outside_bytes
+                      INTEGER NOT NULL DEFAULT 0 CHECK(outside_bytes >= 0)""")
+        db.execute("""ALTER TABLE conversation ADD COLUMN audio_too_large
+                      INTEGER NOT NULL DEFAULT 0 CHECK(audio_too_large IN (0, 1))""")
+    if version < 2:
+        db.execute("""ALTER TABLE conversation ADD COLUMN verified_fresh
+                      INTEGER NOT NULL DEFAULT 0 CHECK(verified_fresh IN (0, 1))""")
+        db.execute("""ALTER TABLE conversation ADD COLUMN outside_unknown
+                      INTEGER NOT NULL DEFAULT 0 CHECK(outside_unknown IN (0, 1))""")
+        db.execute("PRAGMA user_version = 2")
+    elif version > 2:
+        _hold("Unknown ledger version. Reconcile usage")
 
 
-def _balance(db):
-    prior, ordinary, ceiling, outside, blocked = db.execute(
-        """SELECT prior_bytes, ordinary_bytes, ceiling_bytes, outside_bytes, audio_too_large
-           FROM conversation"""
+def _balance(db, *, policy=None, policy_limit=None):
+    prior, ordinary, ceiling, outside, blocked, unknown = db.execute(
+        """SELECT prior_bytes, ordinary_bytes, ceiling_bytes, outside_bytes,
+                  audio_too_large, outside_unknown FROM conversation"""
     ).fetchone()
+    policy = policy or Policy(ordinary, ceiling)
+    if policy_limit is not None:
+        policy = Policy(min(policy.ordinary_bytes, policy_limit.ordinary_bytes),
+                        min(policy.ceiling_bytes, policy_limit.ceiling_bytes))
     totals = dict(db.execute("SELECT status, SUM(estimated_bytes) FROM attempts GROUP BY status"))
     return Balance(prior + totals.get("charged", 0), totals.get("reserved", 0),
-                   Policy(ordinary, ceiling), outside, bool(blocked))
+                   policy, outside, bool(blocked), bool(unknown))
 
 
 def _charged_batches(db, run_id):
@@ -152,10 +164,13 @@ class Ledger:
             _hold("Verify fresh isolation or reconcile all prior usage before listening")
         ledger = cls(uuid4().hex)
         with _transaction(ledger.ledger_id, create=True) as (db, thread):
-            db.execute("INSERT INTO conversation VALUES (?, ?, ?, ?, ?)", (
+            _upgrade(db)
+            db.execute("""INSERT INTO conversation
+                          (ledger_id, thread_hash, prior_bytes, ordinary_bytes, ceiling_bytes, verified_fresh)
+                          VALUES (?, ?, ?, ?, ?, ?)""", (
                 ledger.ledger_id, thread, prior, policy.ordinary_bytes, policy.ceiling_bytes,
+                verified_fresh,
             ))
-            _add_context(db)
         return ledger
 
     @classmethod
@@ -168,13 +183,20 @@ class Ledger:
         with _transaction(self.ledger_id) as (db, _):
             return _balance(db)
 
-    def reconcile_outside(self, outside_bytes):
-        """Cumulative outside audio since initialization, excluding this ledger's attempts."""
-        _count(outside_bytes, "Outside audio bytes")
+    def _verified_fresh(self):
         with _transaction(self.ledger_id) as (db, _):
-            if outside_bytes < _balance(db).outside_bytes:
-                _hold("Cannot reduce recorded outside audio. Reconcile usage")
-            db.execute("UPDATE conversation SET outside_bytes=?", (outside_bytes,))
+            return bool(db.execute("SELECT verified_fresh FROM conversation").fetchone()[0])
+
+    def reconcile_outside(self, outside_bytes):
+        """Record a cumulative outside total, or hold on None until reconciled."""
+        with _transaction(self.ledger_id) as (db, _):
+            if outside_bytes is None:
+                db.execute("UPDATE conversation SET outside_unknown=1")
+            else:
+                _count(outside_bytes, "Outside audio bytes")
+                if outside_bytes < _balance(db).outside_bytes:
+                    _hold("Cannot reduce recorded outside audio. Reconcile usage")
+                db.execute("UPDATE conversation SET outside_bytes=?, outside_unknown=0", (outside_bytes,))
             return _balance(db)
 
     def mark_audio_too_large(self):
@@ -184,7 +206,7 @@ class Ledger:
             return _balance(db)
 
     @contextmanager
-    def _dispatch(self, run_id, item_id, attempt_id):
+    def _dispatch(self, run_id, item_id, attempt_id, policy_limit):
         """Keep outside usage and holds stable through the checkpoint marker."""
         with _transaction(self.ledger_id) as (db, _):
             row = db.execute("""
@@ -194,10 +216,8 @@ class Ledger:
             if row is None:
                 _hold("Dispatch requires a matching unused reservation")
             # The reservation is already included. Retain its original policy.
-            balance = replace(_balance(db), policy=Policy(row[1], row[2]))
-            if not balance.allows(0, purpose=row[0]):
-                _hold("Conversation audio no longer permits dispatch")
-            yield
+            balance = _balance(db, policy=Policy(row[1], row[2]), policy_limit=policy_limit)
+            yield balance.allows(0, purpose=row[0])
 
     def set_policy(self, policy):
         """Change future decisions. Existing reservations keep their original policy."""
@@ -205,10 +225,10 @@ class Ledger:
             db.execute("UPDATE conversation SET ordinary_bytes=?, ceiling_bytes=?",
                        (policy.ordinary_bytes, policy.ceiling_bytes))
 
-    def _plan_handoff(self, run_id, sizes, *, max_transport_bytes, finish):
+    def _plan_handoff(self, run_id, sizes, *, max_transport_bytes, finish, policy_limit):
         """Preview a fitting subset without creating attempts or holding capacity."""
         with _transaction(self.ledger_id) as (db, _):
-            balance = _balance(db)
+            balance = _balance(db, policy_limit=policy_limit)
             retries = {row[0] for row in db.execute(
                 "SELECT item_id FROM attempts WHERE run_id=?", (run_id,)
             )}
@@ -231,7 +251,7 @@ class Ledger:
 
     def reserve(
         self, run_id, batch_id, attempts, *, max_transport_bytes, purpose="ordinary",
-        remaining=(),
+        remaining=(), policy_limit=None,
     ):
         """Reserve a fitting subset of item_id -> (attempt_id, render result).
 
@@ -250,7 +270,7 @@ class Ledger:
             sizes[item_id] = Size.from_render(result)
 
         with _transaction(self.ledger_id) as (db, _):
-            balance = _balance(db)
+            balance = _balance(db, policy_limit=policy_limit)
             batch = plan(sizes, balance, max_transport_bytes=max_transport_bytes, purpose=purpose)
             known = {row[0] for row in db.execute(
                 "SELECT item_id FROM members WHERE run_id=? AND batch_id=?", (run_id, batch_id)
@@ -326,7 +346,7 @@ def _reconcile(run_id, attempt):
 
 
 def _check_history(run_id, thread, ledger_id, attempts):
-    """Check a saved conversation binding without borrowing its allowance."""
+    """Check a saved binding and return whether that conversation hit a size error."""
     with _transaction(ledger_id, thread=thread) as (db, _):
         records = {key: (item, status) for key, item, status in db.execute(
             "SELECT attempt_id, item_id, status FROM attempts WHERE run_id=?", (run_id,)
@@ -346,3 +366,4 @@ def _check_history(run_id, thread, ledger_id, attempts):
                 _hold("Conversation history conflicts with the checkpoint")
         if records:
             _hold("Conversation has attempts absent from this checkpoint")
+        return bool(db.execute("SELECT audio_too_large FROM conversation").fetchone()[0])

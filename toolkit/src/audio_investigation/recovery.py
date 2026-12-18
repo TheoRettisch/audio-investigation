@@ -261,7 +261,7 @@ class Run:
             if thread == current and ledger.ledger_id != previous:
                 hold("Current ledger conflicts with the saved conversation")
             try:
-                _check_history(self.handle, thread, previous, attempts)
+                oversized = _check_history(self.handle, thread, previous, attempts)
             except AudioError as exc:
                 if (current != self._isolated_thread or current == thread
                         or not isinstance(exc.__cause__, FileNotFoundError)):
@@ -269,6 +269,10 @@ class Run:
                 # Preserve the old obligation. Isolation permits new charges
                 # here but cannot settle or erase a missing ledger's history.
                 self._unavailable.add(previous)
+                continue
+            if (oversized and thread != current and current != self._isolated_thread
+                    and not ledger._verified_fresh()):
+                hold("Verify destination isolation after an audio size failure")
         return ledger
 
     def _prior(self, item_id):
@@ -283,7 +287,7 @@ class Run:
             for row in previous
         )
 
-    def reserve(self, item_id, *, max_transport_bytes, finish=False):
+    def reserve(self, item_id, *, max_transport_bytes, finish=False, policy_limit=None):
         """Commit intent first. Return a new reserved attempt ID or None if deferred."""
         item = self._item(item_id)
         ledger = self._destination()
@@ -310,7 +314,7 @@ class Run:
         plan = ledger.reserve(
             self.handle, item["batch_id"], {item_id: (attempt, result)},
             remaining=members, max_transport_bytes=max_transport_bytes,
-            purpose=purpose,
+            purpose=purpose, policy_limit=policy_limit,
         )
         state = "reserved" if plan.eligible else "deferred"
         with self._write() as db:
@@ -327,7 +331,7 @@ class Run:
         Size.from_render(result)
         return Path(result["output"]["path"])
 
-    def dispatch(self, item_id, attempt_id):
+    def dispatch(self, item_id, attempt_id, *, policy_limit=None):
         """Commit the one-way marker before the native call. Returns no audio evidence."""
         row = self._attempt(item_id, attempt_id)
         ledger = self._destination()
@@ -340,9 +344,14 @@ class Run:
         result = self.verify(item_id)
         if not Size.from_output(result["output"]).fits_recording():
             hold("Reserved copy exceeds recording limits")
-        with ledger._dispatch(self.handle, item_id, attempt_id), self._write() as db:
-            db.execute("UPDATE attempts SET state='dispatched' WHERE attempt_id=?", (attempt_id,))
-        return result
+        with ledger._dispatch(self.handle, item_id, attempt_id, policy_limit) as allowed:
+            if allowed:
+                with self._write() as db:
+                    db.execute("UPDATE attempts SET state='dispatched' WHERE attempt_id=?", (attempt_id,))
+                return result
+        # A definite refusal precedes the marker. Never release on a write failure.
+        self.end(item_id, attempt_id, "pre_call_rejected")
+        raise AudioError("dispatch_deferred", "Conversation audio no longer permits dispatch")
 
     def pending(self):
         """Include unanswered items even when delivered, deferred or out of retries."""
@@ -479,7 +488,7 @@ class Run:
                 self._settle(row)
         return self.pending()
 
-    def handoff(self, *, max_transport_bytes=None, finish=False):
+    def handoff(self, *, max_transport_bytes=None, finish=False, policy_limit=None):
         """Return opaque references. Supply a transfer limit to plan against the destination."""
         ledger = self._destination() if max_transport_bytes is not None else None
         sizes = {}
@@ -492,6 +501,7 @@ class Run:
             return {"handle": self.handle, "items": list(sizes)}
         plan = ledger._plan_handoff(
             self.handle, sizes, max_transport_bytes=max_transport_bytes, finish=finish,
+            policy_limit=policy_limit,
         )
         return {"handle": self.handle, "items": list(plan.eligible)}
 
