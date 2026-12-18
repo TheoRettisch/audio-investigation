@@ -1,7 +1,7 @@
 """Private, conversation-wide SQLite accounting for native listening."""
 
 from contextlib import closing, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import os
 from pathlib import Path
@@ -11,7 +11,7 @@ import stat
 from uuid import uuid4
 
 from ._formats import AudioError
-from .budget import Balance, Policy, Size, _plan, plan
+from .budget import Balance, Policy, Size, _count, _plan, plan
 
 
 _ROOT = Path(f"/tmp/audio-investigation-{os.getuid()}")
@@ -95,6 +95,9 @@ def _transaction(expected_id, *, create=False, thread=None):
                     _opaque(ledger_id)
                     if expected_id is not None and ledger_id != expected_id:
                         _hold("Conversation ledger conflicts with the expected history")
+                    # Upgrade pre-context ledgers under the same lock as the binding check.
+                    if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+                        _add_context(db)
                     yield db, ledger_id
     except FileExistsError as exc:
         raise AudioError("accounting_hold", "Ledger already exists. Recover its balance") from exc
@@ -104,13 +107,22 @@ def _transaction(expected_id, *, create=False, thread=None):
         ) from exc
 
 
+def _add_context(db):
+    db.execute("""ALTER TABLE conversation ADD COLUMN outside_bytes
+                  INTEGER NOT NULL DEFAULT 0 CHECK(outside_bytes >= 0)""")
+    db.execute("""ALTER TABLE conversation ADD COLUMN audio_too_large
+                  INTEGER NOT NULL DEFAULT 0 CHECK(audio_too_large IN (0, 1))""")
+    db.execute("PRAGMA user_version = 1")
+
+
 def _balance(db):
-    prior, ordinary, ceiling = db.execute(
-        "SELECT prior_bytes, ordinary_bytes, ceiling_bytes FROM conversation"
+    prior, ordinary, ceiling, outside, blocked = db.execute(
+        """SELECT prior_bytes, ordinary_bytes, ceiling_bytes, outside_bytes, audio_too_large
+           FROM conversation"""
     ).fetchone()
     totals = dict(db.execute("SELECT status, SUM(estimated_bytes) FROM attempts GROUP BY status"))
     return Balance(prior + totals.get("charged", 0), totals.get("reserved", 0),
-                   Policy(ordinary, ceiling))
+                   Policy(ordinary, ceiling), outside, bool(blocked))
 
 
 def _charged_batches(db, run_id):
@@ -143,6 +155,7 @@ class Ledger:
             db.execute("INSERT INTO conversation VALUES (?, ?, ?, ?, ?)", (
                 ledger.ledger_id, thread, prior, policy.ordinary_bytes, policy.ceiling_bytes,
             ))
+            _add_context(db)
         return ledger
 
     @classmethod
@@ -154,6 +167,37 @@ class Ledger:
     def balance(self):
         with _transaction(self.ledger_id) as (db, _):
             return _balance(db)
+
+    def reconcile_outside(self, outside_bytes):
+        """Cumulative outside audio since initialization, excluding this ledger's attempts."""
+        _count(outside_bytes, "Outside audio bytes")
+        with _transaction(self.ledger_id) as (db, _):
+            if outside_bytes < _balance(db).outside_bytes:
+                _hold("Cannot reduce recorded outside audio. Reconcile usage")
+            db.execute("UPDATE conversation SET outside_bytes=?", (outside_bytes,))
+            return _balance(db)
+
+    def mark_audio_too_large(self):
+        """Stop presentations in this conversation without preventing settlement."""
+        with _transaction(self.ledger_id) as (db, _):
+            db.execute("UPDATE conversation SET audio_too_large=1")
+            return _balance(db)
+
+    @contextmanager
+    def _dispatch(self, run_id, item_id, attempt_id):
+        """Keep outside usage and holds stable through the checkpoint marker."""
+        with _transaction(self.ledger_id) as (db, _):
+            row = db.execute("""
+                SELECT purpose, ordinary_bytes, ceiling_bytes FROM attempts
+                WHERE run_id=? AND item_id=? AND attempt_id=? AND status='reserved'
+            """, (run_id, item_id, attempt_id)).fetchone()
+            if row is None:
+                _hold("Dispatch requires a matching unused reservation")
+            # The reservation is already included. Retain its original policy.
+            balance = replace(_balance(db), policy=Policy(row[1], row[2]))
+            if not balance.allows(0, purpose=row[0]):
+                _hold("Conversation audio no longer permits dispatch")
+            yield
 
     def set_policy(self, policy):
         """Change future decisions. Existing reservations keep their original policy."""

@@ -12,7 +12,7 @@ from ._formats import AudioError
 from ._processing import _check_cue, _conversion
 from ._render import PairedOutput, _destinations, _stage_group, publishing, requested_gain
 from ._results import Investigation, integer_setting, memory_guard, strict_json
-from .budget import Size, split
+from .budget import MAX_SECONDS, MAX_WAV_BASE64, Size, split
 
 
 def _settings(a, b, frames, rate, gain, cue):
@@ -120,7 +120,7 @@ def _windows(solos, rate, limit):
     clock = math.gcd(*(s.metadata.rate_hz for s in solos))
     count = solos[0].frame_count * clock // solos[0].metadata.rate_hz
     # Each complete base64 quartet carries three bytes of a mono PCM16 WAV.
-    frames = (limit // 4 * 3 - 44) // 2
+    frames = min(MAX_SECONDS * rate, (min(limit, MAX_WAV_BASE64) // 4 * 3 - 44) // 2)
     length = frames * clock // rate
     if length >= count:
         yield from solos
@@ -151,8 +151,7 @@ def matched_copies(directory, solos, settings, limit):
         for i in range(0, len(windows), 2):
             _verify(windows[i:i + 2], renders[i:i + 2], settings)
         for render in renders:
-            output = render["output"]
-            if Size(output["frame_count"], 1, output["file_bytes"]).transport_bytes > limit:
+            if not Size.from_output(render["output"]).fits_recording(limit):
                 raise AudioError("invalid_budget", "Choose a shorter matched passage")
         with publishing(files):
             yield items, renders

@@ -21,6 +21,9 @@ a key.
 - For any continuation, interruption or budget hold, follow
   [recovery](references/recovery.md) before further preparation or calls.
   Never replay answered items. Keep earlier answers out of handoffs.
+- On `audio_too_large`, [stop listening in this conversation](references/recovery.md#audio-size-failure).
+  For a new question about sound after compaction, [check the relevant
+  audio](references/recovery.md#follow-ups-after-compaction).
 
 ## Choose the next action
 
@@ -63,7 +66,8 @@ feasible. Disclose prior clues and label prompted passes.
 For file work alone, skip listening, preparation, ledgers and checkpoints.
 Only claim listening after an identifiable complete audio result and saved
 matching answer. Share one private conversation ledger across runs and
-compaction. Stop presentation on unknown usage, failed persistence or an
+compaction. Include user audio and other tools' audio in context.
+Stop presentation on unknown usage, failed persistence or an
 unavailable path. Say which views and intervals remain unheard or unanswered.
 Continue independent file work outside concealed listening. Missing
 delivery says nothing about silence or defects.

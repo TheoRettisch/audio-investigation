@@ -92,10 +92,20 @@ whole batch before calling `audio()`. Smaller retries succeeded.
 | Rejected before presentation (`recovery/unpresented.jsonl`) | 10 | 2.20 MiB |
 | All requests, including retries | 162 | 27.10 MiB |
 
-**Proposed policy.** All investigations in one conversation share a single
+**Published API limits.** The [Responses API guide](https://developers.openai.com/api/docs/guides/audio-understanding#formats-and-limits)
+allows 20 minutes per recording, 100 MiB per upload or 50 MiB per inline
+data URL including the prefix and base64. The 64 MiB decoded limit covers
+all audio in a request, including retained recordings and tool results.
+With `previous_response_id`, [earlier audio still in context counts](https://developers.openai.com/api/docs/guides/audio-understanding#manage-audio-across-turns)
+even without resending it. A token threshold cannot prevent a size failure.
+The skill uses Codex tool results and cannot inspect the service's retained
+bytes. These checks do not establish the Codex path's actual limits.
+
+**Local policy.** All investigations in one conversation share a single
 [audio ledger](../architecture.md#evidence-and-private-memory) independent of
 token usage. Compaction never resets it. Add the proposed batch to existing
-charges and outstanding reservations. Calculate in bytes from the actual
+charges, [outside audio](../../skill/references/presentation.md#before-presenting)
+and outstanding reservations. Calculate in bytes from the actual
 rendered audio, including padding, speed changes and repeated overlap.
 
 ```text
@@ -109,8 +119,8 @@ estimated MiB   = estimated bytes / 1,048,576
 | 20 through 25 MiB | Reserve for finishing a batch and necessary retries. |
 | Above 25 MiB | Hold the batch and replan before presenting. |
 
-The **25 MiB ceiling is provisional**. The previously suggested 40 MiB upper
-margin is a candidate for later validation only. Prefer a fresh conversation
+Keep the **provisional 25 MiB ceiling** until [Codex path validation](../open-questions.md#which-sizes-and-listening-defaults-work-reliably).
+The earlier 40 MiB suggestion remains a research candidate only. Prefer a fresh conversation
 between substantial phases even when budget remains.
 
 **Oversized batches.** Present only the items that fit the remaining

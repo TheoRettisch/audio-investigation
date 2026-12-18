@@ -46,7 +46,7 @@ def windows(selection, options, window_frames, overlap_frames):
     lo, hi = 0, min(count, window_frames or count)
     while lo < hi:
         mid = (lo + hi + 1) // 2
-        if estimate(selection, mid, options).transport_bytes <= MAX_TRANSPORT:
+        if estimate(selection, mid, options).fits_recording(MAX_TRANSPORT):
             lo = mid
         else:
             hi = mid - 1
@@ -206,7 +206,8 @@ def pairs(reference, candidate, positive, **options):
         size = estimate(first, first.frame_count, options)
         gap = options["rate_hz"] // 2
         frames = size.frames * 2 + gap
-        if Size(frames, size.channels, 44 + 2 * frames * size.channels).transport_bytes > MAX_TRANSPORT:
+        pair = Size(frames, size.channels, 44 + 2 * frames * size.channels, size.rate_hz)
+        if not pair.fits_recording(MAX_TRANSPORT):
             raise ValueError("Choose shorter matched passages or defer the trial")
 
         renders = render_group([
@@ -345,11 +346,18 @@ def main(action, request):
         ledger = (Ledger.initialize(**request) if action == "initialize"
                   else Ledger.current(expected_id=request.get("ledger")))
         return dict(ledger=ledger.ledger_id, **asdict(ledger.balance()))
+    if action in ("outside", "audio_too_large"):
+        ledger = Ledger(request["ledger"])
+        balance = (ledger.reconcile_outside(request["outside_bytes"]) if action == "outside"
+                   else ledger.mark_audio_too_large())
+        return dict(ledger=ledger.ledger_id, **asdict(balance))
 
     handle = request.pop("handle")
     isolated = request.pop("verified_isolated", False)
     if action in ("reserve", "chunk", "dispatch", "reject", "resume") or "ledger" in request:
-        Ledger.current(expected_id=request.pop("ledger"))
+        ledger = Ledger.current(expected_id=request.pop("ledger"))
+        if action == "reserve" and ledger.balance().audio_too_large:
+            return dict(audio_too_large=True)
     opener = Run.resume if action == "resume" else Run.open
     with opener(handle, verified_isolated=isolated) as run:
         if action == "resume":
@@ -383,7 +391,7 @@ if __name__ == "__main__":
     except Exception as exc:
         # Never pass paths, decoder details, trial labels or traceback data to a listener.
         message = "Action unconfirmed. Stop and reconcile privately."
-        if action in ("prepare", "matched", "initialize", "balance", "pairs"):
+        if action in ("prepare", "matched", "initialize", "balance", "outside", "audio_too_large", "pairs"):
             message = str(exc)
         print(json.dumps({"error": message}), file=sys.stderr)
         sys.exit(1)

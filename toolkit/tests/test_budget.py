@@ -45,6 +45,19 @@ class Accounting(unittest.TestCase):
 
 
 class Planning(unittest.TestCase):
+    def test_published_limits_survive_larger_custom_allowances(self):
+        balance = Balance(charged=63 * MIB, reserved=MIB - 4, policy=Policy(80 * MIB, 90 * MIB))
+        for purpose in ("ordinary", "retry"):
+            self.assertTrue(balance.allows(4, purpose=purpose))
+            self.assertFalse(balance.allows(5, purpose=purpose))
+
+        # A WAV with metadata can hit the URL limit before its audio hits the
+        # decoded limit. One more byte starts a new base64 quartet.
+        sizes = {"fits": Size(1, 1, 39_321_582, 24000), "over": Size(1, 1, 39_321_583, 24000)}
+        batch = plan(sizes, Balance(), max_transport_bytes=50 * MIB)
+        self.assertEqual(batch.eligible, ("fits",))
+        self.assertEqual(batch.deferred, ("over",))
+
     def test_batch_subsets_keep_repeated_cost(self):
         clip = forecast(86400, 24000)
         for count, fitting in ((40, 40), (80, 60), (96, 60)):

@@ -6,11 +6,44 @@ and any uncertain delivery or save. Keep the handle and private run files.
 Temporary storage can disappear. Never reconstruct a judgment from labels,
 order or counts. Continue independent requested file work in sighted contexts.
 
+## Audio size failure
+
+On `audio_too_large`, **stop listening in this conversation**. Do not retry
+here, even after compaction or with spare tokens. The caller records a hold
+when the error reaches it. If the error surfaces later, use the affected
+conversation's [shell array and ledger ID](presentation.md#before-presenting)
+to record or confirm the hold if possible.
+
+```bash
+"${listen[@]}" audio_too_large '{"ledger":"ID"}'
+```
+
+Check for `audio_too_large: true`. If persistence is uncertain, report it
+and keep the hold. Never mark the destination ledger for a source error.
+Keep the checkpoint and every possible call charged. An error establishes
+no receipt or answer. Offer a [user-initiated handoff](#handoff-and-cleanup)
+to a verified isolated conversation without old audio. Resume fewer pending
+items there. If a clip itself is too large, use shorter passages within
+the requested scope in sighted work. Leave concealed changes to the
+coordinator. Preserve unresolved items and retry limits.
+
+## Follow-ups after compaction
+
+For sighted comparisons across clips, use timestamped notes tied to original
+source intervals and saved judgments. Keep them outside fresh listener
+handoffs. A summary can omit a word, tone or background sound. If a new
+question depends on such a detail and the relevant audio is no longer
+available or its presence is uncertain, verify the source and present only
+the needed segment as a [new prompted pass](diagnostics.md#prompted-passes).
+Use fresh item and attempt IDs, check the balance, and save a matched answer.
+Preserve the earlier judgment. If the check cannot run, identify the
+unverified detail and distinguish any earlier finding from new listening.
+
 ## Resume a listening pass
 
 1. Once no call is in flight, check the presentation path and establish the
    [destination balance](presentation.md#before-presenting). Preserve its
-   charges and reservations. Compaction uses the same ledger. A changed
+   charges, outside audio and reservations. Compaction uses the same ledger. A changed
    thread hint alone proves no isolation. If usage is unknown, explain
    the hold and wait for reconciled usage or a verified clean destination.
 2. With the common shell array, run
@@ -82,7 +115,8 @@ Account for the new request separately when explaining the original gap.
 
 ## Long requests
 
-Copies over 1 MiB of base64 are automatically split with overlap.
+Direct copies exceeding 20 minutes or 1 MiB of base64 split with overlap.
+Concealed pairs must fit as a whole, including the gap.
 [Matched comparisons](comparison.md#prepare-a-sighted-listening-follow-up)
 split both members at shared boundaries and keep one gain. For shorter
 windows on one 48 kHz recording, use e.g.

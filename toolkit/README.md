@@ -1592,6 +1592,16 @@ Use integer bytes for decisions. One MiB is 1,048,576 bytes.
 | 20 through 25 MiB inclusive | Finish an existing batch or retry an outstanding item |
 | Above 25 MiB | Hold and replan |
 
+The [Responses API audio limits](https://developers.openai.com/api/docs/guides/audio-understanding#formats-and-limits)
+also constrain planning. Each listening WAV must fit 20 minutes at its
+output rate and a 50 MiB data URL including its prefix and base64. The
+skill additionally limits the base64 payload to 1 MiB. Even with a larger
+custom policy the projected float32 estimate must fit 64 MiB. This cannot
+predict the service's exact decoded size. The API's 100 MiB upload limit
+does not apply to local sources or exports. The skill makes no uploads.
+Use `forecast` or `Size.from_render` to include the rate in a plan.
+Direct construction now requires `Size(frames, channels, file_bytes, rate_hz)`.
+
 For example, plan five minutes of mono audio at 24 kHz. A single copy
 would cost 28,800,000 bytes (27.47 MiB). Keep the rate for a required
 10 kHz cue and try one-minute windows with one second of overlap. This
@@ -1635,7 +1645,13 @@ compaction provides no evidence of a fresh allowance.
    isolation, or `Ledger.initialize(reconciled_bytes=n)` with all known
    prior obligations counted as charged. Pause on unknown usage or a
    conflicting binding. Keep the ledger after closing an investigation.
-2. Plan against `ledger.balance()`. To adjust future decisions, import
+2. Before each call, account for user and other tool audio retained across
+   turns. Use `ledger.reconcile_outside(n)` with cumulative estimated bytes
+   added outside the ledger since initialization. Exclude the initial
+   reconciliation and ledger attempts. Equal totals are safe to repeat and
+   decreases are refused. `ledger.balance().projected(0)` includes charges,
+   reservations and this outside total. Pause if the history is uncertain.
+   To adjust future decisions, import
    `Policy` from `audio_investigation.budget` and call, for example,
    `ledger.set_policy(Policy(16 * MIB, 20 * MIB))`. Previous attempts
    retain their policy and cost.
@@ -1658,6 +1674,10 @@ compaction provides no evidence of a fresh allowance.
    An unsettled reservation continues to count. The caller owns evidence
    of dispatch, receipt and judgment. None of these Python operations
    presents audio.
+6. On `audio_too_large`, call `ledger.mark_audio_too_large()` even if
+   delivery is uncertain. This permanently blocks further listening on
+   this ledger while allowing settlement. Resume fewer or shorter clips
+   in a verified isolated conversation. See [recovery](../skill/references/recovery.md#audio-size-failure).
 
 ## Checkpoint an investigation
 

@@ -333,14 +333,14 @@ class Run:
         ledger = self._destination()
         if row["thread_hash"] != _thread_hash() or row["ledger_id"] != ledger.ledger_id:
             hold("Dispatch requires the reserving conversation")
-        record = ledger.attempt(attempt_id)
         if item_id not in self.pending():
             hold("This item already has a judgment")
-        if (row["state"] != "reserved" or not record or record["status"] != "reserved"
-                or record["item_id"] != item_id or record["run_id"] != self.handle):
+        if row["state"] != "reserved":
             hold("Dispatch requires a matching unused reservation")
         result = self.verify(item_id)
-        with self._write() as db:
+        if not Size.from_output(result["output"]).fits_recording():
+            hold("Reserved copy exceeds recording limits")
+        with ledger._dispatch(self.handle, item_id, attempt_id), self._write() as db:
             db.execute("UPDATE attempts SET state='dispatched' WHERE attempt_id=?", (attempt_id,))
         return result
 
@@ -486,7 +486,7 @@ class Run:
         for item, status in self._pending_status():
             if status == "eligible":
                 output = self.verify(item)["output"]
-                sizes[item] = Size(output["frame_count"], output["channels"], output["file_bytes"])
+                sizes[item] = Size.from_output(output)
         if ledger is None:
             # Offline preparation and protected review must see all retryable work.
             return {"handle": self.handle, "items": list(sizes)}

@@ -53,7 +53,7 @@ passes the thread ID to commands as `CODEX_THREAD_ID`. The
 [ledger test](../toolkit/tests/test_ledger.py) simulates continuity by
 holding that value fixed.
 
-Record the ledger ID, charges and outstanding reservations before actual
+Record the ledger ID, charges, outside audio, size hold and reservations before actual
 compaction. Afterward, open a second investigation in the same conversation
 and check the [balance](../skill/references/presentation.md#before-presenting)
 against the saved ID before any new call. Verify that all prior obligations
@@ -89,8 +89,12 @@ Separate delivery failures from missed cues in audio that arrived.
   conversations. Record delivery failures, retries and cumulative rendered
   frames × channels × 4 bytes. Keep [ordinary work below 20 MiB](research/native-listening.md#plan-a-conversation-budget)
   and reserve 20–25 MiB for finishing batches or necessary retries. These
-  provisional thresholds describe the local policy. Service limits remain
-  unknown.
+  provisional thresholds stay in place until the Codex audio path is
+  validated. The [Responses API](https://developers.openai.com/api/docs/guides/audio-understanding#manage-audio-across-turns)
+  limits retained decoded audio to 64 MiB per request. Verify how Codex
+  counts user audio, tool results and prior turns, which details survive
+  compaction and where a size error becomes visible. The exact relationship
+  between server accounting and the local estimate remains open.
 - **Listening quality.** Use the [placement study](listening-evaluation.md#compare-event-positions)
   to check whether an earlier center, longer following context or both
   reduce misses without increasing false alarms. Verify each presentation

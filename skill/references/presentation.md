@@ -27,12 +27,12 @@ Choose the first command from the **current conversation's history**.
 Both commands return the ledger ID and balance. Keep that ID across runs.
 
 - **Verified first use.** If the conversation is independently verified
-  isolated with no prior listening or reservations, start with
+  isolated with no audio in context, prior listening or reservations, start with
   `"${listen[@]}" initialize '{"verified_fresh":true}'` once. This also
   applies when the first request resumes a run from another conversation.
 - **Existing or uncertain history.** Run
   `"${listen[@]}" balance '{"ledger":"ID"}'` with the known ID, or
-  `"${listen[@]}" balance '{}'` if the ID is unknown. This only reads an
+  `"${listen[@]}" balance '{}'` if the ID is unknown. This requires an
   existing ledger. Use it after compaction and before further dispatch.
 
 If initialization reports an existing ledger, recover its balance.
@@ -41,11 +41,35 @@ capacity. Hold on unknown usage, conflicting IDs or storage failure. Only
 with fully reconciled prior usage and no ledger can you initialize with
 `{"reconciled_bytes":N}`, counting every obligation. Never clear a balance.
 
-Include outstanding reservations across runs. Each attempt reserves four
-estimated bytes per output frame per channel, including overlap and padding.
-Default ordinary work stays below 20 MiB, with up to 25 MiB for finishing
-underway batches or necessary retries. These are provisional planning
-assumptions, independent of tokens and service limits.
+**Before each call**, check the balance and account for audio in context
+from the user and other tools, including earlier turns. The helper cannot
+see conversation history. A local file or path alone adds nothing. Count
+each actual inclusion once, even if the same recording appears again.
+Estimate decoded frames × channels × 4 bytes, using a reliable upper bound
+if needed. Never substitute compressed bytes, base64 size or token count.
+If the amount or prior accounting is uncertain, stop and follow
+[recovery](recovery.md). Keep concealed identities private.
+
+For audio added outside this ledger since initialization, report the
+**cumulative** `outside_bytes` before planning or dispatch. Exclude usage
+already in `reconciled_bytes` and this ledger's attempts. For example, if
+the only addition was 10 seconds of mono at 24 kHz, run
+
+```bash
+"${listen[@]}" outside '{"ledger":"ID","outside_bytes":960000}'
+```
+
+Confirm the saved total. Repeating the same total is safe. Never reduce it
+after compaction. If `audio_too_large` is true, [stop here](recovery.md#audio-size-failure).
+Project `charged + reserved + outside_bytes` plus proposed audio, counting
+overlap and padding. Ordinary work stays below 20 MiB. Only finishing
+underway batches or necessary retries may reach 25 MiB.
+
+The [Responses API limits](https://developers.openai.com/api/docs/guides/audio-understanding#formats-and-limits)
+also apply as planning checks. Each WAV must fit 20 minutes and a 50 MiB
+inline URL including prefix and base64. Keep the 1 MiB base64 cap. Total
+estimated decoded audio must fit 64 MiB. Keep the stricter local policy
+until the Codex audio path is validated.
 
 ## Prepare a direct impression
 

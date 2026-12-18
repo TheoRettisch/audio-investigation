@@ -20,7 +20,7 @@ from audio_investigation import (
     open_audio, render,
 )
 from audio_investigation._checkpoint import request_digest
-from audio_investigation.budget import Policy
+from audio_investigation.budget import MIB, Policy
 from audio_investigation.ledger import Ledger
 from audio_investigation.recovery import Run
 
@@ -42,6 +42,7 @@ const execute = async ({cmd}) => {
 const calls = [], labels = []
 const emit = url => {
   calls.push(Buffer.from(url.split(",")[1], "base64").length)
+  if (fail === "audio_too_large") throw {code: fail}
   if (fail) throw Error()
 }
 present(request, {execute, identified, emit, show: pair => labels.push(pair)})
@@ -502,6 +503,23 @@ class Presentation(unittest.TestCase):
         self.assertEqual(result["calls"], [])
         self.assertEqual(self.ledger.balance().reserved, 48000)
 
+    def test_low_rate_duration_includes_padding_and_blocks_unsplit_saved_copy(self):
+        raw = dict(self.source["raw"], rate_hz=10)
+        plan = listen.prepare(str(self.path), raw=raw, rate_hz=10, trailing_frames=1)
+        first, last = plan["items"]
+        with Run.open(plan["handle"]) as run:
+            self.assertEqual(run.verify(first)["output"]["frame_count"], 12000)
+            self.assertEqual(run.verify(last)["mapping"]["source_stop_frame"], 12000)
+            self.assertEqual(run.handoff(max_transport_bytes=65536)["items"], [first, last])
+
+        # Offline callers can register a full copy without using skill preparation.
+        with Run.create("Describe") as run:
+            source = run.source(self.path, raw=RawPCM(**raw))
+            item = run.add(render(source.select(), run.directory / "long.wav", trailing_frames=1))
+            self.assertEqual(run.handoff(max_transport_bytes=65536)["items"], [])
+            self.assertIsNone(run.reserve(item, max_transport_bytes=65536))
+            self.assertEqual(run.pending(), (item,))
+
     def test_resume_offers_only_fitting_items_and_reservation_can_still_defer(self):
         self.prepare(window_frames=8000, overlap_frames=100)
         large, small = self.items
@@ -561,6 +579,49 @@ class Presentation(unittest.TestCase):
             self.assertFalse(run.review()["judgments"])
             self.assertEqual(run.pending(), tuple(self.items))
         self.assertEqual(self.ledger.balance().charged, 32000)
+
+    def test_outside_audio_invalidates_dispatch_and_persists_across_runs(self):
+        self.prepare()
+        request = dict(ledger=self.ledger.ledger_id, outside_bytes=20 * MIB - 48000)
+
+        def after_reserve(action, result):
+            if action == "reserve":
+                listen.main("outside", request)
+            return result
+
+        result = self.present(change=after_reserve)
+        self.assertIn("dispatch", result["error"])
+        self.assertFalse(result["calls"])
+        balance = listen.main("outside", request)
+        self.assertEqual(balance["outside_bytes"], 20 * MIB - 48000)
+        self.assertEqual(balance["reserved"], 48000)
+        with self.assertRaisesRegex(AudioError, "reduce"):
+            listen.main("outside", dict(request, outside_bytes=0))
+        with Run.open(self.handle) as run:
+            row, = run.attempts()
+            run.end(row["item_id"], row["attempt_id"], "pre_call_rejected")
+        self.prepare()
+        self.assertIn("deferred", self.present()["error"])
+        self.assertEqual(self.ledger.balance().projected(0), 20 * MIB - 48000)
+
+    def test_size_error_holds_conversation_and_keeps_pending_work_for_isolation(self):
+        self.prepare()
+        result = self.present(fail="audio_too_large")
+        self.assertIn("audio_too_large", result["error"])
+        self.assertEqual(result["calls"], [24044])
+        balance = listen.main("balance", {})
+        self.assertTrue(balance["audio_too_large"])
+        self.assertEqual(balance["charged"], 48000)
+        request = dict(handle=self.handle, ledger=self.ledger.ledger_id)
+        self.assertFalse(listen.main("resume", request)["items"])
+        blocked = self.present()
+        self.assertIn("audio_too_large", blocked["error"])
+        self.assertFalse(blocked["calls"])
+        with patch.dict(os.environ, CODEX_THREAD_ID="isolated"):
+            self.ledger = Ledger.initialize(verified_fresh=True)
+            handoff = listen.main("resume", dict(handle=self.handle, ledger=self.ledger.ledger_id))
+            self.assertEqual(handoff["items"], self.items)
+            self.assertEqual(self.present()["calls"], [24044])
 
     def test_python_handoff_survives_throw_after_call_and_successful_retry(self):
         with Run.create("Describe") as run:

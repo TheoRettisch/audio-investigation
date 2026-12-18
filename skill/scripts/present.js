@@ -59,6 +59,8 @@
   }
 
   const tickets = await call("reserve", {items: wanted, finish})
+  if (tickets?.audio_too_large === true)
+    throw Error("audio_too_large. Stop here. Continue in a fresh conversation.")
   if (tickets?.deferred === true)
     throw Error("Listening deferred by budget or transfer limit. Resume to check for fitting items.")
   check(Array.isArray(tickets) && tickets.length === wanted.length)
@@ -94,9 +96,14 @@
     show(pair)
     try {
       await emit("data:audio/wav;base64," + payloads[i])
-    } catch {
+    } catch (error) {
+      const oversized = error?.code === "audio_too_large" || error?.error?.code === "audio_too_large"
+        || /\baudio_too_large\b/.test(String(error?.message ?? error))
+      if (oversized) await call("audio_too_large", {})
       await call("observe", {...pair, evidence: "uncertain"})
       if (i + 1 < pairs.length) await call("reject", {pairs: pairs.slice(i + 1)})
+      if (oversized)
+        throw Error("audio_too_large. Stop here. Continue with fewer or shorter clips in a fresh conversation.")
       throw Error("Native call uncertain. No receipt confirmed.")
     }
   }

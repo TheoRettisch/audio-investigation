@@ -11,6 +11,10 @@ from ._processing import _check_cue, _conversion
 
 
 MIB = 1 << 20
+# Responses API guardrails, independent of the provisional Codex policy.
+MAX_SECONDS = 20 * 60
+MAX_WAV_BASE64 = 50 * MIB - len(b"data:audio/wav;base64,")
+MAX_DECODED_BYTES = 64 * MIB
 
 
 def _count(value, name, minimum=0):
@@ -25,11 +29,17 @@ class Size:
     frames: int
     channels: int
     file_bytes: int
+    rate_hz: int
 
     def __post_init__(self):
         _count(self.frames, "Rendered frames", 1)
         _count(self.channels, "Rendered channels", 1)
         _count(self.file_bytes, "WAV bytes", self.pcm_bytes)
+        _count(self.rate_hz, "Rendered sample rate", 1)
+
+    def fits_recording(self, max_transport_bytes=MAX_WAV_BASE64):
+        return (self.frames <= MAX_SECONDS * self.rate_hz
+                and self.transport_bytes <= min(max_transport_bytes, MAX_WAV_BASE64))
 
     @property
     def estimated_bytes(self):
@@ -44,6 +54,11 @@ class Size:
         return 4 * ((self.file_bytes + 2) // 3)
 
     @classmethod
+    def from_output(cls, output):
+        """Use only with previously verified render metadata."""
+        return cls(output["frame_count"], output["channels"], output["file_bytes"], output["rate_hz"])
+
+    @classmethod
     def from_render(cls, result):
         """Recheck the renderer's PCM16 WAV and digest before reservation."""
         try:
@@ -52,7 +67,7 @@ class Size:
                 with wave.open(stream, "rb") as reader:
                     channels, width, rate, frames = reader.getparams()[:4]
                 stream.seek(0, 2)
-                size = cls(frames, channels, stream.tell())
+                size = cls(frames, channels, stream.tell(), rate)
                 stream.seek(0)
                 digest = hashlib.file_digest(stream, "sha256").hexdigest()
             if (
@@ -85,22 +100,27 @@ class Balance:
     charged: int = 0
     reserved: int = 0
     policy: Policy = Policy()
+    outside_bytes: int = 0
+    audio_too_large: bool = False
 
     def __post_init__(self):
         _count(self.charged, "Charged bytes")
         _count(self.reserved, "Reserved bytes")
+        _count(self.outside_bytes, "Outside audio bytes")
 
     def projected(self, additional):
         _count(additional, "Proposed bytes")
-        return self.charged + self.reserved + additional
+        return self.charged + self.reserved + self.outside_bytes + additional
 
     def allows(self, additional, *, purpose="ordinary"):
         total = self.projected(additional)
         if purpose == "ordinary":
-            return total < self.policy.ordinary_bytes
-        if purpose in ("finish", "retry"):
-            return total <= self.policy.ceiling_bytes
-        raise AudioError("invalid_budget", "Choose ordinary, finish or retry work")
+            fits = total < self.policy.ordinary_bytes
+        elif purpose in ("finish", "retry"):
+            fits = total <= self.policy.ceiling_bytes
+        else:
+            raise AudioError("invalid_budget", "Choose ordinary, finish or retry work")
+        return fits and not self.audio_too_large and total <= MAX_DECODED_BYTES
 
 
 def forecast(
@@ -115,12 +135,12 @@ def forecast(
     _count(source_frames, "Source frames", 1)
     _count(source_rate_hz, "Source rate", 1)
     _count(channels, "Rendered channels", 1)
-    _, ratio, _, passband = _conversion(
+    rate, ratio, _, passband = _conversion(
         source_rate_hz, rate_hz, speed, leading_frames, trailing_frames
     )
     _check_cue(cue_hz, passband)
     frames = math.ceil(source_frames * ratio) + leading_frames + trailing_frames
-    return Size(frames, channels, 44 + 2 * frames * channels)
+    return Size(frames, channels, 44 + 2 * frames * channels, rate)
 
 
 @dataclass(frozen=True)
@@ -169,7 +189,7 @@ def _plan(proposals, balance, max_transport_bytes):
     additional = 0
     for item_id, size, purpose in proposals:
         proposed = additional + size.estimated_bytes
-        if balance.allows(proposed, purpose=purpose) and size.transport_bytes <= max_transport_bytes:
+        if balance.allows(proposed, purpose=purpose) and size.fits_recording(max_transport_bytes):
             eligible.append(item_id)
             additional = proposed
         else:
