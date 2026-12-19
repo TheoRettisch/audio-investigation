@@ -17,6 +17,7 @@ from ._levels import _missing
 from ._results import strict_json
 
 
+LOCAL_TIMING_REVISION = 2
 _PHASES = 64
 _SCATTER = 0.15
 _MIN_ROWS = 128
@@ -30,7 +31,8 @@ def timing_criteria(kind, bound):
         "competing_margin": _MARGIN, "maximum_width_frames": 1, "tie_tolerance": _TOL,
         "maximum_residual_frames": _SCATTER, "minimum_supported_fraction": [2, 3],
         "minimum_supported_windows": 6 if drift else 3, "minimum_per_third": 1,
-        "require_same_sign": True, "boundary_veto": True, "check_all_strong_ambiguities": True,
+        "require_same_sign": True, "exclude_competitive_endpoints": True,
+        "boundary_veto": True, "check_all_strong_ambiguities": True,
         "maximum_jump": "declared rate change plus 0.15 frame",
         "minimum_span_seconds": 1 if drift else 0, "max_drift_ppm": bound,
         "minimum_drift_excursion": "max(0.25 frame, 4 times RMS scatter)" if drift else None,
@@ -193,10 +195,17 @@ def search(a, b, first, n, limit):
     if strongest < MIN_STRENGTH:
         reasons.append("weak_correlation")
         status = "unreliable"
-    elif boundary:
+    elif near[0] or near[-1]:
+        # A clipped shoulder cannot supply a delay, but can still rule out
+        # the fit. Only a strong endpoint maximum vetoes it unconditionally.
         reasons.append("search_boundary")
-        if status != "ambiguous":
-            status = "unreliable"
+        record["boundary_veto"] = bool(boundary)
+        record["competitive_endpoints"] = [
+            {"lag_frames": lag(i), "correlation": float(scores[i])}
+            for i in (0, len(scores) - 1) if near[i]
+        ]
+        if status == "supported":
+            status = "unreliable" if boundary else "ambiguous"
     if status == "ambiguous":
         # Private replay data only. Do not decide compatibility from the preview.
         record["_plausible"] = [(lag(int(i)), float(scores[i])) for i in np.flatnonzero(near)]
@@ -228,9 +237,10 @@ class _Fit:
         return float((self.y - slope * self.x) / self.n), float(1_000_000 * slope)
 
 
-def _model(offset, ppm, kind, rate, span):
+def _model(offset, ppm, kind, a, b, span):
+    clock = TimingMap.from_fit(offset, ppm)
     return {
-        "kind": kind, **TimingMap.from_fit(offset, ppm).summary(rate),
+        "kind": kind, **clock.summary(a.rate), **clock.file_times(a, b),
         "supported_centers_grid_frames": span,
         "endpoint_lags_frames": [offset + x * ppm / 1e6 for x in span],
         "precision": "offset and ppm rounded once to binary64, then mapped as exact ratios",
@@ -265,7 +275,7 @@ def _replay(stream, fit, limit, bound, details):
         record = json.loads(line)
         center = record["center_grid_frame"]
         failures = []
-        if "search_boundary" in record["reasons"]:
+        if record.get("boundary_veto"):
             failures.append("search_boundary")
         if fit:
             prediction = fit["offset_frames"] + fit["drift_ppm"] * center / 1e6
@@ -339,7 +349,7 @@ def _measure(a, b, kind, limit, bound, details, stream):
     count = max(0, end - start) // n if n >= _MIN_ROWS else 0
     evidence = {
         "method": "absolute signed Pearson on nonoverlapping filtered windows, equal-weight fit",
-        "revision": 1, "grid_rate_hz": a.rate, "search_lags_inclusive": [-limit, limit],
+        "revision": LOCAL_TIMING_REVISION, "grid_rate_hz": a.rate, "search_lags_inclusive": [-limit, limit],
         "resolution_frames": 1 / _PHASES, "resolution_seconds": 1 / (_PHASES * a.rate),
         "window_frames": n, "window_count": count,
         "interior_a_grid_frames": [start, end] if end > start else [],
@@ -363,6 +373,7 @@ def _measure(a, b, kind, limit, bound, details, stream):
         }
     fits = [_Fit() for _ in range(4)]
     counts = Counter()
+    boundary_count = 0
     thirds = [{"used": 0, "excluded": 0} for _ in range(3)]
     span = []
     polarity = None
@@ -372,6 +383,7 @@ def _measure(a, b, kind, limit, bound, details, stream):
         third = int(3 * (Fraction(center) - a.start) // (a.end - a.start))
         record.update(index=index, third=third, used=record["status"] == "supported")
         counts[record["status"]] += 1
+        boundary_count += "search_boundary" in record["reasons"]
         thirds[third]["used" if record["used"] else "excluded"] += 1
         if record["used"]:
             if not span:
@@ -387,14 +399,14 @@ def _measure(a, b, kind, limit, bound, details, stream):
     coefficients = fits[-1].coefficients(drift)
     fit = None
     if coefficients:
-        fit = _model(*coefficients, kind, a.rate, span)
+        fit = _model(*coefficients, kind, a, b, span)
         fit.update(polarity=polarity, span_seconds=(span[1] - span[0]) / a.rate, sensitivity=[])
         for third, partial in enumerate(fits[:3]):
             values = partial.coefficients(drift)
             if not values:
                 change = _missing("refit", "insufficient_centers")
             else:
-                refit = _model(*values, kind, a.rate, span)
+                refit = _model(*values, kind, a, b, span)
                 change = {
                     "refit": refit, "rate_change_ppm": values[1] - fit["drift_ppm"],
                     "endpoint_change_frames": [x - y for x, y in zip(
@@ -410,6 +422,8 @@ def _measure(a, b, kind, limit, bound, details, stream):
         reasons.append("insufficient_search_support")
     elif counts["impossible"] == count:
         reasons.append("zero_variance")
+    elif not used and boundary_count and not reasons:
+        reasons.append("search_boundary")
     elif not used and not reasons:
         reasons.append("competing_peaks" if counts["ambiguous"] else "weak_correlation")
     if used < (6 if drift else 3) or 3 * used < 2 * count:
@@ -429,8 +443,9 @@ def _measure(a, b, kind, limit, bound, details, stream):
             status = "unreliable"
     return {
         **evidence, **decision, "windows": windows, "status_counts": counts,
-        "used_windows": used, "thirds": thirds, "fit": fit, "status": status,
-        **({"estimated_model": _model(*coefficients, kind, a.rate, span)}
+        "used_windows": used, "boundary_windows": boundary_count,
+        "thirds": thirds, "fit": fit, "status": status,
+        **({"estimated_model": _model(*coefficients, kind, a, b, span)}
            if status == "supported" else _missing("estimated_model", reasons[0])),
     }
 

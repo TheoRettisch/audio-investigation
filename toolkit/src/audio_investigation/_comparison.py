@@ -11,7 +11,7 @@ from numbers import Real
 import numpy as np
 
 from ._alignment import MIN_STRENGTH, estimate, paired_correlation
-from ._coherence import phase_comparison, phase_criteria
+from ._coherence import PHASE_REVISION, phase_comparison, phase_criteria
 from ._comparison_events import compare_events, event_settings
 from ._comparison_gain import fit_gain
 from ._comparison_grid import Grid, on_side, overlap, paired_blocks
@@ -20,7 +20,7 @@ from ._correction import TimingMap, corrected_grids, corrected_support, correcti
 from ._details import LocalOutput
 from ._formats import AudioError
 from ._levels import Power, _level, _missing
-from ._local_timing import estimate_local, timing_criteria
+from ._local_timing import LOCAL_TIMING_REVISION, estimate_local, timing_criteria
 from ._processing import MAX_RATE_FACTOR
 from ._results import (
     Investigation, input_fields, integer_setting, memory_guard, method_versions, strict_json,
@@ -529,9 +529,11 @@ def comparison_method(settings):
     revision = 7 if model != "integer" or phase else 6
     method = {"name": "compare", **method_versions(revision), "minimum_strong_correlation": MIN_STRENGTH}
     if model != "integer":
-        method["local_timing"] = {"revision": 1, **timing_criteria(model, settings.get("max_drift_ppm", 0))}
+        method["local_timing"] = {
+            "revision": LOCAL_TIMING_REVISION, **timing_criteria(model, settings.get("max_drift_ppm", 0)),
+        }
     if phase:
-        method["phase_coherence"] = {"revision": 1, **phase_criteria()}
+        method["phase_coherence"] = {"revision": PHASE_REVISION, **phase_criteria()}
     return method
 
 

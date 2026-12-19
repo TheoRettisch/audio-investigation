@@ -12,8 +12,9 @@ from ._correction import TimingMap, corrected_grids
 from ._spectral import WindowGrid
 
 
+PHASE_REVISION = 2
 _MIN_DISTINCT = 8
-_GATE = .8
+_GATE = Fraction(4, 5)
 _WEIGHTS = ("a_power", "b_power", "cross_magnitude")
 _PREVIEW = 10
 
@@ -21,7 +22,7 @@ _PREVIEW = 10
 def phase_criteria():
     return {
         "provisional": True, "exclude_dc_and_nyquist": True,
-        "minimum_distinct": _MIN_DISTINCT, "minimum_coherence_for_phase": _GATE,
+        "minimum_distinct": _MIN_DISTINCT, "minimum_coherence_for_phase": float(_GATE),
         "excitation": "power > 1e-8 times each side's strongest usable positive bin",
         "minimum_joint_share": .9, "maximum_fingerprint_share": .5,
         "fingerprint": "SHA-256 of ordered unscaled paired binary64 arrays, without location",
@@ -85,6 +86,9 @@ class _Windows:
                 filled += len(x)
             identity = hashlib.sha256(samples).hexdigest().encode()
             centered = samples.astype(np.longdouble)
+            # Remove a common origin first so even nonzero constants become
+            # exact zeros and cannot excite the first bin through the taper.
+            centered -= centered[:, :1]
             centered -= centered.mean(axis=1, keepdims=True)
             transform = rfft(centered * taper)
             power = np.abs(transform) ** 2
@@ -96,7 +100,24 @@ class _Windows:
             eligible = (p * 10**8 > strongest[0]) & (q * 10**8 > strongest[1])
             bins = np.arange(self.first, self.stop)
             eligible &= (bins > 0) & (bins <= self.last_usable)
-            yield index, identity, cross, weights, eligible
+            yield index, identity, (x, y), cross, weights, eligible
+
+
+class _PhaseCheck:
+    """Recheck a close decision exactly from the FFT coefficients during replay."""
+
+    def __init__(self):
+        self.p = self.q = self.real = self.imag = 0
+
+    def add(self, x, y):
+        a, b, c, d = (Fraction(*v.as_integer_ratio()) for v in (x.real, x.imag, y.real, y.imag))
+        self.p += a * a + b * b
+        self.q += c * c + d * d
+        self.real += a * c + b * d
+        self.imag += a * d - b * c
+
+    def below_gate(self):
+        return self.real ** 2 + self.imag ** 2 < _GATE * self.p * self.q
 
 
 class _Aggregate:
@@ -131,6 +152,13 @@ class _Aggregate:
         np.abs(self.balance, out=self.balance)
 
     def verify(self, windows, columns):
+        # Compare before division or conversion to binary64. The proximity
+        # test only selects bins for exact replay, never relaxes the gate.
+        left = _GATE.denominator * np.abs(self.cross) ** 2
+        right = _GATE.numerator * self.total[0] * self.total[1]
+        self.below_gate = left < right
+        close = (self.distinct >= _MIN_DISTINCT) & (np.abs(left - right) <= 1e-12 * right)
+        checks = {j: _PhaseCheck() for j in np.flatnonzero(close)}
         self.verified = np.zeros_like(self.total)
         self.excluded = np.zeros_like(self.total)
         self.others = np.zeros_like(self.total)
@@ -138,7 +166,9 @@ class _Aggregate:
         self.angle = np.angle(self.cross, deg=True)
         self.departure = np.full_like(self.angle, -1.0)
         self.location = np.zeros(self.angle.shape, dtype=int)
-        for index, identity, cross, weights, eligible in windows.spectra(columns):
+        for index, identity, (x, y), cross, weights, eligible in windows.spectra(columns):
+            for j, check in checks.items():
+                check.add(x[j], y[j])
             matches = (self.candidate == identity) & eligible
             self.verified += weights * matches
             self.excluded += weights * ~eligible
@@ -148,6 +178,8 @@ class _Aggregate:
             update = eligible & (distance > self.departure)
             self.departure[update] = distance[update]
             self.location[update] = index
+        for j, check in checks.items():
+            self.below_gate[j] = check.below_gate()
 
     def contributions(self, windows, j):
         shares, dominant, failures = {}, {}, []
@@ -198,7 +230,7 @@ class _Aggregate:
                 record["diagnostic_coherence"] = float(coherence)
             else:
                 record["coherence"] = float(coherence)
-                if coherence < _GATE:
+                if self.below_gate[j]:
                     reasons.append("low_coherence")
                 else:
                     angle = float(self.angle[j])
@@ -222,7 +254,7 @@ def _pair(windows, basis, indices, details):
         return {**result, "status": "unavailable", "reason": reason, "omitted_bins": 0}
     columns = [grid.selection.channels.index(i) for grid, i in zip(windows.grids, indices)]
     aggregate = _Aggregate(size)
-    for _, identity, cross, weights, eligible in windows.spectra(columns):
+    for _, identity, _, cross, weights, eligible in windows.spectra(columns):
         aggregate.add(identity, cross, weights, eligible)
     aggregate.verify(windows, columns)
     counts = Counter()
@@ -270,7 +302,7 @@ def phase_comparison(grids, parent, views, settings, timing, details):
             basis["lag_frames"] = support["lag_frames"]
         bases[name] = basis
     return {
-        "status": "completed", "bases": bases, "revision": 1,
+        "status": "completed", "bases": bases, "revision": PHASE_REVISION,
         "method": "Mean removal, periodic Hann, disjoint complete windows, natural FFT. "
                   "C = sum(conj(A) B), coherence = |C|² / (sum |A|² sum |B|²) over all windows. "
                   "Phase is arg(C) in degrees (-180,180], B relative to A.",

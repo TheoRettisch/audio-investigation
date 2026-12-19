@@ -15,9 +15,9 @@ class Coherence(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
 
-    def measure(self, a, b, *, pair=(0, 1), band=(999, 1001), **options):
+    def measure(self, a, b, *, pair=(0, 1), band=(999, 1001), rate=48000, **options):
         path = self.root / "stereo.wav"
-        sf.write(path, np.column_stack((a.ravel(), b.ravel())), 48000, subtype="DOUBLE")
+        sf.write(path, np.column_stack((a.ravel(), b.ravel())), rate, subtype="DOUBLE")
         with open_audio(path) as source:
             result = compare(source.select(), source.select(), pairs=[pair], band_hz=band,
                              phase_coherence=True, **options)
@@ -73,8 +73,37 @@ class Coherence(unittest.TestCase):
         silent = self.measure(a, a * 0)["original"]["pairs"][0]["bins"][0]
         self.assertIn("zero_b_power", silent["reasons"])
         self.assertIsNone(silent["coherence"])
+        # A rounding residue from removing DC would leak into the first Hann bin.
+        tone = np.linspace(.1, .2, 8)[:, None] * np.cos(2 * np.pi * np.arange(4410) / 4410)
+        dc = self.measure(np.full_like(tone, .93), tone, rate=44100, band=(9, 11))
+        flat, = dc["original"]["pairs"][0]["bins"]
+        self.assertIn("zero_a_power", flat["reasons"])
+        self.assertEqual(flat["jointly_excited"], 0)
+        self.assertIsNone(flat["coherence"])
+        self.assertIsNone(flat["phase_degrees"])
+        self.assertIsNone(flat["maximum_departure"])
         empty = self.measure(a, a, band=(1001, 1002))["original"]["pairs"][0]
         self.assertEqual(empty["reason"], "no_bin_centers")
+
+    def test_phase_includes_exact_four_fifths_coherence(self):
+        # Four starting phases at each of two gains. Equal A powers give
+        # coherence mean(gain)^2 / mean(gain^2) = 2^2 / 5 for gains 1 and 3.
+        cycle = np.tile([.25, 0, -.25, 0], 1200)
+        a = np.stack([np.roll(cycle, i) for i in range(4)] * 2)
+        for gain in (3., np.nextafter(3., 4.)):
+            b = a.copy()
+            b[4:] *= gain
+            result = self.measure(a, b, band=(11999, 12001))
+            line, = result["original"]["pairs"][0]["bins"]
+            if gain == 3:
+                self.assertEqual(line["coherence"], .8)
+                self.assertEqual(line["status"], "measured")
+                self.assertAlmostEqual(line["phase_degrees"], 0)
+                self.assertAlmostEqual(line["maximum_departure"]["degrees"], 0)
+            else:
+                self.assertIn("low_coherence", line["reasons"])
+                self.assertIsNone(line["phase_degrees"])
+                self.assertIsNone(line["maximum_departure"])
 
     def test_independent_noise_keeps_low_coherence_without_phase(self):
         a, b = [np.random.default_rng(i).normal(size=64 * 4800) for i in (37, 91)]
@@ -120,11 +149,12 @@ class Coherence(unittest.TestCase):
                 # another window and two units excluded by excitation.
                 for i in range(20):
                     identity = str(min(i, 9)).encode()
-                    yield i, identity, np.ones(1), np.ones((3, 1)), np.array([i < 18])
+                    unit = np.ones(1)
+                    yield i, identity, (unit, unit), unit, np.ones((3, 1)), np.array([i < 18])
 
         aggregate = _Aggregate(1)
-        for _, *args in Windows().spectra(None):
-            aggregate.add(*args)
+        for _, identity, _, cross, weights, eligible in Windows().spectra(None):
+            aggregate.add(identity, cross, weights, eligible)
         aggregate.verify(Windows(), None)
         shares, failures = aggregate.contributions(Windows(), 0)
         self.assertEqual(failures, [])

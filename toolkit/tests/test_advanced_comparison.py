@@ -135,6 +135,8 @@ class AdvancedComparison(unittest.TestCase):
         fit = measure("b.wav", delayed)
         self.assertEqual(fit["status"], "supported", fit["reasons"])
         self.assertAlmostEqual(fit["fit"]["drift_ppm"], 80, delta=.5)
+        per_row = Fraction(*fit["estimated_model"]["b_minus_a_file_seconds_per_row_ratio"])
+        self.assertAlmostEqual(float(per_row * 48000), 80e-6, delta=.5e-6)
         self.assertLess(fit["fit"]["worst_residual_frames"], .05)
         for item in fit["fit"]["sensitivity"]:
             self.assertLess(abs(item["rate_change_ppm"]), .5)
@@ -144,6 +146,21 @@ class AdvancedComparison(unittest.TestCase):
         jump = measure("jump.wav", amplitude * probe(k - np.where(k < 30000, 0, 8)))
         self.assertIn("delay_jump", jump["reasons"])
         self.assertIsNone(jump["estimated_model"])
+
+        # In one 40 ms window the peak is interior but its shoulder reaches
+        # +1. It must neither shift the fit nor silently hide the local jump.
+        rows = k[:12000]
+        near = probe(rows - .98 * ((rows >= 3905) & (rows < 5825)))
+        right = self.source("near.wav", near)
+        timing = compare(left.select(0, len(rows)), right.select(), timing="align",
+                         timing_model="fractional", max_lag_frames=1).summary()["timing"]
+        clipped = timing["windows"][2]
+        self.assertLess(clipped["best"]["lag_frames"], 1)
+        self.assertEqual(clipped["near_peak_lags_inclusive"][1], 1)
+        self.assertIn("search_boundary", clipped["reasons"])
+        self.assertFalse(clipped["used"])
+        self.assertIn("incompatible_ambiguity", timing["reasons"])
+        self.assertIsNone(timing["applied_model"])
 
     def test_strong_ambiguity_can_veto_beyond_preview_but_never_vote(self):
         from audio_investigation._local_timing import estimate_local
@@ -167,6 +184,7 @@ class AdvancedComparison(unittest.TestCase):
             good = compare(a.selection, a.selection, timing="align", timing_model="fractional",
                            max_lag_frames=58, details=output).summary()["timing"]
         self.assertEqual(good["status"], "supported", good["reasons"])
+        self.assertEqual(good["estimated_model"]["offset_frames"], 0)
         self.assertEqual(good["used_windows"] + good["status_counts"]["ambiguous"],
                          good["window_count"])
         interior = json.loads(path.read_text())["records"][13]
@@ -198,13 +216,51 @@ class AdvancedComparison(unittest.TestCase):
         other = compare(flat, flat, **options, max_drift_ppm=99,
                         match_gain=(0, 0, 1000, 8000)).summary()
         self.assertNotEqual(refused["comparison_id"], other["comparison_id"])
-        pilot = self.source("pilot.wav", np.random.default_rng(42).normal(size=15000)).select()
-        result = compare(pilot, pilot, timing="estimate", timing_model="fractional",
-                         max_lag_frames=8).summary()
-        self.assertEqual(result["timing"]["estimated_model"]["offset_frames"], 0)
+        pilot = np.random.default_rng(42).normal(size=15000)
+        a = self.source("a.wav", np.pad(pilot, (48000, 0))).select(48000)
+        b = self.source("b.wav", np.pad(pilot, (96120, 0))).select(96000)
+        result = compare(a, b, timing="estimate", timing_model="fractional",
+                         max_lag_frames=128).summary()
+        model = result["timing"]["estimated_model"]
+        self.assertEqual(model["offset_frames"], 120)
+        self.assertEqual(model["b_minus_a_file_seconds_at_zero_ratio"], [401, 400])
+        self.assertEqual(model["b_minus_a_file_seconds_per_row_ratio"], [0, 1])
+        self.assertEqual(result["views"]["original"]["support"]["b_minus_a_file_seconds"], 1)
         self.assertIsNone(result["timing"]["applied_model"])
         self.assertEqual(list(result["views"]), ["original"])
         self.assertNotIn("estimated_lag_frames", result["timing"])
+
+    def test_corrected_event_previews_keep_the_same_matches(self):
+        k = np.arange(12000)
+        markers = np.arange(500, 11500, 500)
+        frequencies = np.random.default_rng(73).uniform(.15, 2, 32)
+
+        def target(name, rows, shift):
+            pilot = sum(np.sin(f * rows) for f in frequencies) / 64
+            track = np.full(len(k), .125)
+            track[markers + shift] = .8
+            return self.source(name, np.column_stack((pilot, track)), 8000).select(channels=[1])
+
+        a = target("a.wav", k, 0)
+        b = target("b.wav", (k - .5) / 1.00005, 1)
+
+        def measure(limit, tolerance=11):
+            return compare(a, b, timing="align", timing_model="drift", max_lag_frames=6,
+                           max_drift_ppm=100, reference=((0, 0, len(k)), (0, 0, len(k))),
+                           events=True, event_tolerance_ms=tolerance, limit=limit).summary()
+
+        small, large = measure(10), measure(20)
+        self.assertEqual(small["comparison_id"], large["comparison_id"])
+        self.assertNotEqual(small["comparison_id"], measure(10, 10)["comparison_id"])
+        first, more = (s["events"]["bases"]["corrected"]["pairs"][0] for s in (small, large))
+        self.assertEqual(first["counts"]["a"]["matched"], len(markers))
+        self.assertEqual(first["counts"], more["counts"])
+        self.assertEqual(first["examples"], more["examples"][:10])
+        self.assertEqual(first["omitted"], len(markers) - 10)
+        self.assertEqual(more["omitted"], len(markers) - 20)
+        match = first["examples"][0]
+        self.assertEqual(match["observed_b_frame"], 501)
+        self.assertAlmostEqual(float(Fraction(*match["difference_b_frames_ratio"])), .475, delta=.05)
 
     def test_pilot_transfers_to_control_marker_and_unrelated_pair(self):
         k = np.arange(24000)

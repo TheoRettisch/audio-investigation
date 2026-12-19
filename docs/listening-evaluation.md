@@ -393,6 +393,30 @@ No audio was presented, no judgments were collected and no listening
 credit was claimed. These synthetic checks leave performance on unfamiliar
 recordings, physical cause, audibility and continuous phase stability open.
 
+#### Review fixes checked on 19 December 2026
+
+The same environment and comparison revision 7 were used with local
+timing and phase/coherence each at revision 2. The pilot, moved edit,
+quieter jump and inverse checks above reproduced their results. Python
+and CLI summaries agreed. The corrected spectrogram's last column mapped
+back to both originals through a 239-frame final hop.
+
+- A 0.93 FS constant at 44.1 kHz gave no excitation at 10 Hz across
+  eight 100 ms windows. At 48 kHz, a 12 kHz tone with four starting
+  phases at each of two B gains (1 and 3) gave coherence 0.80 and
+  phase 0°. Increasing 3 to the next binary64 value withheld phase.
+- A +0.98-frame pilot delay with a ±1-frame search supplied no fit
+  support. A single such window among zero-delay controls still vetoed
+  the incompatible fit. Estimate-only timing reported +1.0025 s between
+  file positions for +120 frames and crop origins one second apart.
+- With noise seed 126 the 18 s and 72 s checks again detected the late
+  jump. Peak RSS was 76672 and 76616 KiB, summaries 51646 and 51918 bytes.
+  The input hashes stayed unchanged.
+
+All 222 toolkit tests and 21 offline caller checks passed without skips.
+Strict validation passed for all 17 specifications and the change.
+No audio was presented.
+
 ## Find an event outside the top ten
 
 For request 2 use the [generated development set](research/artifact-calibration.md#generate-a-development-set)

@@ -28,6 +28,15 @@ class TimingMap:
     def inverse(self):
         return TimingMap(-self.offset / self.ratio, 1 / self.ratio)
 
+    def file_times(self, a, b):
+        """B minus A file seconds at target row zero and the change per A grid row."""
+        difference = (Fraction(b.origin, b.selection.metadata.rate_hz)
+                      - Fraction(a.origin, a.selection.metadata.rate_hz) + self.offset / a.rate)
+        return {
+            "b_minus_a_file_seconds_at_zero_ratio": difference.as_integer_ratio(),
+            "b_minus_a_file_seconds_per_row_ratio": ((self.ratio - 1) / a.rate).as_integer_ratio(),
+        }
+
     def summary(self, rate):
         return {
             "offset_frames": float(self.offset),
@@ -195,13 +204,9 @@ def corrected_support(grids, model):
     left, right = model["supported_centers_grid_frames"]
     if model["kind"] == "drift":
         first, stop = max(first, math.ceil(left)), min(stop, math.floor(right))
-    offset = b.clock.offset / a.rate
-    difference = (Fraction(b.origin, b.selection.metadata.rate_hz)
-                  - Fraction(a.origin, a.selection.metadata.rate_hz) + offset)
     result = {
         "grid_rate_hz": a.rate, "grid_origin": "A selection start", "model": model,
-        "b_minus_a_file_seconds_at_zero_ratio": difference.as_integer_ratio(),
-        "b_minus_a_file_seconds_per_row_ratio": ((b.clock.ratio - 1) / a.rate).as_integer_ratio(),
+        **b.clock.file_times(a, b),
         "usable_passband_max_hz": a.operation["passband_max_hz"],
         "filter_interior_grid_frames": interior,
         "transfers_outside_centers": first < stop and (first < left or stop > right),

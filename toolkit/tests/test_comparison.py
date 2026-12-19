@@ -714,22 +714,11 @@ class RecordingComparison(unittest.TestCase):
             self.assertNotEqual(small["comparison_id"], large["comparison_id"])
             limited, more = small["events"], large["events"]
             exact = compare(x, y, events=True, event_tolerance_ms=0).summary()["events"]
-            options = dict(events=True, timing="align", timing_model="fractional",
-                           max_lag_frames=8, event_tolerance_ms=11)
-            extended = compare(x, y, **options, limit=10).summary()
-            wider = compare(x, y, **options, limit=20).summary()
-            changed = compare(x, y, **{**options, "event_tolerance_ms": 10}).summary()
-            self.assertEqual(extended["comparison_id"], wider["comparison_id"])
-            self.assertNotEqual(extended["comparison_id"], changed["comparison_id"])
-            def preview(result):
-                return result["events"]["bases"]["original"]["pairs"][0]
-            self.assertEqual(preview(extended)["counts"], preview(wider)["counts"])
-            self.assertEqual(preview(extended)["examples"], preview(wider)["examples"][:10])
-            self.assertGreater(preview(extended)["omitted"], preview(wider)["omitted"])
         self.assertEqual(limited["scans"]["b"], parent)
         self.assertEqual(parent["findings"]["candidates"][0]["category"], "gap")
         first, = limited["bases"]["original"]["pairs"]
         all_hits, = more["bases"]["original"]["pairs"]
+        self.assertEqual(first["counts"], all_hits["counts"])
         self.assertEqual(first["by_category"], all_hits["by_category"])
         self.assertEqual(first["by_category"]["impulse"], {"a": {"matched": 1}, "b": {"matched": 1}})
         self.assertEqual(first["omitted"], all_hits["total"] - 1)

@@ -102,8 +102,11 @@ the pilot channels, target overlap, reuse and transfer to other channels.
 Inspect local signed scores, competing peaks, resolution, coverage by
 third, scatter and sensitivity to omitting thirds. The provisional
 1/64-frame search needs distinctive support in every third. Weak or
-ambiguous windows add no support. A strong incompatible ambiguity, an
-edge maximum, a timing jump, too little span or an unresolved or excessive
+ambiguous windows add no support. If an endpoint is within 0.05 of the
+best correlation magnitude, the window cannot establish a delay even
+when the peak is interior. Check whether the plausible placements agree
+with the fit. A strong incompatible ambiguity, a strong competitive edge
+maximum, a timing jump, too little span or an unresolved or excessive
 trend can defeat correction. Keep the reasons and local observations.
 Use `--details NEW.json` for omitted windows or frequency bins. Do not
 silently retry another model or fit channels independently.
@@ -142,6 +145,8 @@ using a bin. Require eight distinct excited pairs, at least 90% joint
 participation and no fingerprint over 50% of the joint total for either
 power or summed cross magnitudes. Repeats count together. A diagnostic
 value supplies no measurement. Coherence below 0.80 withholds phase.
+Use the bin status and reasons near the threshold because the displayed
+coherence can round to 0.80.
 These provisional checks establish neither independence nor shared timing.
 
 Check `maximum_departure` before describing stability. A zero average can

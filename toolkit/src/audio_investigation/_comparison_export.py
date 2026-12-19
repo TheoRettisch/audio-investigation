@@ -50,6 +50,7 @@ def _verify_correction(a, b, parent, basis):
                 raise invalid
         # The stored payload uses JSON arrays for all exact ratios.
         support = json.loads(json.dumps(corrected_support(grids, model)))
+        coefficients = {**clock.summary(rate), **clock.file_times(*grids)}
         pairing = {"op": "pair_samples", "rate_hz": rate, "model": model}
         indices = [p["source_indices"] for p in settings["pairs"]]
         for name in {basis, "corrected"}:
@@ -59,7 +60,7 @@ def _verify_correction(a, b, parent, basis):
                 or timing["status"] != "supported" or model != timing["estimated_model"]
                 or model["kind"] not in ("fractional", "drift") or model["kind"] != settings["timing_model"]
                 or clock.ratio <= 0 or abs(model["drift_ppm"]) > settings.get("max_drift_ppm", 0)
-                or any(model[k] != v for k, v in json.loads(json.dumps(clock.summary(rate))).items())
+                or any(model[k] != v for k, v in json.loads(json.dumps(coefficients)).items())
                 or model["supported_centers_grid_frames"] != fit["supported_centers_grid_frames"]
                 or corrected["parent"] != base or filtered and not settings["resample"]
                 or corrected["operations"] != [*correction_operations(grids, model), pairing]

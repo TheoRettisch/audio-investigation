@@ -861,7 +861,14 @@ range and both filter footprints. A residual peak locates a difference.
 Check the corresponding marker on the original recordings.
 
 Use `timing="estimate"` to inspect `estimated_model` without changing
-pairing. Use `timing_model="fractional"` without a drift bound for a
+pairing. The model reports B minus A in file seconds even for estimate-only
+requests. At A grid row k, add `b_minus_a_file_seconds_at_zero_ratio` to
+k times `b_minus_a_file_seconds_per_row_ratio`, reading each ratio as a
+fraction. For example, a +120-frame delay at 48 kHz is +0.0025 s relative
+to the crops. If B starts one second later in its file, the corresponding
+file times differ by +1.0025 s.
+
+Use `timing_model="fractional"` without a drift bound for a
 constant shift. Only a constant can transfer from a separate lead-in
 under an explicit stability assumption. Drift stops at the outermost
 supported window centers. No correction follows a refusal. Retain the
@@ -872,9 +879,12 @@ The provisional method searches signed correlation at 1/64-frame
 spacing on adjacent 40 ms windows. Drift shortens each window to bound
 within-window change to 0.25 frame. Require 128 rows, a unique interior
 peak of magnitude at least 0.80 and no competitor within 0.05 or plateau
-wider than a frame. Require two thirds of complete windows, support in
-every third and at least three windows for a constant or six spanning
-one second for drift. Inspect the first conflict, worst residual, polarity
+wider than a frame. A search endpoint within 0.05 of the best magnitude
+excludes that window even if the peak is interior. Check the reported
+`competitive_endpoints` and whether the window contradicts the fit.
+Require support in at least two thirds of complete windows and in every
+temporal third. A constant needs at least three windows. Drift needs six or more
+spanning one second. Inspect the first conflict, worst residual, polarity
 and sensitivity when leaving out each third.
 
 All supported windows must agree to 0.15 frame and share a sign.
@@ -984,9 +994,11 @@ absolute delay by unwrapping phase. Check nominal conversion, clock
 assumptions, pilot reuse and fit uncertainty before interpreting phase.
 
 Complete disjoint periodic Hann windows start at the first paired row.
-Remove each mean and use the natural FFT. Divide squared summed cross
-magnitude by the product of the summed powers. Exclude DC, Nyquist and
-centers above the common usable passband. On each side excitation must
+Remove each mean and use the natural FFT. A constant window contributes
+no excitation, including when its DC level is nonzero. Divide the squared
+magnitude of the summed cross-products by the product of the summed
+powers. Exclude DC, Nyquist and centers above the common usable passband.
+On each side excitation must
 exceed 10⁻⁸ of the strongest usable positive-bin power in that window,
 even for a narrow query. Require eight distinct jointly excited paired
 windows. Exact sample repeats count once toward this minimum.
@@ -997,7 +1009,9 @@ One paired fingerprint including repeats may supply at most 50% of each
 joint total. A bounded second pass checks possible majorities and local
 angles. A failed share after eight distinct pairs permits only
 `diagnostic_coherence`. Supported coherence below 0.80 remains measurable
-with phase withheld. These provisional screens confer no confidence level.
+with phase withheld. Equality admits phase. Close decisions use exact
+products of the FFT coefficients during replay, before display rounding.
+These provisional screens confer no confidence level.
 
 Use `maximum_departure` for the largest circular difference from supported
 aggregate phase and the earliest contributing window. Inspect excluded
@@ -1089,7 +1103,9 @@ Validate each parent result and selector under its own revision first.
 Keep the parent ID and result fingerprint for provenance. Revision 6
 includes the event limit in the comparison ID. Revision 7 (advanced
 timing or paired spectral evidence) ignores that display setting.
-Neither limit changes the association search.
+Neither limit changes the association search. Revision 7 also binds
+the requested methods' own revisions. Local timing and phase/coherence
+now each use revision 2.
 
 Compare the ordered path-independent source identities, selections,
 pair, basis, applicable reference, transforms, maps, support, method
