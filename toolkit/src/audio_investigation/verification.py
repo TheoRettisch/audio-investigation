@@ -34,7 +34,7 @@ def _resolve(subject, selected):
     return graph, selection
 
 
-def _material(trial, checks, evidence):
+def _material(trial, checks, evidence, graph):
     material = trial.get("material", {})
     fields(material, "", "parents sessions reservation fixed independent reason")
     parents = names(material.get("parents", []), "parents")
@@ -48,9 +48,10 @@ def _material(trial, checks, evidence):
     measured = False
     for key in checks:
         entry = evidence[trial["observations"][key]]["entry"]
-        if entry["kind"] == "measurement":
-            measured = True
-            lineage.update(v["source"]["sha256"] for v in entry["finding"]["inputs"])
+        if entry["kind"] != "gap":
+            measured |= entry["kind"] == "measurement"
+            for view in graph.checks[key]["inputs"]:
+                lineage.add(trial["assignments"][view["role"]]["identity"]["sha256"])
         link = trial.get("preparations", {}).get(key)
         if link:
             lineage.update([link["control"]["sha256"], link["variant"]["sha256"], link["recipe_fingerprint"]])
@@ -83,7 +84,7 @@ def _revision(data, graph, previous):
     for row in data["rows"]:
         deps = graph._closure(graph.criteria[row["criterion"]])
         checks = [row["check"], *(graph.controls[k]["check"] for k in deps)]
-        lineage, fresh = _material(trials[row["trial"]], checks, data["evidence"])
+        lineage, fresh = _material(trials[row["trial"]], checks, data["evidence"], graph)
         shared = sorted(development.intersection(lineage))
         row.update(lineage=lineage, shared=shared,
                    material="reused" if shared else "declared_fresh" if fresh else "unknown")
@@ -113,14 +114,17 @@ def _replay(data, previous):
             "Missing or unused verification evidence")
     sources, values = {}, {}
     for key, value in evidence.items():
-        fields(value, "entry", "revision")
+        fields(value, "entry", "revision recorded_revision")
         entry = value["entry"]
         words(entry, "id kind")
-        if "revision" in value:
-            require(type(value["revision"]) is int and 0 < value["revision"] <= data["subject"]["record"]["revision"],
-                    "Bad observation revision")
-        else:
+        if "revision" not in value:
             require(key == entry["id"] and entry["kind"] in ("measurement", "gap"), "Invalid evidence ID or kind")
+        if "recorded_revision" in value:
+            require("revision" not in value and entry["kind"] == "measurement", "Invalid reimport")
+        if "revision" in value or "recorded_revision" in value:
+            revision = value.get("revision", value.get("recorded_revision"))
+            require(type(revision) is int and 0 < revision <= data["subject"]["record"]["revision"],
+                    "Bad observation revision")
         if entry["kind"] == "measurement":
             register({k: v for k, v in entry.items() if k not in ("supersedes", "change_reason")}, sources, values)
         elif entry["kind"] == "gap":
@@ -218,9 +222,8 @@ def verify_predictions(request, *, plan=None, record=None, results=None, sources
         graph, selection = _resolve(subject, request.get("select"))
         evidence = evidence_for(request, history, results or {})
         trials = bind(request, subject, graph, selection, evidence, sources or {}, manifests or {})
-        for trial in trials:
-            trial["prior"] = recover(trial, history, graph, evidence)
         versions = []
+        amendments = set()
         revision = request.get("revision")
         if previous is not None:
             require(isinstance(previous, VerificationReport), "Supply a VerificationReport")
@@ -229,6 +232,14 @@ def verify_predictions(request, *, plan=None, record=None, results=None, sources
             versions.append(prior)
             fields(revision, "reason changes correspondence development")
             revision["previous"] = prior["report_fingerprint"]
+            # Only the named chain of predecessor checks can authorize revised limits.
+            for check, predecessor in revision["correspondence"].items():
+                for version in reversed(versions):
+                    amendments.add((check, version["report_fingerprint"], predecessor))
+                    if version["revision"] is not None:
+                        predecessor = version["revision"]["correspondence"][predecessor]
+        for trial in trials:
+            trial["prior"] = recover(trial, history, graph, evidence, amendments)
         data = dict(schema_version=1, method=method_versions(1), subject=subject, select=request.get("select"),
                     trials=trials, evidence=evidence, revision=revision)
         _calculate(data, graph, selection, versions[-1] if versions else None)

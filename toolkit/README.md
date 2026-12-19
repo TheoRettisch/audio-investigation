@@ -2339,7 +2339,9 @@ and an `evidence` list for observed trials. Choose one route.
   (each names `hypothesis` and `prediction`), `conditions`, `roles`, `checks`,
   `criteria` and `controls` in the [same format](#version-1-checks-and-outcomes).
   The prediction comes from the record. A separately supplied limit for an
-  observation already recorded is retrospective. Preserve the actual
+  observation already recorded is retrospective. Reimporting the same
+  measurement under a new ID or with a larger preview retains its new
+  selector and the first matching `recorded_revision`. Preserve the actual
   prior knowledge for prediction, method and criterion separately.
   Unknown order stays unknown. No limit is parsed from prose.
 - To add a numerical reading of a qualitative plan criterion, supply
@@ -2403,6 +2405,11 @@ An uncertain or missing one leaves it `unresolved` unless another failed.
 Both block directional use. A qualitative control takes a trial
 `judgments` entry by control ID with `observer`, `reason` and `outcome`
 (`passed`, `failed` or `unresolved`) and an attributed record observation.
+For a qualitative check with recording inputs, bind each role through
+another measurement in the trial or the trial's `roles` map. Supply
+the recordings and any required [preparation](#prepared-relationships-and-later-use)
+on verification, citation and later use. Use an explicit gap if the
+observation is missing. Use `inputs: []` for a file-independent review.
 Qualitative targets remain for review. Explain contrary evidence, scope
 and confidence separately. No vote or causal conclusion follows.
 
@@ -2553,9 +2560,12 @@ A citation retains every original selector and report row ID, including
 unassessed competing predictions. A larger event preview can change
 a comparison ID. The record checks both selectors against their own
 results and recovers the trial by measurement identity. Keep the same
-required controls, preparation and role order on a direct retry. A
-changed limit requires a separate revised check. A fingerprint alone
-cannot import evidence or establish validity.
+required controls, preparation and role order on a direct retry. To
+revise a cited limit, supply the previous report and use `correspondence`
+to trace the new check back to the cited one. State the reason and
+changes. The earlier outcome stays in history and the same recording
+counts as reuse. A fingerprint alone cannot import evidence or establish
+validity.
 
 ### Verify from the command line
 

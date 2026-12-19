@@ -10,7 +10,7 @@ from ._preparation import check_preparation, check_prepared_sources, prepare_lin
 from ._recipe import identity, indexed, validate_recipe, version_one
 from ._record_json import bound, digest, encode, fields, require, sequence, words
 from ._selection import source_identity
-from ._trials import observation_key
+from ._trials import check_cited_roles, observation_key
 from .experiment import ExperimentPlan, _imports
 from .investigation import InvestigationRecord, _History
 
@@ -121,6 +121,10 @@ def subject_for(request, plan, record):
 
 def evidence_for(request, history, results):
     evidence = {}
+    recorded = {}
+    for key, entry in history.entries.items():
+        if entry["kind"] == "measurement":
+            recorded.setdefault(observation_key(entry), history.revisions[key])
     for key, item in indexed(request.get("evidence", []), "evidence", empty=True).items():
         try:
             if "entry" in item:
@@ -141,6 +145,10 @@ def evidence_for(request, history, results):
                         raise
                     raise AudioError("invalid_selection", exc.message) from exc
                 evidence[key] = dict(entry=observation)
+                # Retain this result's own selector, even across a larger preview.
+                revision = recorded.get(observation_key(observation))
+                if revision is not None:
+                    evidence[key]["recorded_revision"] = revision
         except AudioError as exc:
             raise AudioError(exc.code, f"Evidence {key}: {exc}") from exc
     return evidence
@@ -183,6 +191,18 @@ def assign(trial, checks, graph, evidence, identities):
                 start = Fraction(saved["selection"]["start_frame"], identity["rate_hz"])
                 bound(origins.setdefault(role["origin"], start) == start,
                       f"Check {key}: inconsistent common origin at {name}")
+    # A report has no measured inputs of its own. Resolve its declared roles
+    # after all measurements, so a shared role can be bound in either order.
+    for key, ref in observations.items():
+        if evidence[ref]["entry"]["kind"] not in ("report", "listening"):
+            continue
+        for view in checks[key]["inputs"]:
+            name = view["role"]
+            bound(name in assignments, f"Check {key}: supply recording role {name}")
+            source = assignments[name]["identity"]
+            bound(view["frames"][1] <= source["frame_count"]
+                  and all(ch in source["channel_indices"] for ch in view["channels"]),
+                  f"Check {key}: scope outside recording role {name}")
     return assignments
 
 
@@ -198,16 +218,21 @@ def _possible_alias(first, second, roles):
             return value
         return roles[value[5:]] if value.startswith("role:") else {"member": value[7:]}
 
+    rates = set()
     for a, b in zip(left[1], right[1]):
         x, y = a.pop(0), b.pop(0)
-        if x == y:
-            continue
-        if isinstance(x, dict) and isinstance(y, dict):
+        if isinstance(x, dict) and isinstance(y, dict) and x != y:
             return False
         u, v = constraints(x), constraints(y)
         if any(u[k] != v[k] for k in ("rate_hz", "channels", "sha256", "frame_count", "member")
                if k in u and k in v):
             return False
+        rates.update(role["rate_hz"] for role in (u, v) if "rate_hz" in role)
+    # An unbound alias can still resolve to the same clock. On equal clocks
+    # compare ignores resample, even if only one declaration knew both rates.
+    if len(rates) <= 1:
+        for key in (left, right):
+            key[4].pop("resample", None)
     return left == right
 
 
@@ -243,17 +268,18 @@ def _preparations(trial, subject, checks, graph, evidence):
     require(links.keys() <= checks.keys(), "Unknown preparation check")
     for key, check in checks.items():
         entry = evidence[trial["observations"][key]]["entry"]
-        if entry["kind"] != "measurement":
+        if entry["kind"] == "gap":
             require(key not in links, "Preparation cannot replace an observation")
             continue
+        labels = [trial["assignments"][view["role"]]["label"] for view in check["inputs"]]
         if key in links:
             link = links[key]
-            check_preparation(link, entry, identities, members)
+            check_preparation(link, entry["id"], labels, identities, members)
             if "recipe" in plan:
                 bound(link.get("plan_fingerprint") == plan["plan_fingerprint"]
                       and link["recipe_fingerprint"] == identity(plan["recipe"], "recipe_fingerprint"),
                       f"Check {key}: preparation differs from plan")
-        for view, (label, _) in zip(check["inputs"], inputs(entry)):
+        for view, label in zip(check["inputs"], labels):
             member = graph.roles[view["role"]].get("member")
             if member:
                 bound(key in links, f"Check {key}: supply preparation for member {member}")
@@ -319,7 +345,7 @@ def bind(request, subject, graph, selection, evidence, sources, manifests):
     return list(trials.values())
 
 
-def recover(trial, history, graph, evidence):
+def recover(trial, history, graph, evidence, amendments):
     """Match earlier controlled uses by measurement, even when preview IDs change."""
     retained = {}
     for member in trial["expected"]:
@@ -330,12 +356,14 @@ def recover(trial, history, graph, evidence):
         for saved in matches or prior:
             if saved["id"] in history.replaced and saved["condition"] != member["condition"]:
                 continue
+            check_cited_roles(saved, history.entries)
             citation = saved.get("verification", {})
             deps = graph._closure(item)
             uses = {c["id"]: c for c in saved["controls"]}
             require(uses.keys() <= deps, f"Keep recorded controls {sorted(uses)} for {item['id']}")
             if "criterion" in citation:
-                require(item["outcome"] == citation["criterion"]["outcome"]
+                revised = (item["check"], citation["report_fingerprint"], saved["check"]) in amendments
+                require((revised or item["outcome"] == citation["criterion"]["outcome"])
                         and graph.checks[item["check"]].get("unit") == citation["check"].get("unit")
                         and graph.checks[item["check"]].get("frame_domain") == citation["check"].get("frame_domain"),
                         f"Different recorded criterion {item['id']}. Use a revised test")
@@ -352,6 +380,10 @@ def recover(trial, history, graph, evidence):
                 if "inputs" in old:
                     bound(old["inputs"] == [v["role"] for v in check["inputs"]],
                           f"Changed roles for recorded trial {saved['trial']}")
+                    if original["kind"] in ("report", "listening"):
+                        for role in old["inputs"]:
+                            bound(saved["assignments"][role]["identity"] == trial["assignments"][role]["identity"],
+                                  f"Different recording for qualitative role {role}")
                 if "preparation" in old:
                     binding = trial.get("preparations", {}).get(check["id"])
                     bound(binding is not None and

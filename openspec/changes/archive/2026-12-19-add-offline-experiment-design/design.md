@@ -337,7 +337,7 @@ applicable plan fingerprint, generator revision, verified file identities
 and maps. The plan predates generation and never embeds the resulting
 manifest fingerprint. Return it in the generation summary.
 
-Share one reader with the [verifier](../../add-hypothesis-verification/design.md#bind-prepared-material).
+Share one reader with the [verifier](../2026-12-19-add-hypothesis-verification/design.md#bind-prepared-material).
 Recompute the manifest and recipe fingerprints. Validate the version,
 member identities and consistency of edits, lengths and maps with the
 effective recipe. Retain any plan fingerprint for comparison with a

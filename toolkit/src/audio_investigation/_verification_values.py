@@ -197,4 +197,3 @@ def observe(check, entry, roles, error=None):
         result["interval_ratios"] = [ratio(v) for v in interval]
         result["uncertainty_basis"] = error or "Digital quantity on the specified grid"
     return result
-

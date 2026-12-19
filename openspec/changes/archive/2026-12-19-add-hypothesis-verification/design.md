@@ -2,9 +2,9 @@
 
 ## Context
 
-See the [proposal](proposal.md). The [investigation record](../add-scientific-investigation/design.md)
+See the [proposal](proposal.md). The [investigation record](../2026-12-19-add-scientific-investigation/design.md)
 preserves an analyst's predictions, observations and judgments. The
-[experiment plan](../archive/2026-12-19-add-offline-experiment-design/design.md) preserves
+[experiment plan](../2026-12-19-add-offline-experiment-design/design.md) preserves
 expected outcomes and validity conditions. Both are proposed contracts.
 The installed toolkit currently measures recordings and reports the
 basis and scope of each result. A matching tone, offset or residual can
@@ -51,7 +51,7 @@ If results were known, label it retrospective. Unknown order stays
 unknown. Validate structured constraints and reject overrides. Never
 parse an inequality out of free text. Allow qualitative review alone.
 
-Use the [shared version 1 declarations](../archive/2026-12-19-add-offline-experiment-design/design.md#share-criteria-and-controls-with-verification)
+Use the [shared version 1 declarations](../2026-12-19-add-offline-experiment-design/design.md#share-criteria-and-controls-with-verification)
 for both routes. Validate the same fields, units, dependencies and
 prior knowledge before binding trial observations. Keep plan-defined
 criteria immutable, including their control links and frame domains.
@@ -64,7 +64,7 @@ cannot inherit plan provenance.
 
 #### Resolve the full set before filtering
 
-Apply the plan's [selection rule](../archive/2026-12-19-add-offline-experiment-design/design.md#select-equivalent-checks-together)
+Apply the plan's [selection rule](../2026-12-19-add-offline-experiment-design/design.md#select-equivalent-checks-together)
 to all declared prediction checks for each trial before considering
 requested IDs. A selection containing `late_mute` alone fails if
 `late_delete` measures the same marker under the same conditions.
@@ -100,14 +100,14 @@ record. A fingerprint establishes identity alone.
 
 A request identifies trials, named observations, controls and applicable
 predictions. Bind observations to record entries or to explicitly supplied
-completed results and the [record's typed selectors](../add-scientific-investigation/design.md#2-capture-selected-results-and-attributed-observations).
+completed results and the [record's typed selectors](../2026-12-19-add-scientific-investigation/design.md#2-capture-selected-results-and-attributed-observations).
 Keep trial and evidence IDs distinct. Resolve repeated references once
 and retain all uses. Avoid arbitrary JSON paths, handwritten numerical
 substitutes, code or command strings.
 
 #### Resolve input roles
 
-Use the [declared roles](../archive/2026-12-19-add-offline-experiment-design/design.md#declare-the-inputs-for-a-trial)
+Use the [declared roles](../2026-12-19-add-offline-experiment-design/design.md#declare-the-inputs-for-a-trial)
 on both routes. Each trial maps each observed role ID to one source
 label. Resolve the label to its full path-independent identity and
 interpretation. Compare identities across labels when checking for
@@ -125,16 +125,16 @@ even when both pairs have the same rates, channels and durations.
 Reject the request before evaluation and identify the trial, role
 and conflicting uses. A separate baseline uses a distinct declared
 role. Resolve another trial independently. Preserve the role map,
-source identities and ordered uses in the report and [record trial](../add-scientific-investigation/design.md#bind-recording-roles-within-a-trial).
+source identities and ordered uses in the report and [record trial](../2026-12-19-add-scientific-investigation/design.md#bind-recording-roles-within-a-trial).
 
 #### Select the measurement
 
 | Evidence | First numerical checks |
 | --- | --- |
-| [Analysis](../../../toolkit/src/audio_investigation/_statistics.py) | Per-channel peak and RMS in linear FS and exact zero count in frames over the declared selection. |
-| [Event](../../../toolkit/src/audio_investigation/_events.py) | A bound candidate's absolute anchor in source frames. Preserve key, scan, category, ambiguity and edge limitations. |
-| [Spectrum](../../../toolkit/src/audio_investigation/_spectrum.py) | Band power in FS² or strongest bin center in Hz. Retain the actual band, window, resolution and valid slices. |
-| [Comparison](../../../toolkit/src/audio_investigation/_comparison.py) | Residual peak or RMS in FS on the named pair and view, a supported estimated lag in grid frames or a matched [event displacement](../../../toolkit/src/audio_investigation/_comparison_events.py) in seconds. |
+| [Analysis](../../../../toolkit/src/audio_investigation/_statistics.py) | Per-channel peak and RMS in linear FS and exact zero count in frames over the declared selection. |
+| [Event](../../../../toolkit/src/audio_investigation/_events.py) | A bound candidate's absolute anchor in source frames. Preserve key, scan, category, ambiguity and edge limitations. |
+| [Spectrum](../../../../toolkit/src/audio_investigation/_spectrum.py) | Band power in FS² or strongest bin center in Hz. Retain the actual band, window, resolution and valid slices. |
+| [Comparison](../../../../toolkit/src/audio_investigation/_comparison.py) | Residual peak or RMS in FS on the named pair and view, a supported estimated lag in grid frames or a matched [event displacement](../../../../toolkit/src/audio_investigation/_comparison_events.py) in seconds. |
 
 For event displacement use the record's association selector. Resolve
 the originating side, scan and candidate key on the named comparison,
@@ -147,8 +147,8 @@ Reject a guessed partner and distinguish an omitted example from a
 reported non-match.
 
 Validate each comparison ID, fingerprint and selector against its own
-parent. Use the record's [reuse rules](../add-scientific-investigation/design.md#recover-dependencies-on-reuse)
-and [measurement equivalence](../archive/2026-12-19-add-advanced-recording-comparison/design.md#recognize-a-measurement-across-previews)
+parent. Use the record's [reuse rules](../2026-12-19-add-scientific-investigation/design.md#recover-dependencies-on-reuse)
+and [measurement equivalence](../2026-12-19-add-advanced-recording-comparison/design.md#recognize-a-measurement-across-previews)
 for trial lookup, grouping, self-control checks and citation. The same
 matched event in revision 6 previews of 10 and 20 examples is one
 observation even with different parent IDs. Preserve both citations
@@ -170,8 +170,8 @@ Preserve the unadjusted evidence. Withhold an independent timing
 claim when the target itself determined the fit.
 Keep ordinary checks usable without advanced comparison.
 
-Follow the existing [source checks](../../../skill/references/signal-analysis.md#check-the-result-before-combining-it)
-and [record reuse rules](../add-scientific-investigation/design.md#3-separate-reading-history-from-reusing-evidence).
+Follow the existing [source checks](../../../../skill/references/signal-analysis.md#check-the-result-before-combining-it)
+and [record reuse rules](../2026-12-19-add-scientific-investigation/design.md#3-separate-reading-history-from-reusing-evidence).
 Recheck each contributing source including indirect controls. Match
 digest, decoder, raw interpretation, rate, channel order, selection,
 view, method revision and settings. Use only explicit caller paths.
@@ -179,7 +179,7 @@ Never use a marked location or a generator's verification as the
 measured effect. Checking identity does not reproduce or authenticate
 an imported measurement.
 
-Apply the [record selection rules](../add-scientific-investigation/design.md#2-capture-selected-results-and-attributed-observations)
+Apply the [record selection rules](../2026-12-19-add-scientific-investigation/design.md#2-capture-selected-results-and-attributed-observations)
 to targets and controls alike. Reject misbound inputs, invalid selectors
 and unrequested views. An explicitly unavailable requested view or
 metric yields a gap and an inconclusive row. Require matching detail
@@ -196,7 +196,7 @@ reuse a claimed measurement is an input failure.
 
 For each target or prerequisite relying on a prepared relationship
 name the manifest input, variant ID, control and variant source labels.
-Use the [manifest reader](../archive/2026-12-19-add-offline-experiment-design/design.md#identify-a-prepared-intervention).
+Use the [manifest reader](../2026-12-19-add-offline-experiment-design/design.md#identify-a-prepared-intervention).
 For preparation under a supplied plan, compare the manifest's plan and
 recipe fingerprints to that plan. Resolve the planned condition to
 the selected member. On direct reuse preserve any recorded plan identity
@@ -299,7 +299,7 @@ set described below.
    observations. Recheck recordings and [prepared relationships](#bind-prepared-material).
    Reject divergent history, missing members, conflicting evidence or
    inconsistent validity before accepting any part of the update.
-3. Populate the [record trial entries](../add-scientific-investigation/design.md#preserve-controls-when-assessing-an-observation)
+3. Populate the [record trial entries](../2026-12-19-add-scientific-investigation/design.md#preserve-controls-when-assessing-an-observation)
    together, or reuse identical entries. Preserve membership, row IDs,
    outcomes, reasons, citations and each entry's own control graph.
    Map controls to passed, failed or unresolved, keeping qualitative
@@ -342,7 +342,7 @@ across recordings. If a fresh result prompts another adjustment, include
 it among the material used to develop that next revision. Preserve a
 valid fresh contradiction even when several older trials agreed.
 
-The skill compares the evidence with the [requested depth](../../../docs/vision.md#investigate-a-cause).
+The skill compares the evidence with the [requested depth](../../../../docs/vision.md#investigate-a-cause).
 For causal verification, identify a distinguishing prediction, direct
 evidence or a controlled intervention on the target, usable independent
 controls where required and the conditions excluding relevant alternatives.
@@ -350,17 +350,17 @@ Address unresolved contradictions explicitly. A matching synthetic
 reproduction alone leaves the supplied recording's cause open. Explain
 confidence from the evidence and its limits. Stop at the stated decision
 or when further authorized checks have little value. Name the next useful
-observation. Keep [listening evidence separate](../../../skill/references/signal-analysis.md#keep-listening-evidence-separate)
+observation. Keep [listening evidence separate](../../../../skill/references/signal-analysis.md#keep-listening-evidence-separate)
 and leave concealed work and recovery on their existing paths.
 
 ### 5. Keep exchange explicit and offline
 
 Expose `verify_predictions(request, *, plan=None, record=None,
 results=..., sources=..., manifests=..., previous=None)` through the
-[public package](../../../toolkit/src/audio_investigation/__init__.py).
+[public package](../../../../toolkit/src/audio_investigation/__init__.py).
 Require at least one of plan and record. With both, the plan defines
 the checks and the record supplies linked history or observations.
-Use the [thin CLI](../../../toolkit/src/audio_investigation/_cli.py).
+Use the [thin CLI](../../../../toolkit/src/audio_investigation/_cli.py).
 
 | Operation | `audio-investigation verify` |
 | --- | --- |
@@ -384,7 +384,7 @@ An analyst can cite the original observations and report identity in
 a new record assessment using the existing explicit update procedure.
 
 Prepare the summary before publishing a requested export. Apply the
-[fresh local output safeguards](../../../toolkit/src/audio_investigation/_details.py)
+[fresh local output safeguards](../../../../toolkit/src/audio_investigation/_details.py)
 after all source closes, without a detail envelope. Keep earlier reports
 immutable. No automatic files. Return one JSON object with exit 0 for
 completed checks including contradictions and inconclusive results.
@@ -410,7 +410,7 @@ criteria before viewing results. These limits apply to these checks only.
   A two-frame lead displacement invalidates the dependent check.
   A missing reference leaves it unresolved. The zero count on the
   original selection remains usable.
-- **Clock domains.** On the exact [drift map](../archive/2026-12-19-add-advanced-recording-comparison/specs/recording-comparison/spec.md#scenario-a-moved-marker-falls-just-inside-tolerance)
+- **Clock domains.** On the exact [drift map](../2026-12-19-add-advanced-recording-comparison/specs/recording-comparison/spec.md#scenario-a-moved-marker-falls-just-inside-tolerance)
   check the unit conversion independently of fitting, using point
   support for the prescribed digital coordinates. A +24
   frame criterion is met on B and contradicted on A (24 / 1.00005).
@@ -432,7 +432,7 @@ criteria before viewing results. These limits apply to these checks only.
   zeros. Report 4 ms of additional programme loss. Repeat with fresh
   material and presentation unavailable. No claim about hearing or the
   cause of the initial transient follows from either measurement.
-- **Revision.** Use the [independent timing reference](../../../docs/listening-evaluation.md#compare-two-recordings)
+- **Revision.** Use the [independent timing reference](../../../../docs/listening-evaluation.md#compare-two-recordings)
   after a fit on the disputed edit. Keep both outcomes and rerun with
   predeclared limits on a reserved pair. Record a valid disagreement
   and a reused derivative separately. Review the report with the audio
@@ -446,7 +446,7 @@ measurement paths. The proposed verifier still needs implementation.
 The WSL environment used Python 3.14.4, NumPy 2.5.5, SciPy 1.18.1,
 SoundFile 0.14.0 and libsndfile 1.2.2. It imported checkout `201e274`
 with installed package metadata 0.1.0 while
-[pyproject.toml](../../../toolkit/pyproject.toml) declares 0.1.1.
+[pyproject.toml](../../../../toolkit/pyproject.toml) declares 0.1.1.
 Check the installed metadata again during integration.
 
 ## Risks / Trade-offs

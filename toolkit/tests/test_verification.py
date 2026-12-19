@@ -43,6 +43,12 @@ def sample_check(template, key, role, start, stop, metric="zero_count", channels
                 inputs=[dict(role=role, frames=[start, stop], channels=channels or [0])])
 
 
+def mute_recipe():
+    return dict(schema_version=1, control=dict(kind="synthetic", rate_hz=48000, frames=500, channels=1,
+        events=[dict(id="click", kind="marker", channel=0, start=1, stop=2, value_fs=.25)]),
+        variants=[dict(id="mute", kind="mute", channels=[0], start=1, stop=2)])
+
+
 def measurement(key, operation, label, /, **select):
     return dict(id=key, kind="measurement", operation=operation, result=key, source=label,
                 conditions="common timing", select=select)
@@ -59,15 +65,15 @@ def assessment(report, bindings, direction="inconclusive"):
                 uncertainty="origin", links=[link])
 
 
-def event(key, result, source, side="a"):
-    examples = result["events"]["bases"]["original"]["pairs"][0]["examples"]
+def event(key, result, source, side="a", basis="original"):
+    examples = result["events"]["bases"][basis]["pairs"][0]["examples"]
     hit = next(r for r in examples if side in r)
     other = "b" if side == "a" else "a"
     selector = dict(side=side, key=hit[side]["key"], scan_id=hit[side]["scan_id"])
     if hit["status"] == "matched":
         selector.update(other_key=hit[other]["key"], other_scan_id=hit[other]["scan_id"])
     return measurement(key, "compare", source, metric="event", pair=[0, 0],
-                       comparison_id=result["comparison_id"], basis="original", **selector)
+                       comparison_id=result["comparison_id"], basis=basis, **selector)
 
 
 class Numerics(unittest.TestCase):
@@ -161,6 +167,16 @@ class MarkerTests(Files):
         separate = self.verify(dict(request, direct=direct(self.plan)), record=later).to_dict()
         self.assertEqual([r["outcome"] for r in separate["rows"]], ["contradicted", "met"])
         self.assertEqual(separate["rows"][1]["timing"], "retrospective")
+        # A reimport must keep the new selector and the earlier exposure.
+        repeat = self.hit("repeat", 71000, limit=20, side="b")
+        retry = dict(self.request, direct=direct(self.plan), evidence=[self.request["evidence"][0], repeat],
+                     trials=[dict(id="retry", observations=dict(late="repeat", lead="lead"))])
+        report = self.verify(retry, record=later)
+        report.save(self.root / "repeat")
+        replay = VerificationReport.load(self.root / "repeat").to_dict()
+        self.assertEqual(replay["evidence"]["repeat"]["entry"]["select"], repeat["select"])
+        self.assertEqual(replay["rows"][1]["timing"], "retrospective")
+        self.assertEqual(replay["trials"][0]["controls"]["common_lead"]["timing"], "retrospective")
         with self.assertRaisesRegex(AudioError, "snapshot"):
             self.verify(request, plan=plan, record=record_for(self.plan, "Different branch"))
         with self.assertRaisesRegex(AudioError, "criteria"):
@@ -169,14 +185,27 @@ class MarkerTests(Files):
         self.assertEqual(later.to_dict()["revisions"][:2], record.to_dict()["revisions"])
 
     def test_alias_across_selection_boundary(self):
-        alias = deepcopy(self.plan["checks"][1])
+        with open_audio(self.sources["A"]) as a, open_audio(self.sources["B"]) as b:
+            result = compare(a.select(71000, 73000), b.select(71000, 73000), lag_frames=0,
+                             events=True, event_tolerance_ms=11).summary()
+        self.results["late"] = result
+        self.request["evidence"][1] = event("late", result, ["A", "B"], basis="aligned")
+        late = self.plan["checks"][1]
+        late.update(basis="aligned", frame_domain="b_native")
+        late["settings"]["lag_frames"] = 0
+        alias = deepcopy(late)
         alias["id"] = "also"
         alias["inputs"][1]["role"] = "other"
-        self.plan["roles"].append(dict(id="other", origin="common", rate_hz=48000))
+        self.plan["roles"].append(dict(id="other", origin="common"))
         self.plan["checks"].append(alias)
         self.plan["criteria"][1]["check"] = "also"
         self.sources["copy"] = self.sources["B"]
         trial = self.request["trials"][0]
+        # With the alias clock still unknown, resampling could be a no-op.
+        with self.assertRaisesRegex(AudioError, "also"):
+            self.verify(dict(self.request, select=["late"]))
+        trial["roles"] = {"other": "A"}
+        self.assertIn("also", self.verify(dict(self.request, select=["late"])).summary()["excluded"])
         trial["roles"] = {"other": "copy"}
         with self.assertRaisesRegex(AudioError, "also"):
             self.verify(dict(self.request, select=["late"]))
@@ -185,6 +214,37 @@ class MarkerTests(Files):
         saved = self.verify().to_dict()["trials"][0]
         self.assertEqual([e["criterion"] for e in saved["expected"]], ["fixed", "advanced"])
         self.assertEqual(saved["controls"]["common_lead"]["outcome"], "passed")
+
+    def test_revise_cited_limits_only_with_the_matching_previous_report(self):
+        self.plan["criteria"][1]["outcome"] = dict(exact=-479)
+        observed = extend(record_for(self.plan), *self.request["evidence"],
+                          results=self.results, sources=self.sources)
+        original = self.verify(record=observed)
+        uncited = self.verify()
+        saved = extend(observed, assessment(original, dict(lead="lead", late="late")),
+                       results={"checked": original}, sources=self.sources)
+        self.plan["checks"][1]["id"] = "revised"
+        for criterion in self.plan["criteria"]:
+            criterion.update(id=criterion["id"] + "-new", check="revised",
+                             outcome=dict(target=criterion["outcome"]["exact"], absolute_tolerance=1),
+                             prior_knowledge="after_result", clues="known marker")
+        request = dict(schema_version=1, evidence=[dict(id=k, entry=k) for k in ("late", "lead")],
+                       trials=[dict(id="again", observations=dict(revised="late", lead="lead"))])
+        with self.assertRaisesRegex(AudioError, "Different recorded criterion"):
+            self.verify(request, record=saved)
+        request["revision"] = dict(reason="Sensitivity to placement", changes="allow one frame",
+                                   correspondence={"revised": "late"}, development=[])
+        with self.assertRaisesRegex(AudioError, "Different recorded criterion"):
+            self.verify(request, record=saved, previous=uncited)
+        for route in ({}, dict(direct=direct(self.plan))):
+            report = self.verify(dict(request, **route), record=saved, previous=original).to_dict()
+            self.assertEqual(report["history"][0]["rows"], original.to_dict()["rows"])
+            self.assertEqual(report["history"][0]["rows"][1]["outcome"], "contradicted")
+            self.assertEqual(report["rows"][1]["outcome"], "met")
+            self.assertEqual(report["rows"][1]["material"], "reused")
+        self.plan["criteria"][1].update(controls=[], no_controls="omit the lead")
+        with self.assertRaisesRegex(AudioError, "recorded controls"):
+            self.verify(request, record=saved, previous=original)
 
     def test_conflicting_role_and_shifted_lead(self):
         samples, _ = sf.read(self.sources["B"])
@@ -251,6 +311,47 @@ class MarkerTests(Files):
         self.request["evidence"].append(self.hit("late", 71000, "other"))
         with self.assertRaisesRegex(AudioError, "role b"):
             self.verify(record=record)
+
+    def test_qualitative_control_requires_its_prepared_recording_through_citation(self):
+        from test_record import conclusion
+
+        self.plan["recipe"] = mute_recipe()
+        self.plan["roles"].append(dict(id="baseline", origin="other", member="mute"))
+        review = dict(self.plan["checks"][0], id="review", method="qualitative", settings={},
+                      inputs=[dict(role="baseline", channels=[0], frames=[0, 500])])
+        for field in ("basis", "unit", "metric"):
+            del review[field]
+        self.plan["checks"].append(review)
+        self.plan["controls"].append(dict(id="reviewed", check="review", outcome="accepted",
+            controls=[], prior_knowledge="before_check", rationale="review the muted baseline"))
+        self.plan["controls"][0]["controls"] = ["reviewed"]
+        record = extend(record_for(self.plan), dict(kind="report", observer="editor", id="account",
+                                                   conditions="baseline", account="accepted"))
+        self.request["evidence"].append(dict(id="opinion", entry="account"))
+        trial = self.request["trials"][0]
+        trial["observations"]["review"] = "opinion"
+        trial["judgments"] = dict(reviewed=dict(observer="editor", outcome="passed", reason="reviewed"))
+        with self.assertRaisesRegex(AudioError, "role baseline"):
+            self.verify(record=record)
+        made = generate_stimuli(ExperimentPlan.create(self.plan), self.root / "made")
+        self.sources.update(V=self.root / "made/variant-001.wav", C=made["control"])
+        trial["roles"] = dict(baseline="V")
+        with self.assertRaisesRegex(AudioError, "preparation"):
+            self.verify(record=record)
+        trial["preparations"] = dict(review=dict(manifest="made", variant_id="mute", control="C", variant="V"))
+        manifests = dict(made=made["manifest"])
+        report = self.verify(record=record, manifests=manifests)
+        self.assertEqual(report.to_dict()["rows"][0]["outcome"], "contradicted")
+        note = assessment(report, dict(lead="lead", late="late", opinion="account"), "contradicts")
+        saved = extend(record, *self.request["evidence"][:2], note, manifests=manifests,
+                       results=dict(self.results, checked=report.to_dict()), sources=self.sources)
+        saved.save(self.root / "record")
+        reopened = InvestigationRecord.load(self.root / "record")
+        row = reopened.to_dict()["revisions"][-1]["entries"][-2]
+        self.assertEqual(row["assignments"]["baseline"]["label"], "V")
+        with self.assertRaisesRegex(AudioError, "manifest"):
+            extend(reopened, conclusion("review"), sources=self.sources)
+        extend(reopened, conclusion("review"), sources=self.sources, manifests=manifests)
 
     def test_cite_only_mute_then_retry_deletion_with_another_preview(self):
         samples, _ = sf.read(self.sources["B"])
@@ -447,6 +548,25 @@ class ScopeTests(Files):
         with self.assertRaisesRegex(AudioError, "supplied lag"):
             self.verify()
 
+    def test_estimated_lag_cannot_claim_finer_resolution_than_its_grid(self):
+        self.write("pilot", np.random.default_rng(42).uniform(-.25, .25, 2000))
+        with open_audio(self.sources["pilot"]) as source:
+            result = compare(source.select(), source.select(), timing="estimate", max_lag_frames=4).summary()
+        self.check.update(method="compare", metric="lag", unit="frames", basis="original",
+                          settings=dict(max_lag_frames=4),
+                          inputs=[dict(role=r, frames=[0, 2000], channels=[0]) for r in ("a", "b")])
+        self.plan["criteria"][0]["outcome"] = dict(target=0, absolute_tolerance=.1)
+        self.results["m"] = result
+        self.request["evidence"] = [measurement("m", "compare", ["pilot", "pilot"], pair=[0, 0],
+            comparison_id=result["comparison_id"], basis="original", metric="timing")]
+        self.request["trials"][0]["uncertainties"] = dict(level=dict(minus=.01, plus=.01, reason="pilot"))
+        report = self.verify().to_dict()
+        self.assertEqual(report["trials"][0]["values"]["level"]["interval_ratios"], [[-1, 2], [1, 2]])
+        self.assertEqual(report["rows"][0]["outcome"], "inconclusive")
+        result["timing"]["resolution_frames"] = .01
+        with self.assertRaisesRegex(AudioError, "resolution"):
+            self.verify()
+
     def test_preview_omission_needs_a_gap(self):
         with open_audio(self.sources["file"]) as source:
             view = source.select(channels=[1])
@@ -465,10 +585,7 @@ class ScopeTests(Files):
 
     def test_prepared_control_survives_citation_and_requires_original_relationship(self):
         from test_record import conclusion
-        recipe = dict(schema_version=1, control=dict(kind="synthetic", rate_hz=48000, frames=500, channels=1,
-            events=[dict(id="click", kind="marker", channel=0, start=1, stop=2, value_fs=.25)]),
-            variants=[dict(id="mute", kind="mute", channels=[0], start=1, stop=2)])
-        self.plan["recipe"] = recipe
+        self.plan["recipe"] = recipe = mute_recipe()
         self.plan["roles"][1]["member"] = "mute"
         self.plan["checks"].append(sample_check(self.check, "muted", "b", 1, 2))
         self.plan["controls"] = [dict(id="clean", check="muted", outcome=dict(exact=1),

@@ -3,7 +3,7 @@
 ## Why
 
 A longer mute can suppress a transient and remove wanted music at the
-same time. The [offline investigator](../../../docs/roadmap.md#release-02--offline-investigator)
+same time. The [offline investigator](../../../../docs/roadmap.md#release-02--offline-investigator)
 needs to check both predictions against fresh evidence and explain what
 the result establishes about mitigation, audibility and cause.
 
@@ -53,9 +53,9 @@ the result establishes about mitigation, audibility and cause.
 
 ## Impact
 
-Extend the [installed toolkit](../../../toolkit/) and [personal skill](../../../skill/SKILL.md).
-Use the proposed [investigation record](../add-scientific-investigation/proposal.md)
-and [experiment plan](../archive/2026-12-19-add-offline-experiment-design/proposal.md) contracts.
+Extend the [installed toolkit](../../../../toolkit/) and [personal skill](../../../../skill/SKILL.md).
+Use the proposed [investigation record](../2026-12-19-add-scientific-investigation/proposal.md)
+and [experiment plan](../2026-12-19-add-offline-experiment-design/proposal.md) contracts.
 The record delta extends the preparation links introduced by scientific
 investigation once the experiment increment provides the manifest reader.
 Reuse existing selection, source checks and measurement summaries.

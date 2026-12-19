@@ -50,7 +50,8 @@ def _origin(subject, item, evidence):
     supplied = "direct" in subject or "prediction" in item and any(
         i["criterion"]["id"] == item["id"] for i in subject.get("interpretations", []))
     knowledge = item["prior_knowledge"]
-    retrospective = knowledge == "after_result" or supplied and "revision" in evidence
+    retrospective = knowledge == "after_result" or supplied and (
+        "revision" in evidence or "recorded_revision" in evidence)
     return dict(origin="separate" if supplied else "plan",
                 timing="retrospective" if retrospective else knowledge)
 
@@ -90,4 +91,3 @@ def evaluate(subject, graph, selection, trial, evidence):
                    **result)
         rows.append(row)
     return rows
-

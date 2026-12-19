@@ -2,7 +2,6 @@
 
 import os
 
-from ._findings import labels
 from ._formats import AudioError
 from ._manifest import read_preparation
 from ._record_json import bound, digest, encode, fields, require, sequence, words
@@ -39,7 +38,7 @@ def check_prepared_sources(members, sources):
                   f"Different prepared source {label} for observation {observation}")
 
 
-def check_preparation(link, observation, sources, members):
+def check_preparation(link, observation_id, labels, sources, members):
     fields(link, "manifest_version manifest_fingerprint generator_revision recipe_fingerprint "
            "variant_id control variant edit maps", "plan_fingerprint parent validated manifest "
            "parent_map joins markers added_frames removed_frames changed_samples")
@@ -55,11 +54,9 @@ def check_preparation(link, observation, sources, members):
         if key in link:
             digest(link[key], key)
     control, variant = link["control"], link["variant"]
-    _member(control, members, observation["id"])
-    _member(variant, members, observation["id"])
-    bound(observation["kind"] == "measurement" and
-          (variant["source"] in labels(observation) or
-           "manifest" in link and control["source"] in labels(observation)),
+    _member(control, members, observation_id)
+    _member(variant, members, observation_id)
+    bound(variant["source"] in labels or "manifest" in link and control["source"] in labels,
           "Preparation must identify an observed member")
     require(control["source"] != variant["source"], "Use distinct control and variant labels")
     edit = link["edit"]

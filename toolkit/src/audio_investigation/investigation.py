@@ -9,7 +9,7 @@ from ._formats import AudioError
 from ._preparation import prepare_link, recheck_link
 from ._record_json import bound, encode, fields, fingerprint, read_json, require, sequence, words
 from ._results import memory_guard
-from ._trials import Trials, is_gap
+from ._trials import Trials, check_cited_roles, is_gap
 
 _DEPTHS = ("localization", "mechanism_identification", "causal_verification")
 _OBSERVATIONS = ("report", "listening", "gap", "measurement")
@@ -258,8 +258,19 @@ class InvestigationRecord:
                             bound(saved is None or saved == parent["input"]["source"],
                                   "Changed recorded preparation parent")
                         links.append(current)
+            # Qualitative observations can depend on a recording without a
+            # measurement entry. Recheck those assignments on every dependent use.
+            identities = {}
+            for key, entry in history.entries.items():
+                if key in keys and entry["kind"] == "trial":
+                    check_cited_roles(entry, history.entries)
+                    for binding in entry.get("assignments", {}).values():
+                        identities[binding["label"]] = None
             checked = check_sources((v for k, v in history.entries.items()
-                                     if k in keys and v["kind"] == "measurement"), sources, preparations=links)
+                                     if k in keys and v["kind"] == "measurement"), sources,
+                                    preparations=links, identities=identities)
+            for label, identity in identities.items():
+                bound(identity == history.sources[label], f"Different recording for trial source {label}")
         record = object.__new__(cls)
         object.__setattr__(record, "_payload", encode(data))
         object.__setattr__(record, "_checked", tuple(checked))

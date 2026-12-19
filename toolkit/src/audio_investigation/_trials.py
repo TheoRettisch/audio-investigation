@@ -33,9 +33,19 @@ def observation_key(observation):
     return encode([observation["kind"], *[observation.get(k) for k in keys[observation["kind"]]]])
 
 
-def _bind_roles(use, evidence, assignments):
+def _bind_roles(use, evidence, assignments, cited):
     if evidence["kind"] != "measurement":
-        require("inputs" not in use, "Only a measurement binds ordered trial inputs")
+        if "inputs" in use:
+            require(cited is not None and evidence["kind"] in ("report", "listening"),
+                    "Qualitative recording roles need a verification citation")
+            for role in _strings(use["inputs"], "inputs"):
+                require(role in cited, f"Missing cited role {role}")
+                binding = cited[role]
+                fields(binding, "label identity")
+                words(binding, "label")
+                require(isinstance(binding["identity"], dict), "Invalid recording identity")
+                digest(binding["identity"].get("sha256"), "recording digest")
+                bound(assignments.setdefault(role, binding) == binding, f"Conflicting trial role {role}")
         return
     roles = _strings(use.get("inputs"), "inputs")
     measured = list(inputs(evidence))
@@ -46,7 +56,7 @@ def _bind_roles(use, evidence, assignments):
               f"Conflicting trial role {role} at {evidence['id']}, source {label}")
 
 
-def _controls(row, target, observe, assignments):
+def _controls(row, target, observe, assignments, cited):
     graph = {}
     evidence_keys = set()
     failed = pending = False
@@ -57,7 +67,7 @@ def _controls(row, target, observe, assignments):
         require(key not in graph, f"Duplicate control {key}")
         graph[key] = _strings(control["prerequisites"], "prerequisites")
         evidence = observe(control["observation"])
-        _bind_roles(control, evidence, assignments)
+        _bind_roles(control, evidence, assignments, cited)
         key = observation_key(evidence)
         bound(key != observation_key(target), "Trial target is its own control")
         evidence_keys.add(key)
@@ -85,6 +95,24 @@ def _controls(row, target, observe, assignments):
 
 def _blocked(row):
     return row["validity"] != "valid" or row.get("verification", {}).get("outcome") == "inconclusive"
+
+
+def check_cited_roles(row, entries):
+    """Keep earlier accounts readable, but never reuse a citation that lost a recording."""
+    citation = row.get("verification", {})
+    if "row" not in citation:
+        return
+    details = sequence(citation["controls"], "cited controls", empty=True)
+    require(len(details) == len(row["controls"]), "Incomplete cited controls")
+    for use, detail in zip([row, *row["controls"]], [citation, *details]):
+        key = row["target"] if use is row else use["observation"]
+        if entries[key]["kind"] not in ("report", "listening"):
+            continue
+        require(isinstance(detail, dict) and isinstance(detail.get("check"), dict), "Missing cited check")
+        views = sequence(detail["check"].get("inputs"), "cited inputs", empty=True)
+        bound(all(isinstance(v, dict) for v in views)
+              and [v.get("role") for v in views] == use.get("inputs", []),
+              f"Missing qualitative recording roles in trial {row['id']}. Repeat verification")
 
 
 class Trials:
@@ -126,13 +154,16 @@ class Trials:
         require(saved == declaration and member not in seen, "Conflicting trial membership")
         seen.add(member)
         assignments = {}
-        _bind_roles(row, target, assignments)
-        validity, evidence = _controls(row, target, observe, assignments)
+        cited = row.get("assignments") if "verification" in row else None
+        require(cited is None or isinstance(cited, dict), "Invalid cited assignments")
+        _bind_roles(row, target, assignments, cited)
+        validity, evidence = _controls(row, target, observe, assignments, cited)
         self.control_evidence[row["id"]] = evidence
         for use in [row, *row["controls"]]:
             if "preparation" in use:
-                observation = target if use is row else observe(use["observation"])
-                check_preparation(use["preparation"], observation, self.sources, self.members)
+                observation = row["target"] if use is row else use["observation"]
+                labels = [assignments[role]["label"] for role in use.get("inputs", [])]
+                check_preparation(use["preparation"], observation, labels, self.sources, self.members)
                 self.prepared.add(row["id"])
         if "verification" in row:
             citation = row["verification"]
@@ -152,6 +183,8 @@ class Trials:
             shared = self.roles.setdefault(row["trial"], {})
             for role, binding in assignments.items():
                 bound(shared.setdefault(role, binding) == binding, f"Conflicting trial role {role}")
+                bound(self.sources.setdefault(binding["label"], binding["identity"]) == binding["identity"],
+                      f"Conflicting source label {binding['label']}")
             if new and "assignments" not in row:
                 row["assignments"] = assignments
             bound(encode(row.get("assignments")) == encode(assignments), "Incorrect saved trial assignments")

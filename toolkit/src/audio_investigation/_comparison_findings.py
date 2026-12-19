@@ -10,7 +10,7 @@ from ._comparison_gain import gain_factor, gain_interval
 from ._comparison_grid import Grid, overlap, paired_interval
 from ._correction import TimingMap, corrected_grids, corrected_support, correction_operations
 from ._findings import level, number, one, verify_event, verify_scan
-from ._local_timing import _model
+from ._local_timing import _PHASES, _model
 from ._processing import MAX_RATE_FACTOR
 from ._record_json import bound, encode, fields, words
 
@@ -144,6 +144,20 @@ def _timing_value(settings, timing):
 def check_comparison_selector(finding, select):
     inputs = {s: {"input": view} for s, view in zip("ab", finding["inputs"], strict=True)}
     _selector(finding, select, inputs)
+    timing = finding["timing"]
+    if timing["status"] == "supported":
+        # A supplied summary cannot reduce the search step or change its clock.
+        rate = min(view["source"]["rate_hz"] for view in finding["inputs"])
+        advanced = finding["settings"].get("timing_model", "integer") != "integer"
+        step = 1 / _PHASES if advanced else 1
+        bound(type(timing["grid_rate_hz"]) is int and timing["grid_rate_hz"] == rate
+              and number(timing["resolution_frames"]) == step
+              and number(timing["resolution_seconds"]) == step / rate,
+              "Inconsistent timing grid or resolution")
+        if advanced:
+            fit = timing["fit"]
+            bound(number(fit["worst_residual_frames"]) == abs(number(fit["worst_window"]["residual_frames"])),
+                  "Inconsistent timing scatter")
     metric, basis = select["metric"], select["basis"]
     view = finding["views"][basis]
     bound(encode(finding["support"]) == encode(view["support"] if view else None),

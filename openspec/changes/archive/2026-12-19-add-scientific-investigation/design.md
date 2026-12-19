@@ -77,7 +77,7 @@ attributed outcome and reason. Reject cycles, missing links, conflicting
 duplicates and self-controls. Assess only the entries explicitly chosen.
 
 For manual trials the analyst declares the uses. For a [report
-citation](../add-hypothesis-verification/design.md#cite-a-verified-trial-in-a-record)
+citation](../2026-12-19-add-hypothesis-verification/design.md#cite-a-verified-trial-in-a-record)
 the verifier supplies the complete membership across check IDs, report
 fingerprint and original trial and row IDs. Reuse an identical set on
 a later citation. A simple observation with no applicable trial can be
@@ -263,7 +263,7 @@ use. Validate the saved structure and references on load. Preserve
 them on export without opening a manifest or audio file.
 
 This increment has no manifest validator. Reject new dependent claims,
-including indirect conclusions, until the [verification increment](../add-hypothesis-verification/specs/investigation-record/spec.md)
+including indirect conclusions, until the [verification increment](../2026-12-19-add-hypothesis-verification/specs/investigation-record/spec.md)
 can validate them in the current operation. A saved success or a new
 label cannot confer validation. Allow independent file facts and
 unrelated updates. The initial record workflow needs no generator.

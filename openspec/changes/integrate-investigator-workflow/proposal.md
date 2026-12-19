@@ -53,7 +53,7 @@ None.
 Build on [advanced comparison](../archive/2026-12-19-add-advanced-recording-comparison/proposal.md),
 [scientific investigation](../add-scientific-investigation/proposal.md),
 [offline experiment design](../archive/2026-12-19-add-offline-experiment-design/proposal.md)
-and [hypothesis verification](../add-hypothesis-verification/proposal.md).
+and [hypothesis verification](../archive/2026-12-19-add-hypothesis-verification/proposal.md).
 Implementation depends on their public contracts. Update the
 [skill](../../../skill/SKILL.md), its specialist guidance, the
 [toolkit](../../../toolkit/) selectors and verifier, installed examples,

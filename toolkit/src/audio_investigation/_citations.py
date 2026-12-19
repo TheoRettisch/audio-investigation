@@ -33,7 +33,7 @@ def _use(check, trial, evidence, bindings):
     ref = trial["observations"][key]
     entry = evidence[ref]["entry"]
     use = {}
-    if entry["kind"] == "measurement":
+    if entry["kind"] != "gap" and check["inputs"]:
         use["inputs"] = [v["role"] for v in check["inputs"]]
     if key in trial.get("preparations", {}):
         use["preparation"] = trial["preparations"][key]
