@@ -2,11 +2,11 @@
 
 ## Context
 
-See the [proposal](proposal.md) and [0.2 cases](../../../docs/roadmap.md#proposed-release-checks-for-02).
-Today [the search](../../../toolkit/src/audio_investigation/_alignment.py)
+See the [proposal](proposal.md) and [0.2 cases](../../../../docs/roadmap.md#proposed-release-checks-for-02).
+Today [the search](../../../../toolkit/src/audio_investigation/_alignment.py)
 uses signed Pearson correlation at integer lags. Disagreement across
 thirds vetoes one shift. It cannot measure a rate error. The current
-[comparison grid](../../../toolkit/src/audio_investigation/_comparison_grid.py)
+[comparison grid](../../../../toolkit/src/audio_investigation/_comparison_grid.py)
 already maps nominal rates exactly, but its paired interval, gain fit,
 event lookup, plots and matched crops all assume a constant delay.
 
@@ -62,8 +62,8 @@ resource and I/O failures.
 #### Recognize a measurement across previews
 
 Keep the comparison ID as provenance for its own result. In [revision
-6](../../../toolkit/src/audio_investigation/_comparison.py) it includes
-the event display limit, although the [association search](../../../toolkit/src/audio_investigation/_comparison_events.py)
+6](../../../../toolkit/src/audio_investigation/_comparison.py) it includes
+the event display limit, although the [association search](../../../../toolkit/src/audio_investigation/_comparison_events.py)
 uses all detections. Changing `--limit 10` to `--limit 20` can therefore
 give the same match two comparison IDs. Keep this behavior for old calls.
 
@@ -364,7 +364,7 @@ representative windows or bins per series, identifying omissions. Include
 the worst timing disagreement in the summary even if its window is
 outside the chronological preview. Retain the full per-window diagnostics
 and per-bin values, including nulls and reasons, in requested detail.
-Stream typed records through [local output](../../../toolkit/src/audio_investigation/_details.py)
+Stream typed records through [local output](../../../../toolkit/src/audio_investigation/_details.py)
 around both open sources. Preserve the `Comparison` result type after
 finishing the detail file so follow-ups still work. Wait for successful
 source closure and publication before CLI success. Avoid embedding

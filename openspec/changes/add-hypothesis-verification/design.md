@@ -148,7 +148,7 @@ reported non-match.
 
 Validate each comparison ID, fingerprint and selector against its own
 parent. Use the record's [reuse rules](../add-scientific-investigation/design.md#recover-dependencies-on-reuse)
-and [measurement equivalence](../add-advanced-recording-comparison/design.md#recognize-a-measurement-across-previews)
+and [measurement equivalence](../archive/2026-12-19-add-advanced-recording-comparison/design.md#recognize-a-measurement-across-previews)
 for trial lookup, grouping, self-control checks and citation. The same
 matched event in revision 6 previews of 10 and 20 examples is one
 observation even with different parent IDs. Preserve both citations
@@ -410,7 +410,7 @@ criteria before viewing results. These limits apply to these checks only.
   A two-frame lead displacement invalidates the dependent check.
   A missing reference leaves it unresolved. The zero count on the
   original selection remains usable.
-- **Clock domains.** On the exact [drift map](../add-advanced-recording-comparison/specs/recording-comparison/spec.md#scenario-a-moved-marker-falls-just-inside-tolerance)
+- **Clock domains.** On the exact [drift map](../archive/2026-12-19-add-advanced-recording-comparison/specs/recording-comparison/spec.md#scenario-a-moved-marker-falls-just-inside-tolerance)
   check the unit conversion independently of fitting, using point
   support for the prescribed digital coordinates. A +24
   frame criterion is met on B and contradicted on A (24 / 1.00005).

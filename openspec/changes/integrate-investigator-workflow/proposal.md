@@ -50,7 +50,7 @@ None.
 
 ## Impact
 
-Build on [advanced comparison](../add-advanced-recording-comparison/proposal.md),
+Build on [advanced comparison](../archive/2026-12-19-add-advanced-recording-comparison/proposal.md),
 [scientific investigation](../add-scientific-investigation/proposal.md),
 [offline experiment design](../add-offline-experiment-design/proposal.md)
 and [hypothesis verification](../add-hypothesis-verification/proposal.md).

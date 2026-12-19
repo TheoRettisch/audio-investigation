@@ -134,7 +134,7 @@ zero count. Measure both pairs on the original grid with the same
 2. Assess only mute as inconclusive. Reopen in Python without the report
    and confirm both entries retain the A/B1 roles and failed lead.
    Repeat the A/B1 comparison at limit 20. Require distinct revision 6
-   IDs and the same [marker evidence](../add-advanced-recording-comparison/design.md#recognize-a-measurement-across-previews).
+   IDs and the same [marker evidence](../archive/2026-12-19-add-advanced-recording-comparison/design.md#recognize-a-measurement-across-previews).
    Reject marker-only support for deletion and a direct retry omitting
    the lead. With the actual lead the retry remains invalid.
 
@@ -161,7 +161,7 @@ and `coherence` (unitless magnitude-squared). Require the comparison
 ID, ordered original channel pair, unscaled basis, integer FFT bin and
 matching grid. Derive the exact frequency as bin × grid rate / FFT
 length. Match a requested frequency exactly. Never round to a nearby
-bin. Retain the [comparison method](../add-advanced-recording-comparison/design.md#6-measure-phase-and-coherence-on-a-named-grid),
+bin. Retain the [comparison method](../archive/2026-12-19-add-advanced-recording-comparison/design.md#6-measure-phase-and-coherence-on-a-named-grid),
 window support, original selections, maps, reference, transforms,
 counts, exclusions, contribution shares, timing assumptions and
 uncertainty. Carry the largest local circular departure and its paired
@@ -222,7 +222,7 @@ counting the same bound twice. A measurement on a specified digital
 grid alone cannot establish physical relative timing.
 
 Apply the comparison's availability decisions first. Require eight
-distinct jointly excited pairs and the [contribution checks](../add-advanced-recording-comparison/design.md#check-how-much-the-excited-windows-contribute)
+distinct jointly excited pairs and the [contribution checks](../archive/2026-12-19-add-advanced-recording-comparison/design.md#check-how-much-the-excited-windows-contribute)
 for either measurement. A failed share check supplies a reasoned gap
 on both paths, even when diagnostic coherence exceeds the control's
 threshold. Preserve supported low coherence and require at least 0.80
@@ -268,13 +268,13 @@ below for the named fixtures only.
 
 | Roadmap request | Required observation from the installed workflow |
 | --- | --- |
-| Did the edit move? | Use the [12 s drift case](../add-advanced-recording-comparison/design.md#8-verify-with-independent-controls) with a separate pilot at 48 kHz. Recover +0.5 frame and +50 ppm within 0.05 frame and 0.5 ppm. At 1, 5 and 10 s require ≤0.1 frame map error. At 10 s expect +24.5 frames total. Request correction. Require unaffected interior residual RMS ≤0.05 × A RMS. A frame 470000 predicts B 470024. Trace B 470048 as +24 B frames within 0.1 frame. Check native A and B displacements against the actual map with its uncertainty. Reserve exact equality for the separate conversion check. With the 8-frame pilot jump or the conflicting periodic passage require no correction or dependent PNG. |
+| Did the edit move? | Use the [12 s drift case](../archive/2026-12-19-add-advanced-recording-comparison/design.md#8-verify-with-independent-controls) with a separate pilot at 48 kHz. Recover +0.5 frame and +50 ppm within 0.05 frame and 0.5 ppm. At 1, 5 and 10 s require ≤0.1 frame map error. At 10 s expect +24.5 frames total. Request correction. Require unaffected interior residual RMS ≤0.05 × A RMS. A frame 470000 predicts B 470024. Trace B 470048 as +24 B frames within 0.1 frame. Check native A and B displacements against the actual map with its uncertainty. Reserve exact equality for the separate conversion check. With the 8-frame pilot jump or the conflicting periodic passage require no correction or dependent PNG. |
 | Do these channels stay in phase? | With 64 distinct 100 ms windows at 48 kHz and B = −0.5 A, require coherence within 1e−10 of unity and phase within 0.1° of a half turn in independently qualified bins. Check a selected bin from detail through both verification routes. For a 12-frame delay at 1 kHz require −90° ± 0.1° and the opposite on reversal. With independent seeds 37 and 91 require median coherence below 0.05 over supported bins in 1–8 kHz, withholding phase below the gate. With one window withhold both. In the separate 64-window reversal case, verify the near-zero average, coherence about 0.93848 and half-turn departure in window 41 survive selection and reporting. Withhold a stability claim. |
 | Were 10 ms muted or removed? | On a fresh [48 kHz pair](../add-hypothesis-verification/design.md#6-verify-with-known-outcomes) record both predictions first. With an unchanged marker at 12000 and intervention on [48000, 48480), require the later marker at 72000 or 71520 exactly. Distinguish the 11 ms association search from zero prediction tolerance. Run the [failed-lead walkthrough](#exercise-the-failed-lead-across-interfaces) with split checks, the wrong pair and a larger preview. A two-frame lead shift invalidates both dependent uses. An absent reference leaves validity unresolved. In each case reopen after assessing only mute and verify neither prediction permits a directional conclusion. |
 | Can I reproduce the experiment? | Use the cross-interface walkthrough and [independent stimulus checks](../add-offline-experiment-design/design.md#6-check-against-independent-expectations). Verify levels, seed replay, channel markers, bounds and untouched samples. On distinct material repeat the same 480 frames by insertion and overwrite. Expect the later marker at 72480 and 72000 respectively. Retain a contradiction and reject a replaced input at the same path. |
 | Did a longer mute fix the click? | Use the [240 and 480 frame mutes](../add-hypothesis-verification/design.md#6-verify-with-known-outcomes) on fresh material with an unchanged lead and active control. The peak over [48240, 48288) drops from 0.75 FS to 0 FS against a 0.125 FS ceiling. Zeros in [48288, 48480) rise from 0 to 192 against a requirement of zero. Report 4 ms of programme loss. Repeat with presentation disabled. Leave hearing and the original cause open where unsupported. |
 
-Also carry the [nine-window case](../add-advanced-recording-comparison/design.md#8-verify-with-independent-controls)
+Also carry the [nine-window case](../archive/2026-12-19-add-advanced-recording-comparison/design.md#8-verify-with-independent-controls)
 through a record and a planned coherence control. Expect the concentration
 reason and unresolved validity despite diagnostic coherence above 0.99.
 For preparation reuse, substitute a different control and manifest that

@@ -164,7 +164,7 @@ ordered A/B match for reuse.
 
 Preserve each comparison ID, result fingerprint and original selector
 as provenance. After validating each separately, apply the [measurement
-equivalence rules](../add-advanced-recording-comparison/design.md#recognize-a-measurement-across-previews)
+equivalence rules](../archive/2026-12-19-add-advanced-recording-comparison/design.md#recognize-a-measurement-across-previews)
 to fixed and extended comparisons. A revision 6 rerun changing only
 `--limit` retains the same trial dependencies even with a new ID.
 Retain a later citation alongside the earlier one. Reject a mismatched

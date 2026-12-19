@@ -3,7 +3,7 @@
 ## Why
 
 At 48 kHz, a 50 ppm difference between recording clocks accumulates
-24 frames in ten seconds. The [offline investigator](../../../docs/roadmap.md#release-02--offline-investigator)
+24 frames in ten seconds. The [offline investigator](../../../../docs/roadmap.md#release-02--offline-investigator)
 needs to distinguish that gradual change from a moved edit, even when
 both occur and one whole-frame shift cannot align the recordings.
 
@@ -51,7 +51,7 @@ None.
 
 ## Impact
 
-Extend the [toolkit](../../../toolkit/), [comparison guide](../../../skill/references/comparison.md),
+Extend the [toolkit](../../../../toolkit/), [comparison guide](../../../../skill/references/comparison.md),
 usage examples and focused checks. Use installed numerical dependencies.
 Existing requests, including matched WAVs and listening handoffs, keep
 their timing choices. No equipment, project setup or service is required.
