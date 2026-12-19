@@ -4,9 +4,10 @@ The [decision record](decisions.md) sets direction. The installed build
 at `e126a9c` [passed the 0.1 readiness review](listening-evaluation.md#release-review-on-13-december-2026).
 The [0.1.1 packaging checks](listening-evaluation.md#version-011-packaging-checks-on-14-december-2026)
 cover the latest patch offline. See the [release notes](releases/v0.1.1.md)
-for fixes and guidance on earlier event scans. Use the [OpenSpec
-workspace](../openspec/changes/) for actual changes and status. Roadmap
-names and later milestone numbers are planning proposals.
+for fixes and guidance on earlier event scans. The next release is the
+[0.2 offline investigator](#release-02--offline-investigator). Use the
+[OpenSpec workspace](../openspec/changes/) for actual changes and status.
+The 0.2 change names and later milestones remain proposals.
 
 ## Release 0.1 — complete offline analyst
 
@@ -118,6 +119,102 @@ context use, reporting and recovery. Historical detection scores and exact
 subjective wording are unsuitable as acceptance thresholds. Define specific
 criteria when planning each change.
 
+## Release 0.2 — offline investigator
+
+“Did the edit move, did the recordings drift apart, or did both happen?”
+Start with supplied recordings and saved evidence. Explain what each
+possibility predicts, check those predictions and identify what would
+settle any remaining disagreement. For [root-cause work](vision.md#investigate-a-cause),
+aim to identify the mechanism. Report the depth requested and the depth
+achieved, from localization through mechanism identification to causal
+verification under stated conditions.
+
+**Agreed scope.** Keep the workflow offline. The personal skill guides
+the investigation. The Python toolkit and thin CLI support repeatable
+comparisons, investigation records and stimulus generation without
+Codex, a project, equipment or running services. Use [temporary storage
+by default](architecture.md#evidence-and-private-memory). Persistent
+memory, automatic retrieval, delegation, hardware playback and capture,
+and deployment stay with later milestones. The separate [detector
+validation study](../openspec/changes/validate-audio-artifact-detection/proposal.md)
+neither gates 0.2 nor supplies its recordings.
+
+### Proposed OpenSpec sequence for 0.2
+
+1. **Advanced recording comparison** — `add-advanced-recording-comparison`
+
+   Extend [fixed alignment](../openspec/specs/recording-alignment/spec.md)
+   with fractional delay and steady relative clock drift. Track local
+   offsets over time. Measure interchannel phase and coherence where
+   timing and signal support permit. Estimate first and correct only on
+   request. Fit one offset and drift rate across mapped pairs. Prefer
+   an independent reference and flag any fit that could hide the change
+   under investigation.
+   Preserve the [original comparison](../openspec/specs/recording-comparison/spec.md),
+   both source maps, fit and evaluation intervals, exclusions and uncertainty.
+   Report competing fits or timing jumps and withhold unsupported corrections.
+   Defer nonlinear time warping and transfer-function compensation.
+
+2. **Scientific investigation** — `add-scientific-investigation`
+
+   Keep a structured record of the question, decision to make, competing
+   explanations (including measurement artifacts) and distinguishing
+   predictions. Link observations for and against each explanation to
+   sources, channels, intervals, methods and conditions. Record how each
+   finding changes the assessment, retaining earlier conclusions and
+   open questions. Allow users to export and reuse the record through
+   Python and the CLI. Recheck source identity and interpretation before
+   combining old and new evidence.
+
+3. **Offline experiment design** — `add-offline-experiment-design`
+
+   Choose a low-risk check that separates plausible explanations. Specify
+   what changes, what stays fixed, controls, expected outcomes, invalid
+   trials and stopping conditions. Support planning alone or generate
+   [tones, sweeps, noise, bursts, impulses, channel markers and controlled
+   defects](architecture.md#numerical-capabilities). Record rate, channels,
+   levels, timing, applicable seeds, versions and known event positions.
+   Keep clean controls and changed copies separate from originals.
+
+4. **Hypothesis verification** — `add-hypothesis-verification`
+
+   Compare new observations with the recorded predictions. Distinguish a
+   contradiction from missing coverage or a failed control. Preserve the
+   earlier result when revising a method and check the revision on fresh
+   material. Pursue causal verification when practical, warranted and
+   authorized. Use direct evidence or a controlled intervention to
+   test a distinguishing prediction. A synthetic reproduction can
+   demonstrate a mechanism while the cause in the supplied recording
+   remains open. Stop when the objective is met or further offline work
+   is unlikely to change the decision. Name the next useful check if needed.
+
+5. **Installed investigator workflow** — `integrate-investigator-workflow`
+
+   Connect the steps through the [existing skill](../skill/SKILL.md) as
+   the question warrants. Keep simple requests short. Distinguish heard,
+   measured, inferred and unresolved findings. Preserve listening budgets,
+   receipts and recovery. If presentation is unavailable, identify what
+   remains unheard and continue independent file work.
+
+### Proposed release checks for 0.2
+
+| Request | What to verify |
+| --- | --- |
+| “Did the edit move?” | Extend the [independent reference case](listening-evaluation.md#compare-two-recordings). Start B half a frame late. At 48 kHz, +50 ppm of relative drift adds 24 frames of delay in 10 s. After correction, an unchanged channel aligns while an extra 24-frame edit remains traceable to both originals. Withhold steady drift correction if the reference jumps abruptly. |
+| “Do these channels stay in phase?” | Invert a broadband signal on a second channel. With common timing, expect a half-cycle phase difference and high coherence in excited bands across repeated windows. Check for lower coherence with independent noise. Withhold coherence for a single window. |
+| “Were 10 ms muted or removed?” | At 48 kHz, replacing 480 frames with zeros leaves the next marker in place. Deleting them advances it by 480 frames. Record both predictions before checking a fresh pair. With insufficient timing evidence, retain the alternatives and identify the missing reference. |
+| “Can I reproduce the experiment?” | Check generated levels, timing, channel markers, defect bounds and untouched samples independently of the generator. Export a record from Python and reuse it through the CLI. Preserve contrary evidence and reject a replaced source at the same path. |
+| “Did a longer mute fix the click?” | Check the original symptom and any additional loss of music on fresh material. Report mitigation separately from evidence of cause. Repeat with presentation unavailable and leave the listening question open. |
+
+Set numerical tolerances and minimum evidence requirements in each
+proposal before evaluating results. Specify units, usable support,
+independent controls and when to withhold a result. Report confidence
+from the evidence and its limits. Correlation and coherence scores alone
+cannot establish the probability of a cause. Follow the [installed
+release review](listening-evaluation.md#decide-release-readiness) for
+Python and CLI agreement, skill behavior and separate checks of successful
+and unavailable presentation.
+
 ## Later milestones
 
 The capabilities are part of the project direction. Refine the grouping and
@@ -126,7 +223,6 @@ integration can proceed independently once their dependencies permit.
 
 | Tentative release | Outcome |
 | --- | --- |
-| 0.2 | Advanced comparisons, scientific investigation, experiment design and hypothesis verification. |
 | 0.3 | Private memory, cross-session retrieval and delegated listening workloads. |
 | 0.4 | [Offline acoustic analysis, filter design and simulation](acoustics.md). Report alignment confidence, compare crossover and EQ trade-offs across positions and validate complete CamillaDSP candidates at each intended rate. Check predictions against saved measurements. |
 | 0.5 | Portable human listening application, starting on the development computer. Support [diagnostic listening and controlled comparisons](vision.md#choose-a-human-listening-method) with supervised preference learning. |
