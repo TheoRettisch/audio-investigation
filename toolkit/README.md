@@ -1846,7 +1846,10 @@ without an applicable trial. An invalid or unresolved use supplies no
 direction. A new label or another citation adds no independent support.
 To revisit a blocked use, cite its entry in `supersedes`, state a
 `change_reason` and declare the new trial with new control evidence or
-changed conditions. Keep the prior failure in view.
+changed conditions. A change of conditions leaves the original failure
+in force. To return to those conditions, supersede the current trial
+entry and supply new control evidence. Cite the current entry for new
+directional claims. Earlier claims retain their original links.
 
 ### Review a decision
 
@@ -1916,7 +1919,11 @@ summary or an independently declared gap. Never use rank as identity.
 Findings keep linear zeros, logarithmic limitations, actual spectral
 bins, original absolute frames and decoded timeline caveats. Missing
 fields, unknown revisions or conflicting bindings fail the update.
-Inspection shows historical judgments and source checks outstanding.
+Inspection checks selectors against the saved scope and shows historical
+judgments with source checks outstanding. Repeated citations must agree
+on both linear and logarithmic readings. On reuse, the toolkit checks
+comparison support, timing maps and residual coordinates against the
+reopened selections, including the reasons for unavailable views.
 Summary lists show up to ten recent items with omitted counts. Use
 `to_dict()` to trace older evidence and exact revision order.
 
@@ -1999,7 +2006,9 @@ ranges. For a recorded control include `parent` with its earlier
 These links survive inspection and export. A saved `validated` flag
 cannot validate a manifest now. New assessments or conclusions depending
 on a preparation are unavailable. Independent measurements of the file
-itself remain usable. A historical trial `verification` can retain a
+itself remain usable. A preparation reserves its control and variant
+labels even if the corresponding measurements arrive later.
+A historical trial `verification` can retain a
 `report_fingerprint`, original `trial_id`, `row_id` and `outcome`.
 An inconclusive row cannot support or contradict a prediction.
 

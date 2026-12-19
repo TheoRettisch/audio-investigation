@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack, contextmanager
 import json
+import math
 
 from ._analysis import Analysis
 from ._events import _scan_id, check_candidate
@@ -78,34 +79,48 @@ def number(value):
 
 
 def level(row, metric, unit, log=None):
-    value = number(row[metric])
-    bound(metric == "dc_fs" or value >= 0, f"Negative {metric}")
-    result = {"value": value, "unit": unit}
+    result = {"value": row[metric], "unit": unit}
     if log:
-        reading = row[log]
-        if reading is None:
-            words(row, log + "_reason")
-            bound(value == 0, "Missing logarithmic reading for nonzero level")
+        result[log] = row[log]
+        if row[log] is None:
             result[log + "_reason"] = row[log + "_reason"]
-        else:
-            bound(value > 0, "Finite logarithmic reading for zero")
-            number(reading)
-        result[log] = reading
     return result
 
 
-def _channel(result, select, analysis):
+def _check_level(finding, metric):
+    power = metric == "band_power_fs2"
+    log = "band_power_db" if power else metric.replace("_fs", "_dbfs")
+    bound(finding["unit"] == ("FS²" if power else "linear FS"), "Inconsistent level unit")
+    value = number(finding["value"])
+    if value == 0:
+        reason = "zero_power" if power else "zero_amplitude"
+        bound(finding[log] is None and finding[log + "_reason"] == reason, "Inconsistent zero level")
+    else:
+        bound(value > 0 and math.isclose(number(finding[log]), (10 if power else 20) * math.log10(value),
+                                        rel_tol=1e-12, abs_tol=1e-12),
+              "Conflicting linear and logarithmic levels")
+
+
+def _channel_selector(select, scope, analysis):
     fields(select, "metric source_index")
     index, metric = select["source_index"], select["metric"]
+    bound(type(index) is int and index in scope["channels"], "Unselected source_index")
+    if analysis:
+        bound(metric in ("peak_fs", "rms_fs", "dc_fs", "zero_count"), "Unknown analyze metric")
+    else:
+        bound(metric in ("band_power_fs2", "strongest_bin"), "Unknown spectrum metric")
+    return index, metric
+
+
+def _channel(result, select, analysis):
     view = result["input"]
     scope = view["selection"]
+    index, metric = _channel_selector(select, scope, analysis)
     rows = result["channels" if analysis else "findings"]
-    bound(type(index) is int and index in scope["channels"], "Unselected source_index")
     bound(encode([x["source_index"] for x in rows]) == encode(scope["channels"]),
           "Result channels differ from input order")
     row = one(rows, "source_index", index)
     if analysis:
-        bound(metric in ("peak_fs", "rms_fs", "dc_fs", "zero_count"), "Unknown analyze metric")
         method = result["method"]
         bound("name" not in method and method["amplitude"] == "linear FS"
               and method["rms"] and method["level"] and "loudness" in result,
@@ -116,13 +131,10 @@ def _channel(result, select, analysis):
         context = {"support": scope, "settings": {"rms_windows": result["rms_windows"]},
                    "units": view["units"]}
         if metric == "zero_count":
-            bound(type(row[metric]) is int and 0 <= row[metric] <= scope["frame_count"],
-                  "Invalid zero count")
             return {**context, "value": row[metric], "unit": "frames"}
         log = None if metric == "dc_fs" else metric.replace("_fs", "_dbfs")
         return {**context, **level(row, metric, method["amplitude"], log)}
 
-    bound(metric in ("band_power_fs2", "strongest_bin"), "Unknown spectrum metric")
     context = {k: result[k] for k in ("support", "settings", "units")}
     support = result["support"]
     if support["status"] != "measured":
@@ -137,12 +149,15 @@ def _channel(result, select, analysis):
         bound(row["strongest_bin_reason"] == "zero_power" and row["band_power_fs2"] == 0,
               "Unexplained missing strongest bin")
         return {**context, "gap": row["strongest_bin_reason"]}
+    return {**context, "value": peak, "unit": "Hz, FS peak, FS²/Hz"}
+
+
+def _check_bin(peak, support, settings):
     bound(type(peak["bin"]) is int and support["first_bin"] <= peak["bin"] <= support["last_bin"]
-          and peak["frequency_hz"] == peak["bin"] * result["settings"]["rate_hz"]
-          / result["settings"]["fft_frames"], "Strongest bin outside spectrum")
+          and peak["frequency_hz"] == peak["bin"] * settings["rate_hz"]
+          / settings["fft_frames"], "Strongest bin outside spectrum")
     number(peak["peak_fs"])
     number(peak["density_fs2_hz"])
-    return {**context, "value": peak, "unit": "Hz, FS peak, FS²/Hz"}
 
 
 def _event(result, select):
@@ -220,6 +235,56 @@ def capture(entry, results):
         return {**entry, "finding": finding, "binding": _binding(entry, finding)}
 
 
+def _check_channel(finding, select, analysis):
+    view, = finding["inputs"]
+    scope = view["selection"]
+    _, metric = _channel_selector(select, scope, analysis)
+    support = finding["support"]
+    if analysis:
+        bound(encode(support) == encode(scope) and finding["units"] == view["units"]
+              and "value" in finding, "Inconsistent analysis support or units")
+        if metric == "zero_count":
+            bound(type(finding["value"]) is int and 0 <= finding["value"] <= scope["frame_count"]
+                  and finding["unit"] == "frames", "Invalid zero count")
+        elif metric == "dc_fs":
+            number(finding["value"])
+            bound(finding["unit"] == "linear FS", "Invalid DC units")
+        else:
+            _check_level(finding, metric)
+        return
+
+    bound(encode(support["source_indices"]) == encode(scope["channels"]), "Inconsistent spectrum channels")
+    if support["status"] != "measured":
+        bound(finding.get("gap") == support["status"], "Inconsistent spectrum gap")
+    elif metric == "band_power_fs2":
+        _check_level(finding, metric)
+    elif "gap" in finding:
+        bound(finding["gap"] == "zero_power", "Unknown strongest bin gap")
+    else:
+        _check_bin(finding["value"], support, finding["settings"])
+
+
+def _check_selector(entry):
+    """Recheck the selector against the saved evidence, without opening a path."""
+    finding, select = entry["finding"], entry["select"]
+    operation = entry["operation"]
+    if operation == "compare":
+        from ._comparison_findings import check_comparison_selector
+
+        check_comparison_selector(finding, select)
+        if "value" in finding and select["metric"].startswith("residual_"):
+            _check_level(finding, select["metric"].removeprefix("residual_"))
+    elif operation == "events":
+        fields(select, "scan_id key")
+        words(select, "scan_id key")
+        hit = finding["value"]
+        bound(select["scan_id"] == finding["scan_id"] == hit["scan_id"]
+              and select["key"] == hit["key"], "Wrong saved event scan or key")
+    else:
+        bound(operation in ("analyze", "spectrum"), "Unsupported measurement operation")
+        _check_channel(finding, select, operation == "analyze")
+
+
 def register(entry, sources, values):
     fields(entry, "id kind operation result source select conditions finding binding")
     words(entry, "operation result conditions")
@@ -246,8 +311,10 @@ def register(entry, sources, values):
             require(isinstance(view["selection"], dict) and isinstance(view["limitations"], list),
                     "Incomplete recording selection")
             bound(sources.setdefault(label, source) == source, f"Conflicting source label {label}")
+        _check_selector(entry)
         key = identity(entry)
-        value = encode({k: finding[k] for k in ("value", "gap", "unit") if k in finding})
+        value = encode({k: v for k, v in finding.items() if k in ("value", "gap", "unit", "extremum")
+                        or k.endswith(("_dbfs", "_db", "_dbfs_reason", "_db_reason"))})
         bound(values.setdefault(key, value) == value, "Conflicting values for equivalent evidence")
         if "association" in finding:
             # One originating event cannot change partner or status in a longer preview.

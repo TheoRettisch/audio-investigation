@@ -1,7 +1,7 @@
 """Bind all uses of a controlled observation, including unassessed predictions."""
 
 from ._findings import identity, inputs
-from ._preparation import check_preparation
+from ._preparation import check_preparation, check_prepared_sources
 from ._record_json import bound, digest, encode, fields, require, sequence, words
 from ._selection import source_identity
 
@@ -91,12 +91,18 @@ class Trials:
     def __init__(self, sources):
         self.sources = sources
         self.prepared = set()
+        self.members = {}
         self.groups = {}
         self.uses = {}
         self.roles = {}
         self.control_evidence = {}
         self.assessed = set()
-        self.revised = set()
+        self.successors = {}
+
+    def _current(self, key):
+        while key in self.successors:
+            key = self.successors[key]
+        return key
 
     def add(self, row, observe, revision, *, new, predecessor):
         fields(row, "id kind trial target expected controls validity " + _COMBINATION,
@@ -124,8 +130,8 @@ class Trials:
         self.control_evidence[row["id"]] = evidence
         for use in [row, *row["controls"]]:
             if "preparation" in use:
-                evidence = target if use is row else observe(use["observation"])
-                check_preparation(use["preparation"], evidence, self.sources)
+                observation = target if use is row else observe(use["observation"])
+                check_preparation(use["preparation"], observation, self.sources, self.members)
                 self.prepared.add(row["id"])
         if "verification" in row:
             citation = row["verification"]
@@ -146,17 +152,23 @@ class Trials:
         require(row["validity"] == validity, f"Expected {validity} trial validity")
         uses = self.uses.setdefault((key, row["prediction"]), [])
         for previous in uses:
-            if previous["id"] in self.revised or previous["trial"] == row["trial"] or _blocked(row):
+            if previous["trial"] == row["trial"] or _blocked(row):
                 continue  # Separately declared criteria in a complete set remain independent.
             if _blocked(previous) or previous["id"] in self.prepared:
-                changed = (previous["condition"] != row["condition"]
-                           or evidence - self.control_evidence[previous["id"]])
-                bound(predecessor == previous["id"] and changed,
+                # A different condition can supersede a failure, but cannot clear
+                # it if a subsequent revision returns to the original condition.
+                different = previous["condition"] != row["condition"]
+                if different and previous["id"] in self.successors:
+                    continue
+                changed = different or evidence - self.control_evidence[previous["id"]]
+                bound(predecessor == self._current(previous["id"]) and changed,
                       "Revise the blocked trial with new evidence or changed conditions")
-        self.revised.add(predecessor)
+        if predecessor is not None:
+            self.successors[predecessor] = row["id"]
         uses.append(row)
 
     def complete(self):
+        check_prepared_sources(self.members, self.sources)
         for (trial, _), ((_, _, expected), seen) in self.groups.items():
             require(expected == seen, f"Missing declared membership for trial {trial}")
 
@@ -170,3 +182,5 @@ class Trials:
             bound(row is not None, "Cite the applicable trial entry for this prediction and observation")
             bound(not _blocked(row) or link["direction"] == "inconclusive",
                   "Blocked trial requires inconclusive link")
+            bound(row["id"] not in self.successors or link["direction"] == "inconclusive",
+                  "Use the current trial for a directional claim")

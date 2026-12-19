@@ -107,6 +107,30 @@ def report(key):
 
 
 class TrialTests(unittest.TestCase):
+    def test_return_to_failed_condition_still_needs_new_evidence(self):
+        mute, delete = trials()
+        failed = extend(start(), report("marker"), report("lead"), mute, delete)
+        member = delete["expected"][1]
+        retry = dict(delete, id="retry", trial="repeat", expected=[member],
+                     controls=[], validity="valid", no_controls="assumed common start")
+        clock = dict(retry, id="clock", trial="other", condition="external clock",
+                     expected=[dict(member, condition="external clock")],
+                     supersedes=delete["id"], change_reason="different reference")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "record"
+            extend(failed, clock).save(path)
+            changed = InvestigationRecord.load(path)
+        link = assessment("delete", "marker", "supports", trial="retry")
+        with self.assertRaisesRegex(AudioError, "Revise the blocked trial"):
+            extend(changed, retry, link)
+        retry.update(supersedes="clock", change_reason="return to first reference")
+        with self.assertRaisesRegex(AudioError, "new evidence"):
+            extend(changed, retry, link)
+        del retry["no_controls"]
+        retry["controls"] = [dict(delete["controls"][0], observation="pilot",
+                                  outcome="passed", reason="pilot unchanged")]
+        extend(changed, report("pilot"), retry, link)
+
     def test_complete_even_when_only_one_assessed(self):
         mute, delete = trials()
         base = extend(start(), report("marker"), report("lead"), gap("clock"))
@@ -235,6 +259,19 @@ class FindingTests(unittest.TestCase):
         cause.update(target="B")
         extend(record, conclusion("mute-a", depth="causal_verification", cause=cause), sources=self.sources)
 
+    def test_saved_selector_must_belong_to_the_recorded_channels(self):
+        from audio_investigation._findings import _binding
+
+        data = extend(start(), measurement("levels"), results={"levels": self.result},
+                      sources=self.sources).to_dict()
+        entry, = data["revisions"][-1]["entries"]
+        entry["select"]["source_index"] = 1  # Valid recording channel outside [2, 0].
+        entry["binding"] = _binding(entry, entry["finding"])
+        path = self.directory / "record.json"
+        path.write_text(json.dumps(data))
+        with self.assertRaisesRegex(AudioError, "Unselected source_index"):
+            InvestigationRecord.load(path)
+
     def test_relocation_needs_the_original_interpretation(self):
         from audio_investigation import RawPCM
 
@@ -343,6 +380,53 @@ class ComparisonTests(unittest.TestCase):
         aligned["views"]["aligned"]["support"]["a"]["paired_frames"][0] += 1
         with self.assertRaisesRegex(AudioError, "aligned support"):
             extend(start(), comparison("shift", aligned, "aligned"), results={"shift": aligned}, sources=self.sources)
+
+    def test_residual_requires_consistent_channels_coordinates_and_availability(self):
+        result = self.compare()
+        def capture():
+            return extend(start(), comparison("marker", result), results={"marker": result}, sources=self.sources)
+
+        view = result["views"]["original"]
+        pair, = view["pairs"]
+        pair["a"]["source_index"] = 1
+        with self.assertRaisesRegex(AudioError, "residual channels"):
+            capture()
+        pair["a"]["source_index"] = 0
+        pair["residual"]["extremum"]["b_frames"] = [9000, 9001]
+        with self.assertRaisesRegex(AudioError, "extremum"):
+            capture()
+        view.update(pairs=None, pairs_reason="rate_mismatch")
+        with self.assertRaisesRegex(AudioError, "original pairs"):
+            capture()
+
+    def test_short_corrected_view_and_exact_timing_share_the_fitted_map(self):
+        import numpy as np
+        import soundfile as sf
+
+        pilot = np.random.default_rng(42).uniform(-.5, .5, 9000)
+        for path in self.sources.values():
+            sf.write(path, pilot, 48000)
+        result = self.compare(stop=64, timing="align", timing_model="fractional", max_lag_frames=8,
+                              reference=((0, 0, 9000), (0, 0, 9000)))
+        def cite(basis, metric):
+            return extend(start(), comparison("fit", result, basis, metric),
+                          results={"fit": result}, sources=self.sources)
+
+        gap = cite("corrected", "residual_rms_fs").to_dict()["revisions"][-1]["entries"][0]["finding"]
+        self.assertEqual(gap["gap"], "insufficient_filter_support")
+        result["views"]["corrected"]["support"]["pair_count"] = 1
+        with self.assertRaisesRegex(AudioError, "corrected support"):
+            cite("corrected", "residual_rms_fs")
+        result["timing"]["estimated_model"]["offset_frames_ratio"] = [1, 2]
+        with self.assertRaisesRegex(AudioError, "timing map"):
+            cite("original", "timing")
+
+    def test_repeated_residual_cannot_change_its_logarithmic_level(self):
+        small, larger = [self.compare(events=True, limit=n) for n in (10, 20)]
+        record = extend(start(), comparison("first", small), results={"first": small}, sources=self.sources)
+        larger["views"]["original"]["pairs"][0]["residual"]["rms_dbfs"] = -80
+        with self.assertRaisesRegex(AudioError, "Conflicting"):
+            extend(record, comparison("again", larger), results={"again": larger}, sources=self.sources)
 
     def test_failed_lead_survives_another_preview_and_originating_side(self):
         first, second = [self.compare(events=True, limit=limit, event_tolerance_ms=11) for limit in (10, 20)]
@@ -458,6 +542,13 @@ class ComparisonTests(unittest.TestCase):
         reopened = InvestigationRecord.load(path)
         reopened.save(self.root / "copy")
         self.assertEqual(InvestigationRecord.load(self.root / "copy").to_dict(), history)
+        control = measurement("control", source="A", source_index=0, metric="rms_fs")
+        with self.assertRaisesRegex(AudioError, "prepared source A"):
+            extend(reopened, control, results={"control": results["marker"]},
+                   sources={"A": self.sources["B"]})
+        with open_audio(self.sources["A"]) as a:
+            actual = analyze(a.select())
+        extend(reopened, control, results={"control": actual}, sources={"A": self.sources["A"]})
         for claim in [assessment("mute", "marker", "supports", trial="use-mute-p"),
                       conclusion("delete-a")]:
             with self.assertRaisesRegex(AudioError, "Preparation validation"):

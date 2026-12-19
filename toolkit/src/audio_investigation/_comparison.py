@@ -151,6 +151,18 @@ def _polarity(pair, basis):
     }
 
 
+def residual_extremum(grids, support, peak_row, signed_peak):
+    """Map one paired row through both grids, including any filter footprints."""
+    extremum = {"signed_fs": signed_peak}
+    for side, grid in zip(("a", "b"), grids, strict=True):
+        row = support[side]["paired_grid_frames"][0] + peak_row
+        span = grid.interval(row, row + 1)
+        extremum[f"{side}_frames"] = span.pop("frames")
+        if "model" in support or grid.kernel is not None:
+            extremum[f"{side}_map"] = {"grid_frame": row, **span}
+    return extremum
+
+
 class _PairedSamples:
     """Reduce A, B and their uncentred difference over the same rows."""
 
@@ -186,14 +198,7 @@ class _PairedSamples:
         if self.peak_row is None:
             residual.update(_missing("extremum", "zero_residual"))
         else:
-            extremum = {"signed_fs": self.signed_peak}
-            for side, grid in zip(("a", "b"), grids, strict=True):
-                row = support[side]["paired_grid_frames"][0] + self.peak_row
-                span = grid.interval(row, row + 1)
-                extremum[f"{side}_frames"] = span.pop("frames")
-                if "model" in support or grid.kernel is not None:
-                    extremum[f"{side}_map"] = {"grid_frame": row, **span}
-            residual["extremum"] = extremum
+            residual["extremum"] = residual_extremum(grids, support, self.peak_row, self.signed_peak)
         return {
             **pair,
             "pair_count": self.count,
@@ -286,13 +291,21 @@ def _original(a, b, mapping, grids):
     }
 
 
+def pairing_gap(grids, support):
+    if grids is None:
+        return "rate_mismatch"
+    if not support["pair_count"]:
+        empty = any(first == stop for first, stop in (grid.valid for grid in grids))
+        return support.get("reason", "insufficient_filter_support" if empty else "no_overlap")
+    return None
+
+
 def _derived(a, b, mapping, lag, parent, operations, *, basis=None, gain=1.0, support=None):
     if support is None:
         support = overlap(a, b, lag)
     view = {"parent": parent, "operations": operations, "support": support}
-    if not support["pair_count"]:
-        empty = any(first == stop for first, stop in (a.valid, b.valid))
-        reason = support.get("reason", "insufficient_filter_support" if empty else "no_overlap")
+    reason = pairing_gap((a, b), support)
+    if reason:
         return {**view, **_missing("pairs", reason)}
 
     pairs = list(_reducers(a.selection, b.selection, mapping))
