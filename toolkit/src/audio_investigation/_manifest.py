@@ -85,6 +85,8 @@ def validate_manifest(data):
         key = edit["id"]
         extra = intervention(recipe["control"], edit, count, frames)
         _member(row, key, rate, count, sizes[key], extra, edit)
+        # Every intervention changes samples or length. Sibling variants may still match.
+        require(row["sha256"] != control["sha256"], f"Variant {key} has the same SHA-256 as its control")
     require(data["limitations"] == _limits(recipe, [control, *rows]), "Inconsistent limitations")
     require(data["manifest_fingerprint"] == identity(data, "manifest_fingerprint"),
             "Manifest fingerprint mismatch")

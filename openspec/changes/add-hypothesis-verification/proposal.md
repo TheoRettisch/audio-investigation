@@ -55,7 +55,7 @@ the result establishes about mitigation, audibility and cause.
 
 Extend the [installed toolkit](../../../toolkit/) and [personal skill](../../../skill/SKILL.md).
 Use the proposed [investigation record](../add-scientific-investigation/proposal.md)
-and [experiment plan](../add-offline-experiment-design/proposal.md) contracts.
+and [experiment plan](../archive/2026-12-19-add-offline-experiment-design/proposal.md) contracts.
 The record delta extends the preparation links introduced by scientific
 investigation once the experiment increment provides the manifest reader.
 Reuse existing selection, source checks and measurement summaries.

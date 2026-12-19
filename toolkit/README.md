@@ -1913,8 +1913,10 @@ For `event` on `original`, `aligned` or `corrected`, also give `side`
 gives the same B minus A displacement in exact seconds as a ratio.
 A one-sided status records a displacement gap, retaining possible
 partners as alternatives. Changing the preview limit preserves trial
-dependencies. Omitted candidates or associations require a fuller
-summary or an independently declared gap. Never use rank as identity.
+dependencies. So does toggling `resample` on equal-rate inputs. Each
+comparison keeps its own ID and settings. Omitted candidates or associations
+require a fuller summary or an independently declared gap. Never use rank
+as identity.
 
 Findings keep linear zeros, logarithmic limitations, actual spectral
 bins, original absolute frames and decoded timeline caveats. Missing
@@ -2092,14 +2094,14 @@ and/or `upper` bounds, or `{"target":0,"absolute_tolerance":0.25}`
 with inclusive endpoints. Keep observation uncertainty separate.
 
 For comparison settings use the corresponding [Python comparison](#compare-two-recordings-in-python)
-values as JSON. Include `resample` when needed. For alignment declare
-the supplied `lag_frames` or the estimation settings `max_lag_frames`
-and `reference` (two channel, start, stop triples). For a corrected basis
-specify a fractional or drift `timing_model` and give the drift bound
-`max_drift_ppm` where applicable. A `gain_matched` view needs
-`match_gain` with both channels and the A fit bounds. These declarations
-describe the intended transform. Actual comparison support remains to
-be checked on the supplied inputs.
+values as JSON. Include `resample` when needed. For fixed alignment
+supply `lag_frames` or request an estimate. Every timing estimate needs
+a positive integer `max_lag_frames`. For a corrected basis specify a
+fractional or drift `timing_model`. Drift also requires `max_drift_ppm`
+strictly between 0 and 1000000. Give an independent `reference` as two
+channel, start, stop triples when available. A `gain_matched` view needs
+`match_gain` with both channels and the A fit bounds and can be used
+without timing adjustment. Check actual support on the supplied inputs.
 
 Each criterion links one prediction to a check, inheriting its condition.
 List its validity controls or give `controls: []` and a `no_controls`
@@ -2137,8 +2139,11 @@ can share roles. Bind actual sources afresh per trial.
 check IDs, it includes transitive controls and reports exclusions.
 Select all checks for one measurement together, even across different
 names, preview limits, reporting units, frame domains or acceptance
-rules. Conditions, ordered roles, native scopes, metrics, basis and
-effective settings distinguish measurements. The plan fingerprint
+rules. Conditions, ordered inputs, native scopes, metrics, basis and
+effective settings distinguish measurements. Two role IDs bound to the
+same recipe member identify one input. When both rates are known and
+equal, `resample` has no effect. An independent timing control on that
+pair can use a different marker interval. The plan fingerprint
 covers the complete ordered declarations and any recipe. Only the
 fingerprint itself and local file locators are excluded.
 
@@ -2198,6 +2203,8 @@ Python session. Prepare two possible affected copies for separate trials.
 Use a fresh destination each time.
 
 ```python
+from audio_investigation import generate_stimuli
+
 block = dict(start=48000, stop=48480)
 events = [
     dict(id="lead", kind="marker", channel=0, start=12000, stop=12001, value_fs=-0.25),
@@ -2267,6 +2274,7 @@ print(binding["control"]["sha256"], binding["variant"]["sha256"], binding["maps"
 This reader checks the version, identities, edits, dimensions and maps
 using only the supplied document. It returns the selected relationship,
 including any recorded parent interpretation, crop and channels.
+Each variant must have a different SHA-256 digest from its own control.
 Fingerprints use SHA-256 over compact sorted-key UTF-8 JSON with array
 order preserved, excluding the document's own fingerprint and source
 path. The manifest binds both file identities, recipe and any plan.

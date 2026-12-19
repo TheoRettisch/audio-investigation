@@ -2,12 +2,12 @@
 
 ## Context
 
-See the [proposal](proposal.md) and [numerical capabilities](../../../docs/architecture.md#numerical-capabilities).
-The installed toolkit already reads [source selections](../../specs/source-selection/spec.md)
-and [publishes listening copies](../../specs/listening-excerpts/spec.md).
-The [renderer](../../../toolkit/src/audio_investigation/_render.py) can
+See the [proposal](proposal.md) and [numerical capabilities](../../../../docs/architecture.md#numerical-capabilities).
+The installed toolkit already reads [source selections](../../../specs/source-selection/spec.md)
+and [publishes listening copies](../../../specs/listening-excerpts/spec.md).
+The [renderer](../../../../toolkit/src/audio_investigation/_render.py) can
 mix channels, reduce gain for headroom and round to PCM16. Each of those
-steps can mask a small change. The [calibration study](../../specs/artifact-calibration/spec.md)
+steps can mask a small change. The [calibration study](../../../specs/artifact-calibration/spec.md)
 uses independently marked pairs for a separate purpose and has its own
 rules for access and qualification.
 
@@ -57,7 +57,7 @@ the predictions discriminate. A missing control can be a prerequisite
 in a plan. It cannot be silently synthesized at preparation time.
 
 Allow standalone predictions or explicit import by hypothesis and
-prediction ID from the [proposed investigation record](../add-scientific-investigation/design.md#1-use-a-versioned-snapshot-with-ordered-additions).
+prediction ID from the [investigation record](../2026-12-19-add-scientific-investigation/design.md#1-use-a-versioned-snapshot-with-ordered-additions).
 Use its public reader to bind the record ID, revision, full snapshot
 fingerprint, prediction, conditions and prior knowledge. Check these
 again when a record is explicitly supplied for comparison. Otherwise
@@ -167,8 +167,8 @@ both must be selected together. An unrelated zero count remains optional.
 
 ### 2. Use one Python implementation from both entry points
 
-Add public operations alongside [existing exports](../../../toolkit/src/audio_investigation/__init__.py).
-Keep [CLI parsing](../../../toolkit/src/audio_investigation/_cli.py) thin.
+Add public operations alongside [existing exports](../../../../toolkit/src/audio_investigation/__init__.py).
+Keep [CLI parsing](../../../../toolkit/src/audio_investigation/_cli.py) thin.
 Use a JSON request for nested fields and repeated conditions. A flat
 sequence of options would make each marker's channel and time ambiguous.
 
@@ -250,7 +250,7 @@ with no assurance of acoustic output or playback suitability.
 
 For a recorded control use `kind: recording` with `input` from
 `inspect` or `Selection.summary()`. Bind the ordered crop and
-[path-independent source identity](../../../toolkit/src/audio_investigation/_selection.py).
+[path-independent source identity](../../../../toolkit/src/audio_investigation/_selection.py).
 Reopen only the supplied path with the caller's raw description, select
 the declared frames and channels, and compare the reconstructed summary
 apart from the locator. Require matching bytes, decoder, raw interpretation,
@@ -307,7 +307,7 @@ comparison with no per-copy gain or quantization.
   bounded blocks and keep only per-channel statistics, recipe and map
   state in memory. Use the staged control for repeated spans. Avoid
   buffering entire repeated passages. Account for decoder storage.
-- Reopen each staged file using [recording input](../../../toolkit/src/audio_investigation/_input.py).
+- Reopen each staged file using [recording input](../../../../toolkit/src/audio_investigation/_input.py).
   Check grid and encoding, then compare decoded control samples to the
   intended stream. Check variants against mapped control spans and the
   declared operation. Require bit-exact binary64 copies for untouched
@@ -337,7 +337,7 @@ applicable plan fingerprint, generator revision, verified file identities
 and maps. The plan predates generation and never embeds the resulting
 manifest fingerprint. Return it in the generation summary.
 
-Share one reader with the [verifier](../add-hypothesis-verification/design.md#bind-prepared-material).
+Share one reader with the [verifier](../../add-hypothesis-verification/design.md#bind-prepared-material).
 Recompute the manifest and recipe fingerprints. Validate the version,
 member identities and consistency of edits, lengths and maps with the
 effective recipe. Retain any plan fingerprint for comparison with a

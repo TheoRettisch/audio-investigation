@@ -256,7 +256,7 @@ recording under a new label.
 #### Preserve preparation history
 
 Define optional v1 links for each target or control use that depends
-on a prepared relationship. Preserve the [manifest binding](../add-offline-experiment-design/design.md#identify-a-prepared-intervention)
+on a prepared relationship. Preserve the [manifest binding](../2026-12-19-add-offline-experiment-design/design.md#identify-a-prepared-intervention)
 and record source labels even when the observation describes only the
 variant WAV. Treat the preparation as part of the conditions of that
 use. Validate the saved structure and references on load. Preserve

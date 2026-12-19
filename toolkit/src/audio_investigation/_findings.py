@@ -47,7 +47,10 @@ def identity(entry, *, endpoint=None):
         relevant = set()
         if select["metric"] == "timing" or select["basis"] in ("aligned", "corrected", "gain_matched"):
             relevant.update(("timing", "lag_frames", "reference", "max_lag_frames", "timing_model",
-                             "max_drift_ppm", "resample"))
+                             "max_drift_ppm"))
+            a, b = finding["inputs"]
+            if a["source"]["rate_hz"] != b["source"]["rate_hz"]:
+                relevant.add("resample")
         if select["basis"] == "gain_matched":
             relevant.add("match_gain")
         if select["metric"] == "event":

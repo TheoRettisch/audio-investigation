@@ -237,7 +237,7 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(list(self.output.iterdir()), [self.output / "manifest.json"])
         self.assertEqual((self.output / "manifest.json").read_bytes(), b"other manifest")
 
-    def test_same_muted_bytes_different_origin_and_tampered_map(self):
+    def test_same_muted_bytes_different_origin_and_inconsistent_bindings(self):
         bindings = []
         for i, value in enumerate([0.25, 0.75]):
             event = dict(id="hit", kind="marker", channel=0, start=1, stop=2, value_fs=value)
@@ -249,11 +249,20 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(a["variant"], b["variant"])
         for key in ("control", "recipe_fingerprint", "manifest_fingerprint"):
             self.assertNotEqual(a[key], b[key])
-        data = json.loads(path.read_text())
+
+        def reject(data, reason):
+            # Recompute the fingerprint so each inconsistency must fail on its own.
+            del data["manifest_fingerprint"]
+            payload = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+            data["manifest_fingerprint"] = hashlib.sha256(payload).hexdigest()
+            path.write_text(json.dumps(data))
+            with self.assertRaisesRegex(AudioError, reason):
+                read_preparation(path, "mute")
+
+        original = path.read_text()
+        data = json.loads(original)
         data["variants"][0]["maps"][0]["control"][1] = 2
-        del data["manifest_fingerprint"]
-        payload = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
-        data["manifest_fingerprint"] = hashlib.sha256(payload).hexdigest()
-        path.write_text(json.dumps(data))
-        with self.assertRaisesRegex(AudioError, "map"):
-            read_preparation(path, "mute")
+        reject(data, "map")
+        data = json.loads(original)
+        data["variants"][0]["sha256"] = data["control"]["sha256"]
+        reject(data, "same SHA-256")

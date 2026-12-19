@@ -463,6 +463,18 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(AudioError, "Conflicting"):
             reuse()
 
+    def test_equal_rate_resample_flag_cannot_supply_a_control(self):
+        first = self.compare(lag_frames=-480)
+        again = self.compare(lag_frames=-480, resample=True)
+        uses = trials()
+        pair = ["reference", "affected"]
+        for row in uses:
+            row.update(roles=pair, inputs=pair, validity="valid")
+            row["controls"][0].update(inputs=pair, outcome="passed", reason="same clock")
+        with self.assertRaisesRegex(AudioError, "own control"):
+            extend(start(), comparison("marker", first, "aligned"), comparison("lead", again, "aligned"),
+                   *uses, results=dict(marker=first, lead=again), sources=self.sources)
+
     def test_trial_roles_and_through_control_reuse(self):
         from audio_investigation import analyze, open_audio
 

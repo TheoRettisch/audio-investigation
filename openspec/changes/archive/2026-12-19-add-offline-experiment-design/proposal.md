@@ -3,7 +3,7 @@
 ## Why
 
 Two adjacent blocks match. Did the second replace existing material or
-did it delay everything that followed? The [offline investigator](../../../docs/roadmap.md#release-02--offline-investigator)
+did it delay everything that followed? The [offline investigator](../../../../docs/roadmap.md#release-02--offline-investigator)
 needs a way to plan the check and create both cases with a known control
 and a later timing marker.
 
@@ -52,10 +52,10 @@ and a later timing marker.
 
 ## Impact
 
-Extend the [installed toolkit](../../../toolkit/) and [skill](../../../skill/SKILL.md)
+Extend the [installed toolkit](../../../../toolkit/) and [skill](../../../../skill/SKILL.md)
 with usage examples and focused verification. Reuse local recording
 access and selection, existing dependencies and output safeguards.
-Keep the [proposed investigation record](../add-scientific-investigation/proposal.md)
+Keep the [investigation record](../2026-12-19-add-scientific-investigation/proposal.md)
 read-only. Existing measurement and listening commands retain their behavior.
 
 Keep preparation offline. No playback, capture, deployment, delegation,

@@ -57,6 +57,7 @@ def _role_constraints(roles, checks, recipe_grid):
             if "member" in view:
                 require(roles[key].setdefault("member", view["member"]) == view["member"],
                         f"Conflicting member for role {key}")
+    member_digests = {}
     for key, role in roles.items():
         if "member" in role:
             words(role, "member")
@@ -70,6 +71,9 @@ def _role_constraints(roles, checks, recipe_grid):
                 integer(role[field], field, 1)
         if "sha256" in role:
             digest(role["sha256"], "role sha256")
+            if "member" in role:
+                require(member_digests.setdefault(role["member"], role["sha256"]) == role["sha256"],
+                        f"Conflicting sha256 for recipe member {role['member']} at role {key}")
 
 
 _METRICS = {
@@ -88,15 +92,17 @@ def _comparison(check, roles):
     metric, basis = check["metric"], check["basis"]
     rates = [roles[v["role"]].get("rate_hz") for v in inputs]
     require(len(inputs) == 2, "Supply the ordered comparison pair")
+    same_rate = rates[0] is not None and rates[0] == rates[1]
     require(basis in ("original", "common_rate", "aligned", "corrected", "gain_matched"),
             f"Invalid comparison basis {basis}")
     event = metric == "event_displacement"
-    timing = basis in ("aligned", "corrected", "gain_matched") or metric == "lag"
+    needs_timing = basis in ("aligned", "corrected") or metric == "lag"
+    allows_timing = needs_timing or basis == "gain_matched"
     options = "limit"
     if event:
         require(basis in ("original", "aligned", "corrected"), "Invalid event basis")
         options += " event_tolerance_ms"
-    if timing:
+    if allows_timing:
         options += " timing_model reference lag_frames max_lag_frames max_drift_ppm"
     if basis == "gain_matched":
         options += " match_gain"
@@ -107,32 +113,29 @@ def _comparison(check, roles):
         require(tolerance >= 0, "Invalid event_tolerance_ms")
         effective["event_tolerance_ms"] = tolerance
         # A constant fractional offset leaves the frame scales equal.
-        if check["unit"] == "frames" and ("frame_domain" in check or rates[0] is None
-                or rates[0] != rates[1] or settings.get("timing_model") == "drift"):
+        if check["unit"] == "frames" and ("frame_domain" in check or not same_rate
+                or settings.get("timing_model") == "drift"):
             require(check.get("frame_domain") in ("a_native", "b_native"),
                     "Specify frame_domain a_native or b_native")
     resample = settings.get("resample", False)
     require(type(resample) is bool, "Invalid resample")
-    if timing or basis == "common_rate":
+    # compare() stays on the native grid when the rates already match.
+    if not same_rate and (allows_timing or basis == "common_rate"):
         effective["resample"] = resample
-    if timing:
+    if allows_timing:
         model = settings.get("timing_model", "integer")
         require(model in ("integer", "fractional", "drift"), "Invalid timing_model")
         require(basis != "corrected" or model != "integer", "Specify fractional or drift correction")
         require(basis != "aligned" or model == "integer", "Use corrected for fractional or drift timing")
         effective["timing_model"] = model
+        # A gain fit may use the base grid directly, with no timing search.
+        search = model != "integer" or "reference" in settings or "max_lag_frames" in settings
         if "lag_frames" in settings:
-            require(type(settings["lag_frames"]) is int and model == "integer"
-                    and "max_lag_frames" not in settings and "reference" not in settings,
+            require(type(settings["lag_frames"]) is int and not search,
                     "Invalid or conflicting supplied lag_frames")
             effective["lag_frames"] = settings["lag_frames"]
-        if "max_lag_frames" in settings:
-            effective["max_lag_frames"] = integer(settings["max_lag_frames"], "max_lag_frames", 1)
-        if "max_drift_ppm" in settings:
-            ppm = number(settings["max_drift_ppm"], "max_drift_ppm")
-            require(model == "drift" and 0 < ppm < 1000000, "Invalid max_drift_ppm")
-            effective["max_drift_ppm"] = ppm
-        if "lag_frames" not in settings:
+        elif needs_timing or search:
+            effective["max_lag_frames"] = integer(settings.get("max_lag_frames"), "max_lag_frames", 1)
             reference = settings.get("reference", [[v["channels"][0], *v["frames"]] for v in inputs])
             require(len(sequence(reference, "reference")) == 2, "Supply two timing references")
             for ref, view in zip(reference, inputs):
@@ -141,6 +144,10 @@ def _comparison(check, roles):
                 channels([ref[0]], role.get("channels"))
                 interval(ref[1], ref[2], role.get("frame_count"))
             effective["reference"] = reference
+        if model == "drift" or "max_drift_ppm" in settings:
+            ppm = number(settings.get("max_drift_ppm"), "max_drift_ppm")
+            require(model == "drift" and 0 < ppm < 1000000, "Invalid max_drift_ppm")
+            effective["max_drift_ppm"] = ppm
     if basis == "gain_matched":
         gain = sequence(settings.get("match_gain"), "match_gain")
         require(len(gain) == 4 and all(type(n) is int for n in gain)
@@ -211,7 +218,9 @@ def _measurement(check, conditions, roles):
                     and len(sequence(marker, "marker")) == 2, "Invalid marker scope")
             interval(*marker, scope[1])
             require(marker[0] >= scope[0], "Marker outside native selection")
-        scopes.append([key, scope, view["channels"], marker])
+        # Different roles can already be known to use the very same prepared file.
+        source = f"member:{role['member']}" if "member" in role else f"role:{key}"
+        scopes.append([source, scope, view["channels"], marker])
     require(len({v[0] for v in scopes}) == len(scopes), "Repeated input role")
     require(isinstance(check["settings"], dict), "Expected settings object")
     settings = _settings(check, roles)

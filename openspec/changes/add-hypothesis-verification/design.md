@@ -4,7 +4,7 @@
 
 See the [proposal](proposal.md). The [investigation record](../add-scientific-investigation/design.md)
 preserves an analyst's predictions, observations and judgments. The
-[experiment plan](../add-offline-experiment-design/design.md) preserves
+[experiment plan](../archive/2026-12-19-add-offline-experiment-design/design.md) preserves
 expected outcomes and validity conditions. Both are proposed contracts.
 The installed toolkit currently measures recordings and reports the
 basis and scope of each result. A matching tone, offset or residual can
@@ -51,7 +51,7 @@ If results were known, label it retrospective. Unknown order stays
 unknown. Validate structured constraints and reject overrides. Never
 parse an inequality out of free text. Allow qualitative review alone.
 
-Use the [shared version 1 declarations](../add-offline-experiment-design/design.md#share-criteria-and-controls-with-verification)
+Use the [shared version 1 declarations](../archive/2026-12-19-add-offline-experiment-design/design.md#share-criteria-and-controls-with-verification)
 for both routes. Validate the same fields, units, dependencies and
 prior knowledge before binding trial observations. Keep plan-defined
 criteria immutable, including their control links and frame domains.
@@ -64,7 +64,7 @@ cannot inherit plan provenance.
 
 #### Resolve the full set before filtering
 
-Apply the plan's [selection rule](../add-offline-experiment-design/design.md#select-equivalent-checks-together)
+Apply the plan's [selection rule](../archive/2026-12-19-add-offline-experiment-design/design.md#select-equivalent-checks-together)
 to all declared prediction checks for each trial before considering
 requested IDs. A selection containing `late_mute` alone fails if
 `late_delete` measures the same marker under the same conditions.
@@ -107,7 +107,7 @@ substitutes, code or command strings.
 
 #### Resolve input roles
 
-Use the [declared roles](../add-offline-experiment-design/design.md#declare-the-inputs-for-a-trial)
+Use the [declared roles](../archive/2026-12-19-add-offline-experiment-design/design.md#declare-the-inputs-for-a-trial)
 on both routes. Each trial maps each observed role ID to one source
 label. Resolve the label to its full path-independent identity and
 interpretation. Compare identities across labels when checking for
@@ -196,7 +196,7 @@ reuse a claimed measurement is an input failure.
 
 For each target or prerequisite relying on a prepared relationship
 name the manifest input, variant ID, control and variant source labels.
-Use the [manifest reader](../add-offline-experiment-design/design.md#identify-a-prepared-intervention).
+Use the [manifest reader](../archive/2026-12-19-add-offline-experiment-design/design.md#identify-a-prepared-intervention).
 For preparation under a supplied plan, compare the manifest's plan and
 recipe fingerprints to that plan. Resolve the planned condition to
 the selected member. On direct reuse preserve any recorded plan identity

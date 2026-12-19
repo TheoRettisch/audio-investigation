@@ -123,9 +123,24 @@ class PlanTests(unittest.TestCase):
         with self.assertRaisesRegex(AudioError, "absent"):
             ExperimentPlan.create(self.request)
 
+    def test_control_cannot_reuse_the_target_through_a_member_alias(self):
+        self.request["recipe"] = dict(schema_version=1, control=dict(
+            kind="synthetic", frames=73000, rate_hz=48000, channels=1, events=[]), variants=[])
+        self.request["roles"][0]["member"] = "control"
+        self.request["roles"].append(dict(id="alias", origin="common"))
+        lead, late = self.request["checks"]
+        lead["inputs"][0].update(role="alias", member="control")
+        # A different interval on the same pair is an independent timing check.
+        self.assertEqual(self.reload().resolve(["late"])["checks"], [lead, late])
+        for earlier, later in zip(lead["inputs"], late["inputs"]):
+            earlier["frames"] = later["frames"]
+        with self.assertRaisesRegex(AudioError, "own measurement"):
+            ExperimentPlan.create(self.request)
+
     def test_displacement_clock(self):
         late = self.request["checks"][1]
-        late.update(basis="corrected", settings=dict(timing_model="drift"))
+        late.update(basis="corrected", settings=dict(timing_model="drift", max_lag_frames=32,
+                                                     max_drift_ppm=100))
         with self.assertRaisesRegex(AudioError, "frame_domain"):
             ExperimentPlan.create(self.request)
         late["frame_domain"] = "a_native"
@@ -135,6 +150,15 @@ class PlanTests(unittest.TestCase):
                             ExperimentPlan.create(self.request).summary()["plan_fingerprint"])
         self.request["roles"][0]["rate_hz"] = 44100
         with self.assertRaisesRegex(AudioError, "lead.*frame_domain"):
+            ExperimentPlan.create(self.request)
+
+    def test_timing_estimates_need_search_bounds(self):
+        late = self.request["checks"][1]
+        late.update(basis="corrected", frame_domain="a_native", settings=dict(timing_model="fractional"))
+        with self.assertRaisesRegex(AudioError, "late.*max_lag_frames"):
+            ExperimentPlan.create(self.request)
+        late["settings"].update(timing_model="drift", max_lag_frames=32)
+        with self.assertRaisesRegex(AudioError, "late.*max_drift_ppm"):
             ExperimentPlan.create(self.request)
 
     def test_import_binds_full_history_without_updating_it(self):
@@ -199,6 +223,10 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(resolved["criteria"], [first, second])
         self.assertEqual(resolved["controls"], self.request["controls"])
         self.assertEqual(resolved["excluded"], ["zeros"])
+        one.update(basis="aligned", settings=dict(lag_frames=1))
+        two.update(basis="aligned", settings=dict(lag_frames=1, resample=True))
+        with self.assertRaisesRegex(AudioError, "late_delete"):
+            ExperimentPlan.create(self.request).resolve(["late_mute"])
         two["inputs"] = deepcopy(two["inputs"])
         two["inputs"][0]["marker"] = [71500, 71600]
         self.assertEqual(ExperimentPlan.create(self.request).resolve(["late_mute"])["criteria"], [first])
