@@ -50,6 +50,12 @@ or exhausting useful authorized checks.
 - **THEN** the skill retains the unadjusted comparison, distinguishes the fitted trend from local evidence and explains what a correction would test
 - **AND** it applies correction only on request and keeps any corrected measurements and plots separate from listening copies
 
+#### Scenario: The average hides a reversal
+
+- **WHEN** the user asks whether the channels stay in phase and one of 64 windows reverses despite high aggregate coherence
+- **THEN** the skill reports the average and local departure with the affected interval, resolution and gaps
+- **AND** it withholds continuous agreement even if a numerical check of the average passed
+
 ### Requirement: Keep the investigation under explicit user control
 
 The skill SHALL use private temporary working files by default and
@@ -70,6 +76,12 @@ outputs and dependencies of unfinished work.
 - **WHEN** a supplied history describes an earlier result and the current file at its path has changed
 - **THEN** the skill can explain the historical assessment, identifies the blocked association and continues independent work
 - **AND** it preserves the old conclusion and labels any new interpretation separately
+
+#### Scenario: The earlier marker depended on a failed lead
+
+- **WHEN** the user reopens a record without the original verification report and asks whether the stored marker proves deletion
+- **THEN** the skill explains the failed lead and its consequence for that trial and retains the measured displacement as historical
+- **AND** an unresolved control is distinguished from a failed one and neither permits a directional claim
 
 ### Requirement: Protect listening across an investigation
 

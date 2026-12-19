@@ -16,11 +16,14 @@ later marker and the timing evidence that changed the assessment.
 - Connect selected toolkit findings and attributed reports to the
   predictions they bear on. Preserve source coordinates, methods,
   assumptions and limitations. Keep observations, missing evidence and
-  interpretations distinguishable.
+  interpretations distinguishable. Separate unavailable measurements
+  from omitted previews, invalid requests and measured zeros.
 - Record how supporting and contrary evidence change an assessment.
   Preserve earlier predictions, revisions, unresolved alternatives and
   the depth actually reached. Keep a useful next check visible when the
-  evidence cannot settle the question.
+  evidence cannot settle the question. Carry required controls and
+  their validity into later assessments so a failed trial cannot
+  become directional evidence on reuse.
 - Let Python and CLI users build, inspect, extend and explicitly export
   the same local record. Read saved history without opening referenced
   files. Recheck the relevant recordings and interpretations before

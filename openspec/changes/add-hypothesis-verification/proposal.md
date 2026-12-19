@@ -12,10 +12,13 @@ the result establishes about mitigation, audibility and cause.
 - Check numerical predictions from a saved experiment plan or directly
   from an investigation record. Keep the original prediction, observation
   method, required coverage, control conditions and limits visible.
+  Use the plan's criterion format for both routes. Identify the clock
+  for corrected event displacements in frames.
 - Evaluate the declared criteria and controls in Python and the CLI.
   Distinguish a valid contradiction from an invalid trial, missing
   coverage or uncertainty that straddles a limit. Keep independent
-  results available and preserve conflicting findings.
+  results available and preserve conflicting findings. Carry trial
+  validity and required controls into cited record assessments.
 - Trace each result to the evidence actually used. Support later
   observations without changing the saved prediction. Keep the first
   result when a method changes and distinguish reanalysis from a fresh

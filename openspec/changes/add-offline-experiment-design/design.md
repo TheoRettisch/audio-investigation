@@ -45,10 +45,11 @@ object keys and preserved array order for content fingerprints. Exclude
 the fingerprint itself and local file locators. A change to a threshold,
 prediction or recipe produces a distinct plan. Save to a fresh path.
 
-Each check names its applicable predictions and a condition for each
-expected observation. Use explicit control and variant IDs when an
-embedded recipe supplies the material. Take operation parameters and
-frame bounds directly from the recipe. Resolve every referenced ID,
+Bind each expected observation to a check and condition. Distinguish
+validity controls from the clean audio used as control material.
+Name the control material and variants by ID when a recipe supplies
+them. Take operation parameters and frame bounds directly from the
+recipe. Resolve every referenced ID,
 check applicable channels and coverage on the resulting grid and reject
 conflicting declarations. Require outcomes for each referenced prediction.
 The toolkit can validate structure and units. The analyst judges whether
@@ -64,6 +65,61 @@ display the link as historical. Never follow a locator in JSON. No
 record mutation or copying of judgments. The record reader from the
 preceding increment is a dependency only for linking. The record's
 existing source checks still apply to later use of evidence.
+
+#### Share criteria and controls with verification
+
+Define the version 1 contract here. Use it unchanged in saved plans
+and in later direct verification requests. Keep measurement identity
+separate from each prediction's limits so one observation can test
+competing explanations. No trial values belong in this declaration.
+
+| Declaration | Required content |
+| --- | --- |
+| Check | Stable ID, condition, target, method, settings and required support. For numerical work include metric, unit, ordered channels or pair, timing basis, frame intervals and applicable band or window support. Before files exist use named input roles and explicit prerequisites. |
+| Criterion | Stable ID, check ID, prediction ID, acceptable outcome, required control IDs or a reason none applies. One check may have several criteria per prediction. |
+| Control | Stable ID and its own check, acceptable outcome, prerequisite control IDs and rationale. Resolve the whole dependency graph. Reject unknown IDs, cycles and use of the target as its own independent control. Describe unavailable material as a prerequisite. |
+| Prior knowledge | For each prediction, method and outcome separately retain `before_check`, `after_result` or `unknown`, prior clues and any attribution. Preserve imported history. Saving a plan cannot establish when a result became known. |
+
+Use one of three numerical forms for each outcome, in the check's unit.
+An `exact` value denotes a point. Inclusive `lower` and/or `upper`
+bounds denote a closed range or one-sided limit. A `target` with
+nonnegative `absolute_tolerance` includes both endpoints. Reject mixed
+forms, empty or inverted bounds, unknown or incompatible units,
+booleans as numbers and non-finite values.
+Keep observation uncertainty separate from tolerance. Qualitative
+outcomes retain text for attributed review without numerical limits.
+Include all declarations and references in the plan fingerprint.
+
+For `event_displacement`, specify seconds on A or frames on the check.
+Frame criteria on drift-corrected or unequal-rate comparisons require
+`frame_domain` of `a_native` or `b_native`. Allow plain frames only
+when the two frame scales are known to coincide. Validate again against
+actual inputs before evaluation. Keep the association search tolerance
+in the method settings.
+
+For example, one original-grid marker check on equal 48 kHz sources
+uses an 11 ms association search. Its mute criterion requires exactly
+0 frames and its deletion criterion exactly −480. Both require the
+same `common_lead` control measuring a different marker with an exact
+zero-frame limit. These are the criterion and control declarations
+for checks named `late` and `lead` in the same document.
+
+```json
+{
+  "criteria": [
+    {"id":"fixed","check":"late","prediction":"mute","outcome":{"exact":0},
+     "controls":["common_lead"],"prior_knowledge":"before_check"},
+    {"id":"advanced","check":"late","prediction":"delete","outcome":{"exact":-480},
+     "controls":["common_lead"],"prior_knowledge":"before_check"}
+  ],
+  "controls": [
+    {"id":"common_lead","check":"lead","outcome":{"exact":0},"controls":[],
+     "prior_knowledge":"before_check","rationale":"Test common timing before the edit"}
+  ]
+}
+```
+
+Planning validates these declarations without running either check.
 
 ### 2. Use one Python implementation from both entry points
 

@@ -43,7 +43,8 @@ On request the toolkit SHALL keep original event comparisons and use
 the inverse of the applied map to relate native anchors in elapsed A
 seconds. Apply inclusive tolerance and complete-event eligibility in
 both directions before rounding or limiting display. Retain native scan
-identities, both anchors, the predicted position and signed discrepancy.
+identities, both anchors, the predicted position and exact signed
+discrepancies in A seconds and each source's native frames.
 Do not rescan interpolated samples as original evidence.
 
 #### Scenario: A moved marker falls just inside tolerance
@@ -51,6 +52,7 @@ Do not rescan interpolated samples as original evidence.
 - **GIVEN** equal 48 kHz rates, B row = 0.5 + 1.00005 times A row, and unique eligible anchors at A row 470000 and B row 470048
 - **WHEN** the caller compares events at a tolerance of 0.5 ms
 - **THEN** the corrected prediction is B row 470024 and the remaining +24 B frames correspond to 24 / (48000 × 1.00005) seconds on A, within tolerance
+- **AND** the A displacement is exactly 24 / 1.00005 native frames, distinct from the 24 native B frames
 - **AND** the original +48-frame difference is outside tolerance and a corrected tolerance of 0.4999 ms also excludes the pair
 
 #### Scenario: The mapped overlap clips an event
@@ -119,3 +121,19 @@ SHALL NOT establish common timing, audibility or probability of a cause.
 
 - **WHEN** independently generated noise passages provide adequate averaging and excitation but low coherence
 - **THEN** the coherence measurement remains visible, phase is unresolved and no channel is shifted to improve the score
+
+### Requirement: Expose variation hidden by aggregate phase
+
+For each bin with supported aggregate phase the toolkit SHALL give
+the largest circular departure from that angle among jointly excited
+windows, the earliest corresponding interval on both sources, examined
+and excluded counts and remaining gaps. Keep this diagnostic distinct
+from an independently supported phase or coherence measurement of one
+window. Withhold it when aggregate phase is unavailable.
+
+#### Scenario: A brief inversion survives a high coherence score
+
+- **GIVEN** 64 distinct equal-power windows at the selected bin and common timing
+- **WHEN** B copies A except for inversion in the 41st window
+- **THEN** the aggregate phase is zero degrees and coherence is about 0.93848 while the diagnostic identifies a half-turn departure in the 41st window
+- **AND** a single isolated window cannot supply that diagnostic by itself

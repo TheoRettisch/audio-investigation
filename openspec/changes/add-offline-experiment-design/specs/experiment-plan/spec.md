@@ -33,6 +33,41 @@ explicit reason when a needed control or observation is unavailable.
 - **WHEN** an otherwise complete request omits invalid trial conditions or refers to an unknown prediction
 - **THEN** the toolkit identifies the missing or inconsistent part and does not issue a complete plan
 
+### Requirement: Preserve separate criteria for shared measurements
+
+The plan SHALL bind each criterion by ID to a prediction, check,
+condition, method, target, metric, units, timing basis and required
+support as applicable. Preserve prior knowledge separately for the
+prediction, method and limits. Support exact values, inclusive bounds,
+targets with absolute tolerance and qualitative outcomes. Retain all
+bindings in the plan identity for use without interpreting prose.
+
+#### Scenario: One marker tests two predictions
+
+- **WHEN** a caller plans one original-grid marker check on equal 48 kHz inputs with an 11 ms association search
+- **THEN** separate criteria bind the mute prediction to exactly zero frames and deletion to exactly −480 frames
+- **AND** the search tolerance cannot become either prediction's tolerance, and a qualitative listening question requires no numerical limit
+
+#### Scenario: The two clocks advance at different rates
+
+- **WHEN** a planned event displacement in frames uses drift correction or different nominal rates
+- **THEN** the plan requires the native A or B frame domain and changing it changes the plan identity
+- **AND** a seconds criterion uses elapsed A time
+
+### Requirement: Declare control dependencies before testing
+
+Each criterion SHALL name its required controls or state why none
+applies. Give each control its own ID, observation method, required
+support, outcome criterion and prerequisites. Validate units, limits
+and dependencies without requiring observations. Reject unknown or
+circular references and a target serving as its own independent control.
+
+#### Scenario: Two outcomes depend on one timing control
+
+- **WHEN** both marker criteria require an earlier lead with zero displacement
+- **THEN** both reference the same control and preserve its separate measurement scope and exact limit across export and inspection
+- **AND** an unavailable lead can be a declared prerequisite, while a dangling control ID or inverted acceptance range prevents issuing the plan
+
 ### Requirement: Keep the plan prospective and portable
 
 The installed Python API and CLI SHALL create, inspect and explicitly

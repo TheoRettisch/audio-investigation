@@ -13,6 +13,9 @@ and a later timing marker.
   Record the decision, distinguishing predictions, what changes, what
   stays fixed, controls, measurements, expected outcomes, invalid trials
   and stopping rules. Allow explicit links to saved investigation predictions.
+- Give each numerical prediction its own limits on a named measurement.
+  Preserve required controls, units, coverage and prior knowledge in a
+  form the verifier can use directly. Allow qualitative checks as well.
 - Offer reproducible tones, sweeps, noise, bursts, impulses and channel
   markers through the installed Python toolkit and thin CLI. A caller
   can request a stimulus on its own or prepare materials for a saved plan.

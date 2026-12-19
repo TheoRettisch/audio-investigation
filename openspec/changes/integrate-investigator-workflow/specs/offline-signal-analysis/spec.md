@@ -24,6 +24,27 @@ planned checks without a project, Codex or a running service.
 - **THEN** the dependent operation fails with the affected input identified, without publishing an update or modifying the existing evidence
 - **AND** a separate direct check using only unchanged evidence remains available
 
+### Requirement: Carry the tested conditions into later assessments
+
+Both interfaces SHALL retain the criterion, units, timing domain,
+observation and complete control dependencies of a cited report row
+when updating a record. Retain the trial's validity and reasons across
+export and inspection. Reject directional reassessment of the same
+blocked trial even when the caller omits its control.
+
+#### Scenario: A failed control crosses the interface boundary
+
+- **GIVEN** a planned and a direct check using the same marker criteria and lead control
+- **WHEN** a CLI report with a failed lead and −480-frame marker is cited in Python and the exported record is inspected without the report
+- **THEN** the record retains the marker, failed lead and invalid trial, and an attempt to support deletion from the marker alone fails
+- **AND** the direct check agrees on validity while retaining the distinct origin of its limits
+
+#### Scenario: A corrected event is checked on two native clocks
+
+- **WHEN** a report on a drift-corrected marker is saved with a native B frame criterion
+- **THEN** reopening it preserves the applied ratio, both native displacements, uncertainty and outcome on B's clock
+- **AND** neither interface accepts an unspecified frame domain for that corrected observation
+
 ### Requirement: Select an exact paired spectral observation
 
 Both interfaces SHALL accept typed selections of B relative to A phase
@@ -31,8 +52,8 @@ in degrees and unitless magnitude-squared coherence from an explicitly
 supplied comparison for records and verification. Bind the comparison
 and method, ordered pair, unscaled timing basis, exact bin and grid.
 Retain both original selections and maps, window settings, frequency,
-averaging, excitation, coverage, timing uncertainty and limitations.
-Recheck both sources before use.
+averaging, excitation, coverage, timing uncertainty, local departures
+and limitations. Recheck both sources before use.
 
 #### Scenario: Order determines the phase sign
 
@@ -46,11 +67,18 @@ Recheck both sources before use.
 - **WHEN** a requested bin is omitted from the bounded preview
 - **THEN** the interfaces identify the missing detail and never substitute a nearby bin or infer a zero, failed prediction or unavailable measurement from omission
 - **AND** an explicitly supplied matching detail file permits exact selection without importing the whole series into the record
+- **AND** an unresolved selection fails unless the caller declares a gap
 
 #### Scenario: Ambiguous or conflicting detail
 
 - **WHEN** the supplied detail has a different comparison identity, incompatible frequency grid, duplicate match or a value conflicting with the same preview entry
 - **THEN** the selection fails without saving an observation or report
+
+#### Scenario: An aggregate passes while a local reversal remains
+
+- **WHEN** an aggregate phase near zero meets its criterion but an excited window departs by half a turn
+- **THEN** the record and report retain the maximum departure and its source intervals alongside the aggregate outcome
+- **AND** passing the aggregate criterion supplies no conclusion about continuous stability
 
 ### Requirement: Check phase predictions on a circle
 

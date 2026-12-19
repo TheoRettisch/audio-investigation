@@ -90,6 +90,7 @@ The skill SHALL distinguish gradual drift, local discrepancies and
 uncertain correspondence. Preserve the baseline, explain the reference,
 any fitting on the suspected effect and any withheld correction. Identify
 the pair, timing and frequency support for phase or coherence claims.
+Check local departures before describing stability over time.
 Continue independent numerical work if listening is unavailable.
 
 #### Scenario: Did an edit move or did the clocks drift
@@ -97,3 +98,8 @@ Continue independent numerical work if listening is unavailable.
 - **WHEN** the reference supports a gradual change and a mapped target retains an additional displacement
 - **THEN** the answer gives the trend and remaining displacement separately, identifies both original locations and states the transfer assumption
 - **AND** it leaves physical cause and audibility open without independent evidence
+
+#### Scenario: A user asks whether two channels stay in phase
+
+- **WHEN** the average angle is near zero but one excited window departs by half a turn
+- **THEN** the skill reports the departure, location, window duration and gaps and withholds a claim of continuous agreement

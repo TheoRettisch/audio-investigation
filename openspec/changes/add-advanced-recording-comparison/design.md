@@ -133,7 +133,7 @@ samples or disappear under drift even on a clean copy.
    reference time. Require at least two thirds of complete windows
    supported, at least one per third, at least three for a constant and
    six for drift. For drift require at least one second between the first
-   and last supported centers. Retain ambiguous and weak windows as gaps.
+   and last supported centers. Give ambiguous and weak windows no fit weight.
    Require consistent correlation sign. Veto a boundary maximum of
    magnitude at least 0.80 within 0.05 of the window's best. No removal of
    inconvenient supported windows after fitting.
@@ -146,6 +146,15 @@ samples or disappear under drift even on a clean copy.
    smaller than the greater of 0.25 frame and four times RMS scatter as
    unresolved. Retain that observation and suggest a separate fractional
    request if useful. Never apply a zero-rate fallback.
+6. Check the fitted lag at the center of **every** ambiguous window
+   with best magnitude ≥0.80. Use all searched lag samples within 0.05
+   of that best magnitude, including tied and broad regions, before
+   limiting the preview. Require at least one with the fitted polarity
+   within 0.15 frame of the prediction. Keep the boundary veto above.
+   If none qualifies, report the prediction, nearest alternatives,
+   scores, sign and source bounds and reject the model as inconsistent.
+   A compatible ambiguity remains a gap. It adds no support and cannot
+   extend the drift span. Weak or flat windows cannot veto by this rule.
 
 Use the existing `impossible`, `ambiguous`, `unreliable` and `supported`
 distinctions. Identify each failed criterion. Report fit sensitivity
@@ -201,7 +210,11 @@ Follow the [comparison](specs/recording-comparison/spec.md) and
   at exact inclusive tolerance. Transform the search endpoints back to
   each native clock before inward rounding, then apply existing detector
   support, complete-event, clipping and mutual uniqueness rules. Report
-  signed residual time on A and the predicted and observed B coordinates.
+  signed residual time Δ on A and the predicted and observed B coordinates.
+  Retain exact ratios for Δ seconds, Fa × Δ native A frames and
+  Fb × r × Δ native B frames (observed minus predicted). These units
+  differ even at equal nominal rates when r differs from one. Keep
+  association tolerance in A seconds regardless of the reporting unit.
   Keep native frame extents and never detect on the interpolated copy.
 - **Spectra.** Preserve original `--spectrum` results. A fractional shift
   can leave no simultaneous native boundaries. Drift changes native
@@ -271,12 +284,25 @@ statistically dependent. Require coherence of at least 0.80 to report
 phase. Return measured low coherence with phase unavailable. Never
 convert these provisional screens into a statistical confidence level.
 
+An aggregate angle can hide a brief reversal. For bins with supported
+phase, revisit the same paired rows in bounded blocks. Among jointly
+excited windows report the largest circular distance of the local
+cross-product angle from the aggregate, in degrees, and the earliest
+such window on both sources. Report examined and excluded counts and
+unexamined tails. Keep this diagnostic with the bin in preview and
+detail. It supplies neither a standalone single-window phase estimate
+nor a coherence value for that window. Withhold it if phase is unavailable.
+For stability questions give the observed variation, time resolution
+and gaps. Limit agreement to checked windows and stated tolerances.
+Leave finer changes and continuous stability unresolved.
+
 ### 7. Bound output and protect existing callers
 
 Keep window buffers, lag scores, per-bin accumulators and bounded
 examples in memory. Use stable centered sums for the fit and each
 third. Replay a private temporary stream of local observations for
-residuals and diagnostics, cleaning it on every exit. The record count
+residuals and diagnostics. Recompute ambiguous searches or spool their
+full near-peak ranges privately. Clean up on every exit. The record count
 can grow on disk. A fixed sample of windows would miss intervening jumps.
 Report resource failure without shortening the reference or coarsening
 the search. No new dependency is needed.
@@ -311,9 +337,11 @@ the estimator, interpolator or plotter under test.
 | Drift plus edit | Use 12 s at 48 kHz, d = +0.5, p = +50 ppm, search ±64 frames and bound ±100 ppm. Require offset error ≤0.05 frame, rate error ≤0.5 ppm and predicted B position error ≤0.1 frame at 1, 5 and 10 s. Check the inverse on reversed inputs. On a separate band-limited target, corrected RMS residual ≤0.05 times A RMS over the same interior. |
 | Extra displacement | At A row 470000 the prescribed B prediction is 470024. Put a marker at B row 470048. Recover the remaining +24 B frames within 0.1 frame, with both originals intact. Use exact prescribed coefficients separately for the [event tolerance boundary](specs/recording-comparison/spec.md#scenario-a-moved-marker-falls-just-inside-tolerance). Fit error must not define that boundary. |
 | Refusals | Introduce an 8-frame step halfway through a broadband pilot, reducing the second half's amplitude fivefold on both sides. Require a conflict, preserved local evidence and no correction, dependent gain or PNG. Also distinguish competing periods, inadequate time span, out-of-range rate and insufficient filter support. |
+| Ambiguous contradiction | Fit zero fractional delay on matching broadband flanks occupying over two thirds of the windows. Use a short 3 kHz middle passage at 48 kHz with 40 ms interior windows and ±10-frame search. A four-frame shift gives equal magnitude peaks at ±4 and zero correlation at the prediction. Require refusal. With zero shift the peaks at 0 and ±8 admit the fit without contributing support. Keep transition windows separate from these interior checks. |
 | Map and filtering | Check exact rational endpoints, outward bounds and filter footprints at a tile seam and with unequal crop origins at 44.1/48 kHz. Require explicit conversion. With a known map, a 0.5 FS peak 2 kHz probe must retain amplitude within 0.001 FS. To isolate the new filter, use r = 1.001 with B at 48 kHz. A 0.5 FS peak 23990 Hz probe above the B stop edge must leave less than 0.0005 FS RMS in the corrected interior. |
 | Corrected callers | A half-level reference followed by a loud change outside the mapped fit must yield gain 2 within 0.01 on the clean probe. Compare waveform peaks and spectral cell bounds to independently mapped rows, including a final short hop. Require exact native bounds for fixed coefficients. Check the visible scales and exclusions once. |
 | Phase and coherence | Use 64 disjoint 100 ms windows at 48 kHz. For B = −0.5 A on varying broadband noise require coherence within 1e−10 of one and phase within 0.1° of a half turn in excited bins. For a 1 kHz line delayed 12 frames amid varying, separated on-bin tones require −90° ±0.1° and the opposite sign after swapping. |
+| Brief reversal | Use 64 distinct equal-power 1 kHz windows with varying starting phase. Copy A to B except for inversion in window 41 (one-based). Require aggregate phase 0° and coherence (62/64)² within the tolerances above, plus a 180° departure within 0.1° at [192000, 196800) on both 48 kHz inputs. The unchanged copy gives no departure above 0.1°. |
 | Weak or missing evidence | With independent noise seeds 37 and 91 require median coherence below 0.05 across 1–8 kHz and absent phase below the gate. Check an empty band, one complete window, exact repeated windows and the seven/eight distinct-window boundary. No fabricated zero, unity or phase estimate. |
 
 Use an untouched copy alongside the edited case. Inspect all reported

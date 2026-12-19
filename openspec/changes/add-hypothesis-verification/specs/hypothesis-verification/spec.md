@@ -17,6 +17,12 @@ method and criterion. Preserve prior knowledge and when the criterion
 was defined. Distinguish later interpretations from recorded limits.
 Never infer a numerical threshold from prose or a measured outcome.
 
+#### Scenario: The plan supplies competing criteria on a shared check
+
+- **WHEN** a caller selects the marker check with exact zero and −480-frame criteria and a required common lead
+- **THEN** the verifier consumes both criteria and the lead's distinct scope and limit from the plan without restating them
+- **AND** neither selecting a subset nor supplying a replacement criterion can remove the required lead
+
 #### Scenario: An existing plan already specifies the tolerance
 
 - **WHEN** a caller supplies a plan with a required interval of 479 through 481 frames
@@ -33,6 +39,21 @@ Never infer a numerical threshold from prose or a measured outcome.
 
 - **WHEN** a plan contains its own predictions and the caller supplies the requested measurements and sources
 - **THEN** the toolkit evaluates the checks without requiring an investigation record or a generated stimulus
+
+### Requirement: Use the same declarations for direct and planned checks
+
+The verifier SHALL accept the experiment plan's criterion and control
+format for direct checks. Validate limits, method, units, timing basis,
+support and dependencies consistently. Preserve prior knowledge for
+each prediction, method and criterion. Keep qualitative outcomes for
+attributed review.
+
+#### Scenario: A direct check follows a planned test
+
+- **WHEN** a caller supplies the same criteria and evidence directly against the same recorded predictions
+- **THEN** the numerical outcomes agree and the report distinguishes separately supplied criteria from those bound to a plan
+- **AND** a missing required dependency fails validation on either route
+- **AND** reusing a recorded trial directly cannot discard a required control by renaming the target observation
 
 ### Requirement: Keep prediction history stable across revisions
 
@@ -80,6 +101,22 @@ NOT stand in for a measurement of the predicted effect.
 - **THEN** the changed identity blocks its association even when the manifest still gives the expected edit bounds
 - **AND** the original report remains readable and a separate check on unchanged material can proceed
 
+### Requirement: Identify the clock of an event displacement
+
+The toolkit SHALL use signed elapsed A seconds for matched event
+displacement. For frame criteria on drift-corrected or unequal-rate
+pairs require an explicit native A or B domain, even if both nominal
+rates match under drift. Convert the value and its uncertainty to that
+domain before comparison. Retain the exact time ratio, applied map and
+both source anchors. Keep association tolerance independent of limits.
+
+#### Scenario: An exact marker displacement on drifting clocks
+
+- **GIVEN** 48 kHz sources, exact B row = 0.5 + 1.00005 times A row and exact matched digital anchors at A 470000 and B 470048
+- **WHEN** a valid trial tests an exact +24-frame criterion in each domain
+- **THEN** B meets the criterion and A contradicts it at 24 / 1.00005 frames, with displacement 24 / (48000 × 1.00005) seconds on A
+- **AND** omitting the frame domain fails the request without a numerical verdict
+
 ### Requirement: Evaluate required controls before using a result
 
 The toolkit SHALL evaluate numerical controls against their own declared
@@ -100,6 +137,21 @@ checks. Retain the attribution of qualitative validity judgments.
 - **WHEN** the target is silent and no observation establishes the required active baseline
 - **THEN** the report distinguishes the missing control from a measured failed control and withholds a claim of suppression
 
+### Requirement: Preserve the validity of cited verification rows
+
+The toolkit SHALL bind a report citation in a record update to a
+validated report and specific trial, prediction, criterion, condition
+and observation. Carry all prerequisite controls, evidence links,
+reasons, validity and outcome into the record. Reject incomplete or
+conflicting citations. Invalid or unresolved trials and inconclusive
+results permit only inconclusive links.
+
+#### Scenario: The marker agrees but the lead fails
+
+- **WHEN** a caller cites the marker row from a report where the required lead failed and another prerequisite was unresolved
+- **THEN** the trial remains invalid with both reasons and the measured marker after record export and reopening without the report
+- **AND** a fingerprint alone, a missing control binding or an attempt to support deletion from that row fails the update without partial changes
+
 ### Requirement: Compare numerical observations against explicit limits
 
 For a valid check the toolkit SHALL compare the full supported observation
@@ -116,11 +168,24 @@ before display rounding. Keep measured zero distinct from a missing result.
 - **THEN** the results are met, inconclusive and contradicted respectively
 - **AND** no shortened interval or rounded midpoint replaces the measured support
 
-#### Scenario: An observation is unavailable
+### Requirement: Apply record selection rules to predictions and controls
 
-- **WHEN** an event is missing from a shortlist, a logarithmic value is undefined or the timing reference is ambiguous
-- **THEN** no zero or negative detection is inferred from that absence
-- **AND** an independently measured linear zero can still meet an exact zero criterion
+The verifier SHALL reject invalid or misbound selectors and unrequested
+views. Treat explicitly unavailable requested findings and declared
+gaps as inconclusive with reasons. Require matching detail where
+supported, a fuller result or an explicit gap for an omitted preview
+item. A measured zero remains eligible for evaluation.
+
+#### Scenario: The requested basis is missing
+
+- **WHEN** the requested alignment was withheld for ambiguous timing
+- **THEN** the aligned residual yields an inconclusive row with the timing reason, while an independent linear zero can meet an exact criterion despite an undefined logarithmic value
+- **AND** selecting that residual from an estimate-only result fails the request
+
+#### Scenario: A shortlist omits a candidate
+
+- **WHEN** the supplied preview lacks the selected candidate and the caller supplies neither further evidence nor an explicit gap
+- **THEN** selection fails with guidance and no negative detection or unavailable measurement is inferred
 
 ### Requirement: Preserve separate results and analyst judgment
 

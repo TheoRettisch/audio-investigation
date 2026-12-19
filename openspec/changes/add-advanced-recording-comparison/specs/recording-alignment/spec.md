@@ -131,6 +131,22 @@ applied independently.
 - **THEN** the local record identifies the competing lags and excludes that ambiguous observation from measured support
 - **AND** an interpolated prediction there receives no credit as a measurement
 
+### Requirement: Check whether ambiguous windows contradict the fit
+
+Before accepting a fractional or drift estimate the toolkit SHALL
+compare each strong ambiguous window with the predicted delay and
+polarity using all plausible placements. Disclose the criteria and
+withhold the correction and dependent results if none is compatible.
+Identify the conflict even outside the preview. Compatible ambiguity
+SHALL NOT supply fit support.
+
+#### Scenario: Every plausible placement excludes the prediction
+
+- **GIVEN** matching broadband flanks supporting zero delay and an interior 3 kHz passage at 48 kHz with a ±10-frame search
+- **WHEN** B lags by four frames in the periodic passage and the peaks at ±4 exclude zero
+- **THEN** the result exposes the contradiction and withholds alignment, dependent gain and corrected plots
+- **AND** if the passage instead admits zero alongside ±8 frames it supplies neither a veto nor additional fit support
+
 ### Requirement: Establish support for one fractional or drift model
 
 The toolkit SHALL estimate either one constant fractional delay or one

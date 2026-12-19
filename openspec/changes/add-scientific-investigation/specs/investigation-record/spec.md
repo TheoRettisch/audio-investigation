@@ -36,8 +36,8 @@ analysis, event, spectrum and comparison results. Derive values, units,
 method and version, settings, source identities and interpretations,
 ordered channels, absolute frame bounds, support and limitations from
 the parent result. Retain the selected view and relevant transforms.
-Reject an inconsistent selector or unavailable view without choosing
-another value.
+Reject inconsistent selectors, wrong bindings and unrequested views
+without choosing another value.
 
 #### Scenario: Channel order and silence
 
@@ -52,10 +52,25 @@ another value.
 - **THEN** the record retains both sources, their selections, the ordered pair, comparison identity, original basis, applied timing and actual paired support
 - **AND** an unavailable alignment cannot supply the residual from the unshifted pair
 
+### Requirement: Distinguish missing evidence from invalid selection
+
+The toolkit SHALL preserve a requested but explicitly unavailable
+quantity as a gap with scope and reason. Retain measured zero as a
+value. For preview omissions require matching detail where supported,
+a fuller result or an explicit gap. Reject unresolved selectors without
+inferring measurement failure or absence from omission.
+
+#### Scenario: An aligned residual cannot be measured
+
+- **WHEN** alignment was requested but the result explicitly withholds it for ambiguous timing
+- **THEN** selecting the aligned residual records the timing gap without losing independent findings
+- **AND** requesting that residual from an estimate-only result instead fails the update because alignment was never requested
+
 #### Scenario: A scan omits a candidate
 
 - **WHEN** a candidate key is absent from the supplied shortlist
 - **THEN** the caller cannot cite a different candidate at the same rank or record absence of the defect from that omission
+- **AND** an explicit gap may describe the missing detail without asserting that the scan found nothing
 
 ### Requirement: Separate reports, observations and interpretations
 
@@ -95,6 +110,28 @@ probabilities or infer confirmation from link counts.
 
 - **WHEN** an observation identifies a failed timing control
 - **THEN** the failure can explain an inconclusive assessment but cannot support or contradict a prediction that depends on the invalid timing
+
+### Requirement: Preserve trial validity across assessments
+
+For controlled evidence the toolkit SHALL bind each assessed use to
+its trial, prediction, condition, criterion, target observation and
+required controls, including indirect dependencies, outcomes, evidence
+and reasons. Retain and validate these bindings on export, load and
+reuse. Failed or unresolved controls SHALL prevent directional use in
+dependent assessments and conclusions. Keep independent uses available.
+
+#### Scenario: A failed control disappears from a proposed reassessment
+
+- **GIVEN** a marker moved −480 frames but its required lead moved two frames instead of zero
+- **WHEN** an exported record is reopened and an assessment cites only the marker to support deletion under the same conditions
+- **THEN** the update fails even if the observation was relabeled, and the original invalid trial and control remain visible
+- **AND** an inconclusive link retaining the trial and an independent zero count are still allowed
+
+#### Scenario: A required control has no observation
+
+- **WHEN** a required indirect control has an explicit evidence gap and none has failed
+- **THEN** the trial remains unresolved with its reason and cannot support or contradict the prediction
+- **AND** deleting the control reference or marking the trial valid without supporting evidence fails validation
 
 ### Requirement: Retain revisions and the limits of a conclusion
 

@@ -50,7 +50,8 @@ No automatic merges.
 | Hypothesis | An explanation, mechanism if known, conditions and alternatives. Include measurement or playback artifacts when plausible. |
 | Prediction | One hypothesis ID, observable outcome, comparison conditions, what would count against it and prior knowledge (`before_check`, `after_result` or `unknown`). Identify prior clues. |
 | Observation | A selected toolkit finding, attributed report, sighted listening citation or evidence gap with provenance and conditions. Preserve known limits or the reason a check is unusable. |
-| Assessment | One hypothesis and its prediction links. For each link give an observation ID, `supports`, `contradicts` or `inconclusive`, and why. Include the analyst's current reading and remaining uncertainty. |
+| Trial | A prediction's use of a target observation for a particular check, condition and criterion. Retain the required controls, their evidence, validity and any verification citation. |
+| Assessment | One hypothesis and its prediction links. For each give the observation ID, applicable trial ID, `supports`, `contradicts` or `inconclusive`, and why. Include the analyst's current reading and remaining uncertainty. |
 | Conclusion | Relevant assessment IDs, achieved depth, scope, decision, alternative explanations, unresolved questions, stop reason and useful next check where applicable. |
 
 Use unique IDs within the record. References point to earlier entries
@@ -61,6 +62,34 @@ valid observations separate. A single observation can challenge one
 prediction and support another. No extra vote follows from citing it
 twice. Allow a conclusion reporting no result with the reason and
 missing evidence.
+
+#### Preserve controls when assessing an observation
+
+For a controlled check, append a trial entry before the assessment.
+Use one entry per assessed prediction and criterion. Link it to the
+target observation, check and condition. Keep the required control IDs
+on the criterion. For each retain the ID, prerequisite IDs, linked
+observation or explicit gap, criterion, attributed outcome and reason.
+Require an acyclic set of dependencies and reject missing links,
+conflicting duplicates and self-controls. Reserve the optional report
+fingerprint and original trial and row IDs for validated citations
+from the later verifier. Manual assessments need no report. Cite a
+simple observation directly when no control applies and explain why.
+
+Derive validity across all prerequisites on entry, load and reuse.
+Any failed control makes the trial `invalid`. Otherwise any unresolved
+control or control gap makes it `unresolved`. If all required controls
+pass, the trial is `valid`. Retain all reasons. Allow only inconclusive
+links for invalid or unresolved trials, target gaps and inconclusive
+verification rows. Apply the same restriction
+to conclusions relying on the link. Never accept a bare observation,
+a renamed copy or a fingerprint in place of its recorded trial for the
+same prediction and conditions. Match the underlying source, scope,
+method, result selector and condition independently of local labels.
+Changing a blocked use requires an explicit revision with new evidence
+or changed conditions. Preserve independent uses of the same observation.
+
+#### Preserve revisions and scope
 
 A correction appends an entry with a fresh ID, `supersedes` and a reason.
 Require the current predecessor of the same kind and subject. A changed
@@ -107,9 +136,18 @@ both original maps. The record workflow can ship with fixed comparisons.
 Reject unknown revisions for extraction with a clear reason. Older
 captured observations remain inspectable as history.
 
-Require exactly one matching entry. Reject a nonexistent selector or a
-different basis. Preserve a documented unavailable result as a gap with
-its reason. Do not interpret omissions as negative evidence. Save the
+Use one selection rule for record extension and later verification.
+Validate the requested operation, source, pair, channel, basis, method
+and selector before inspecting availability. Resolve in this order.
+
+| Supplied evidence | Action |
+| --- | --- |
+| Invalid selector, incompatible binding, unrequested view or duplicate match | Reject the operation without publishing. |
+| Correctly requested metric or parent view explicitly unavailable | Capture a gap with the original reason, requested scope and provenance. An ambiguous alignment can explain a missing aligned residual. |
+| Preview omits the requested item | Require matching detail where supported, a more complete result or a separately declared gap. An unresolved selector fails with guidance. Omission alone says nothing about availability or absence. |
+| Exactly one measured value, including zero | Retain the value and support. Keep any unavailable logarithmic representation separate. |
+
+Reject unexplained missing fields as malformed input. Save the
 extracted value and sufficient context to trace it, plus a fingerprint
 of the supplied result and the selector. Leave audio, arrays, detailed
 logs and unrelated findings at their source. A source match cannot
@@ -142,10 +180,11 @@ recording under a new label.
    outstanding. Never treat a path in a record, result or update as
    authority to open files. Only caller-supplied arguments identify inputs.
 2. **Extend.** Before adding a measured finding or relying on recording
-   evidence in a new assessment or conclusion, collect the referenced
-   observations, including indirect dependencies through assessments
-   and superseded claims used in the reasoning. Check every contributing
-   source once during the operation. An unrelated old finding needs no
+   evidence in a new trial, assessment or conclusion, collect the referenced
+   observations, including indirect controls through trials, assessments
+   and superseded claims used in the reasoning. A revised control flags
+   dependent claims for review without changing the historical trial.
+   Check every contributing source once. An unrelated old finding needs no
    access. A hypothesis or attributed note can be added without audio.
 3. **Check.** Require explicit paths by source label and complete fresh
    raw descriptions where applicable. Use `open_audio`, compare the full

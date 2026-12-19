@@ -37,7 +37,7 @@ verdict would lose contrary evidence and the analyst's rationale.
 
 | Input | Resolution |
 | --- | --- |
-| Plan | Resolve named checks, predictions, conditions, control dependencies and criteria from the supplied plan. All checks are in scope by default. List exclusions for an explicit subset. A standalone plan can use new result summaries alone. |
+| Plan | Resolve each selected check's prediction-specific criteria and all required controls from the plan. Include every check by default. List exclusions for an explicit subset. A subset cannot drop a prerequisite. A standalone plan can use new result summaries alone. |
 | Direct | Select the hypothesis and exact prediction entry in a supplied record. Use its conditions and prior knowledge. Name the observation method, target, required support and criteria explicitly where the prediction is descriptive. No plan is required. |
 
 Bind the complete plan fingerprint or record snapshot, selected IDs,
@@ -50,6 +50,16 @@ preserve the text and mark the interpretation as supplied separately.
 If results were known, label it retrospective. Unknown order stays
 unknown. Validate structured constraints and reject overrides. Never
 parse an inequality out of free text. Allow qualitative review alone.
+
+Use the [shared version 1 declarations](../add-offline-experiment-design/design.md#share-criteria-and-controls-with-verification)
+for both routes. Validate the same fields, units, dependencies and
+prior knowledge before binding trial observations. Keep plan-defined
+criteria immutable, including their control links and frame domains.
+For a direct check retain any structured constraints in the record.
+When reusing a recorded trial, resolve its controls even if a caller
+supplies the same measurement under a new name. Reject attempts to
+remove prerequisites from that trial. Keep a revised test separate.
+Without the plan a newly entered limit cannot inherit plan provenance.
 
 When a plan imports predictions, check the exact record snapshot
 referenced by the plan before combining it with later history. For a
@@ -79,13 +89,20 @@ substitutes, code or command strings.
 | [Spectrum](../../../toolkit/src/audio_investigation/_spectrum.py) | Band power in FS² or strongest bin center in Hz. Retain the actual band, window, resolution and valid slices. |
 | [Comparison](../../../toolkit/src/audio_investigation/_comparison.py) | Residual peak or RMS in FS on the named pair and view, a supported estimated lag in grid frames or a matched [event displacement](../../../toolkit/src/audio_investigation/_comparison_events.py) in seconds. |
 
-For matched events use the exact B minus A elapsed time ratio and
-explicit timing basis. On a common native clock allow displacement in
-frames by multiplying that ratio by the rate. Keep this sign distinct
-from the A minus B sample residual. A caller-supplied correction is no
-measurement of delay. Preserve the unadjusted evidence. Withhold an
-independent timing claim when the target itself determined the fit.
-Do not require advanced comparison or add another alignment method.
+For matched events use the exact signed displacement Δ in elapsed A
+seconds on the named timing basis. Positive means B is late. With
+native rates Fa and Fb and applied B/A rate ratio r, `a_native` means
+Fa × Δ frames and `b_native` means Fb × r × Δ frames, the observed
+minus predicted native B coordinate. Use r = 1 without rate drift.
+Keep both anchors, the map and exact ratios. Carry the applicable
+timing and rate uncertainty into the selected domain. Reject frame
+criteria missing a domain under drift correction or unequal rates.
+Equal nominal Hz alone cannot establish a shared scale. Keep association
+tolerance in A time. Distinguish the sign from the A minus B sample
+residual. A caller-supplied shift cannot measure delay.
+Preserve the unadjusted evidence. Withhold an independent timing
+claim when the target itself determined the fit.
+Keep ordinary checks usable without advanced comparison.
 
 Follow the existing [source checks](../../../skill/references/signal-analysis.md#check-the-result-before-combining-it)
 and [record reuse rules](../add-scientific-investigation/design.md#3-separate-reading-history-from-reusing-evidence).
@@ -98,38 +115,27 @@ explicit caller paths. Never use a marked location or a generator's
 verification as the measured effect. Checking identity does not
 reproduce or authenticate an imported measurement.
 
-Distinguish a wrong binding from a valid observation with limited
-support. A wrong source, pair, unit or requested method fails the
-request. A matching result reporting truncated coverage, ambiguity
-or an unavailable metric yields an inconclusive row. A whole-passage
-aggregate cannot measure a smaller interval. Require the exact scope
-for aggregates and complete required support for local checks. A
+Apply the [record selection rules](../add-scientific-investigation/design.md#2-capture-selected-results-and-attributed-observations)
+to targets and controls alike. Reject misbound inputs, invalid selectors
+and unrequested views. An explicitly unavailable requested view or
+metric yields a gap and an inconclusive row. Require matching detail
+where supported, a fuller result or an explicit gap for a preview
+omission. Reject an unresolved selection. A measured zero is usable.
+Truncation or ambiguity limiting required support is inconclusive.
+A whole-passage aggregate cannot measure a smaller interval. Require
+the exact scope for aggregates and full support for local checks. A
 shortlist omission gives no evidence of absence. Record declared gaps
 without requiring a nonexistent recording. A missing file needed to
 reuse a claimed measurement is an input failure.
 
 ### 3. Check controls and criteria with the same numerical rules
 
-Each check binds a target and condition to a metric, unit, required
-domain and one closed acceptance interval. Support exact values, lower
-or upper bounds, a closed range and a target with an absolute tolerance.
-Use omitted endpoints for one-sided bounds. Reject empty, inverted,
-non-finite or inconsistent limits, negative tolerances, booleans as
-numbers and unrecognized units. Do not select defaults from the data.
-
-For example, the numerical part of a check on an identified event
-association can use the following limits. The enclosing request binds
-the observation, reference, prediction and trial.
-
-```json
-{
-  "metric": "event_displacement",
-  "unit": "frames",
-  "target": -480,
-  "absolute_tolerance": 1,
-  "controls": ["common_lead"]
-}
-```
+Resolve one acceptance interval per numerical criterion. Use the
+shared exact, range or target-and-tolerance forms. Never choose limits
+from the data. A single measured displacement can test both the mute
+and deletion criteria. Evaluate the shared lead once per trial and
+carry its outcome to both rows. Keep the 11 ms event search separate
+from both exact limits.
 
 Record the measured scalar, usable scope, observation interval and
 its basis independently of acceptable error. Exact counts and declared
@@ -161,6 +167,11 @@ A numerical contradiction on a control makes dependent trials invalid.
 Inconclusive control evidence leaves validity unresolved. Preserve both
 reasons when present. A qualitative control needs an attributed
 assessment and reason. No branch turns an unknown control into a pass.
+Propagate validity per criterion in dependency order. A failed
+prerequisite takes precedence over unresolved ones, retaining all
+reasons. Keep validity (`valid`, `invalid`, `unresolved`) separate
+from a prediction's numerical outcome. Withhold directional outcomes
+for either kind of blocked trial.
 
 Return a row per trial, prediction and criterion. Keep the observation
 visible even when the comparison is withheld. Include all failed or
@@ -169,6 +180,28 @@ without results. Preserve evidence shared by alternatives and repeated
 outcomes of opposite sign. No averaging, majority vote or best-trial
 selection. Keep planned checks left out of scope distinguishable from
 completed ones.
+
+#### Cite a verified trial in a record
+
+Give each report row a stable ID. For an explicit assessment update,
+pass the full report as a named input through `results` or
+`investigation extend --result NAME JSON`. A citation names that
+input, fingerprint and row, with the corresponding record observation
+IDs. Validate the report, linked prediction history, trial, condition,
+criterion, target and every direct and indirect control against the
+record's observations, gaps and provenance. Require an unambiguous
+match, including method, selector, value, units, scope and source
+identity. Reject a report from a divergent record history. Recheck
+contributing recordings under the record's ordinary update rules.
+
+Populate the [record trial](../add-scientific-investigation/design.md#preserve-controls-when-assessing-an-observation)
+with the complete dependency set, original outcome, validity, reasons
+and citation. Map control results to passed, failed or unresolved,
+keeping qualitative attributions. Reject omitted or altered dependencies,
+inconsistent validity and directional use of inconclusive rows. A
+fingerprint alone cannot supply control evidence. Later inspection
+needs neither the report nor audio. The report never substitutes for
+an observation or automatically writes an assessment.
 
 ### 4. Review contrary evidence and revisions
 
@@ -267,6 +300,13 @@ criteria before viewing results. These limits apply to these checks only.
   A two-frame lead displacement invalidates the dependent check.
   A missing reference leaves it unresolved. The zero count on the
   original selection remains usable.
+- **Clock domains.** On the exact [drift map](../add-advanced-recording-comparison/specs/recording-comparison/spec.md#scenario-a-moved-marker-falls-just-inside-tolerance)
+  check the unit conversion independently of fitting, using point
+  support for the prescribed digital coordinates. A +24
+  frame criterion is met on B and contradicted on A (24 / 1.00005).
+  Reject bare frames. Preserve the A seconds ratio. Use the actual
+  estimate and justified uncertainty in installed checks. Never pass
+  the prescribed coefficients as a measured fit.
 - **Boundaries.** For +480 ± 1 frames check [479, 481], [481, 482]
   and [482, 482]. Expect containment, partial overlap and contradiction.
   Reverse sign to test the ordered pair. An aggregate short by one frame

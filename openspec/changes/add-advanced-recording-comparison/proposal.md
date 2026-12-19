@@ -12,15 +12,17 @@ both occur and one whole-frame shift cannot align the recordings.
 - Extend `compare` with optional fractional delay and steady relative
   clock drift. Show how the delay varies across the declared reference,
   where plausible alternatives compete and when one model cannot explain
-  the observations. Keep existing whole-frame behavior by default.
+  the observations. Withhold correction if a strong but ambiguous
+  passage rules out the fit. Keep whole-frame behavior by default.
 - On explicit request apply a supported timing model to all mapped
   channels together. Preserve the unmodified comparison, show which
   material established timing and trace residuals, event matches and
-  corrected waveform or spectrogram plots to both originals.
+  corrected waveform or spectrogram plots to both originals. Distinguish
+  displacement in A time from displacement in native B frames.
 - Compare phase and magnitude-squared coherence by frequency on mapped
   channels, including two channels of one recording. Identify the timing
-  assumption, usable band, independent evidence and reasons to withhold
-  an interpretation.
+  assumption, usable band and independent evidence. Check for local
+  departures before interpreting an average as stable over time.
 - Demonstrate a moved edit alongside steady drift, an abrupt timing jump,
   inverted channels and unrelated noise. Keep unsupported timing visible
   without substituting a shift or treating a score as a probability.

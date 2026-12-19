@@ -16,20 +16,21 @@ new failure, keeping the longer 12-second case for integration.
 
 - [ ] 2.1 Add opt-in local searches using the target origins and actual reference samples. Verify an inverted half-frame copy, a negative fractional lead-in, an ambiguous repeated passage and a constant native reference. Check signed scores, limits, alternatives, omitted counts and measured intervals.
 - [ ] 2.2 Fit the constant and steady drift models with the [local support rules](design.md#3-estimate-locally-and-test-one-model). Verify the sign, resolution, rate bound, residuals and sensitivity on known material. Check the specific refusal for a short reference, a strong search boundary and a quieter conflicting region.
-- [ ] 2.3 Stream local observations for fit checks and bounded summaries. Verify a disagreement beyond the preview still vetoes correction. Exercise cleanup after an interrupted pass and confirm no silent change of model, search range or coverage.
+- [ ] 2.3 Stream local observations and check all strong ambiguous windows against the fit before limiting display. Verify the shifted 3 kHz passage vetoes correction outside the preview, a compatible omitted peak prevents a false veto and neither adds support. Check interruption cleanup and unchanged search scope.
 
 ## 3. Apply and consume a supported correction
 
 - [ ] 3.1 Extend Python `compare` with the [timing options](specs/offline-signal-analysis/spec.md), method identity and separate estimated and applied models. Check that estimate-only, unsupported and invalid requests remain distinguishable, old requests retain whole-frame semantics and a changed rate bound changes the advanced comparison ID.
 - [ ] 3.2 Implement the [corrected paired measurements](specs/recording-comparison/spec.md) using the common reader. Confirm a moved marker survives beside an unchanged channel, an unrelated target stays weak and both native and converted zero-shift views remain intact. Document the Python timing example and verify its two source positions.
 - [ ] 3.3 Carry the map through gain matching and native spectral comparisons. Check a loud neighbor just outside the gain reference, insufficient filter support, preservation of the unscaled result and explicit limitations on native spectral deltas across unequal elapsed durations.
-- [ ] 3.4 Map original detections and both directions of the eligible-anchor search into A time. Verify the prescribed +24 B-frame case at 0.5 and 0.4999 ms independently of fit error, and a complete event crossing the corrected boundary. Reuse the existing scan, ambiguity and display-limit checks.
+- [ ] 3.4 Map original detections and both directions of the eligible-anchor search into A time. Verify the exact A and B frame displacements for the +24 B-frame case at 0.5 and 0.4999 ms independently of fit error, and a complete event crossing the corrected boundary. Reuse the existing scan, ambiguity and display-limit checks.
 
 ## 4. Measure phase and coherence
 
 - [ ] 4.1 Add opt-in cross and auto spectral accumulation on each available unscaled timing basis. Verify ordered same-recording channels, signed quarter-turn phase and reversed order, inverted broadband coherence and the effect of applying a supported correction. Check actual bin, window and paired source support.
 - [ ] 4.2 Implement excitation, distinct-window and coherence screens with per-bin reasons. Check the independent noise control, silent channel, repeated window, minimum count and unsupported band. Confirm low coherence remains measurable with phase withheld. Document the sign convention and timing sensitivity in the Python example.
-- [ ] 4.3 Stream both diagnostic families through `local_output`. Verify detail and summary identities agree, omitted windows and bins are recoverable, a finished comparison remains usable for plotting, and a failed source close leaves no detail file.
+- [ ] 4.3 Measure maximum circular departure on jointly excited windows for supported bins. Verify the brief reversal and unchanged control, both source bounds and withheld diagnostics for unsupported phase. Explain the time resolution and stability limits in the comparison guide.
+- [ ] 4.4 Stream both diagnostic families through `local_output`. Verify detail and summary identities agree, omitted windows and bins are recoverable, a finished comparison remains usable for plotting, and a failed source close leaves no detail file.
 
 ## 5. Plot the correction and protect listening
 
