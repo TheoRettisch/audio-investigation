@@ -4,6 +4,7 @@ from fractions import Fraction
 import json
 
 from ._criteria import Declarations
+from ._comparison_detail import selected_details
 from ._findings import capture, check_sources, inputs, register
 from ._formats import AudioError
 from ._preparation import check_preparation, check_prepared_sources, prepare_link
@@ -119,13 +120,15 @@ def subject_for(request, plan, record):
     return subject, history
 
 
-def evidence_for(request, history, results):
+def evidence_for(request, history, results, result_details):
     evidence = {}
     recorded = {}
     for key, entry in history.entries.items():
         if entry["kind"] == "measurement":
             recorded.setdefault(observation_key(entry), history.revisions[key])
-    for key, item in indexed(request.get("evidence", []), "evidence", empty=True).items():
+    items = indexed(request.get("evidence", []), "evidence", empty=True)
+    details = selected_details(items.values(), results, result_details)
+    for key, item in items.items():
         try:
             if "entry" in item:
                 fields(item, "id entry")
@@ -138,7 +141,7 @@ def evidence_for(request, history, results):
             else:
                 require(item.get("kind") == "measurement", "Supply a measurement, recorded entry or gap")
                 try:
-                    observation = capture(item, results)
+                    observation = capture(item, results, details)
                     register(observation, history.sources, history.values)
                 except AudioError as exc:
                     if exc.code != "invalid_investigation":

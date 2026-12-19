@@ -40,6 +40,23 @@ def compare_interval(observed, outcome):
     return "met", "Observation interval inside inclusive limits"
 
 
+def angular_difference(value, target):
+    return (value - target + 180) % 360 - 180
+
+
+def compare_phase(observed, outcome):
+    """Keep the arc continuous until after computing its midpoint and width."""
+    low, high = observed
+    half = Fraction(high - low, 2)
+    distance = abs(angular_difference(low + half, _decimal(outcome["target"])))
+    tolerance = _decimal(outcome["absolute_tolerance"])
+    if tolerance == 180 or distance + half <= tolerance:
+        return "met", "Phase arc inside inclusive tolerance"
+    if half < 180 and distance > tolerance + half:
+        return "contradicted", "Phase arc disjoint from tolerance"
+    return "inconclusive", "Phase arc overlaps a tolerance boundary"
+
+
 def _event_scope(hit, view, gaps):
     left, right = view.get("marker", view["frames"])
     bound(left <= hit["anchor_frame"] < right, f"Event outside marker [{left}, {right})")
@@ -105,7 +122,10 @@ def _scope(check, entry, roles):
     actual_roles = {view["role"]: dict(roles[view["role"]], rate_hz=saved["source"]["rate_hz"])
                     for view, saved in zip(check["inputs"], finding["inputs"])}
     for key, value in _settings(check, actual_roles).items():
-        actual = finding["settings"].get(key, "integer" if key == "timing_model" else None)
+        if metric in ("phase", "coherence") and key in ("bin", "rate_hz", "fft_frames"):
+            actual = selector[key]
+        else:
+            actual = finding["settings"].get(key, "integer" if key == "timing_model" else None)
         bound(actual == value, f"Different {key} setting")
     if "gap" in finding:
         gaps.append(finding["gap"])
@@ -126,14 +146,19 @@ def displacement(seconds, fa, fb, rate, domain, elapsed_a, errors, rate_error):
     return convert(delta, rate), (min(endpoints), max(endpoints))
 
 
-def _errors(error, drift):
+def _errors(error, drift, phase):
     if error is None:
         return (Fraction(0), Fraction(0)), Fraction(0)
-    fields(error, "minus plus reason" + (" rate_ppm" if drift else ""))
+    fields(error, "minus plus reason" + (" rate_ppm" if drift else ""), "timing_seconds" if phase else "")
     words(error, "reason")
     for key in ("minus", "plus", "rate_ppm") if drift else ("minus", "plus"):
         require(number(error[key], key) >= 0, "Negative uncertainty")
     return (-_decimal(error["minus"]), _decimal(error["plus"])), _decimal(error.get("rate_ppm", 0)) / 10**6
+
+
+def _timing_floor(timing):
+    return max(_decimal(timing["resolution_frames"]) / 2,
+               _decimal(timing.get("fit", {}).get("worst_residual_frames", 0)))
 
 
 def observe(check, entry, roles, error=None):
@@ -157,15 +182,30 @@ def observe(check, entry, roles, error=None):
     estimated = metric == "lag" or (event and check["basis"] != "original"
                                      and timing.get("status") != "supplied")
     drift = event and check["settings"].get("timing_model") == "drift"
-    errors, rate_error = _errors(error, drift)
+    errors, rate_error = _errors(error, drift, metric == "phase")
     unknown = estimated and (error is None or min(-errors[0], errors[1]) <= 0 or drift and not rate_error)
     if estimated:
         # Grid spacing and observed scatter impose floors, never an accuracy guarantee.
-        resolution = _decimal(timing["resolution_frames"]) / 2
-        floor = max(resolution, _decimal(timing.get("fit", {}).get("worst_residual_frames", 0)))
+        floor = _timing_floor(timing)
         if event:
             floor /= timing["grid_rate_hz"]
         errors = (min(-floor, errors[0]), max(floor, errors[1]))
+    if metric == "phase":
+        if check["settings"].get("physical_timing") and "timing_seconds" not in (error or {}):
+            result["value_ratio"] = ratio(_decimal(finding["value"]))
+            if error:
+                result["uncertainty_basis"] = error
+            reasons.append("Missing justified physical timing uncertainty")
+            return result
+        seconds = (error or {}).get("timing_seconds", 0)
+        require(number(seconds, "timing_seconds") >= 0, "Negative timing uncertainty")
+        bound_seconds = _decimal(seconds)
+        if check["basis"] in ("aligned", "corrected") and timing["status"] == "supported":
+            bound_seconds = max(bound_seconds, _timing_floor(timing) / timing["grid_rate_hz"])
+        hz = Fraction(*finding["phase_coherence"]["bin"]["frequency_hz_ratio"])
+        rotation = 360 * hz * bound_seconds
+        errors = (errors[0] - rotation, errors[1] + rotation)
+        result["timing_degrees_ratio"] = ratio(rotation)
     value = finding["value"]
     if event:
         a, b = finding["inputs"]
@@ -189,6 +229,8 @@ def observe(check, entry, roles, error=None):
         else:
             value = _decimal(value)
         interval = tuple(value + error for error in errors)
+        if metric == "coherence":
+            interval = max(0, interval[0]), min(1, interval[1])
 
     result["value_ratio"] = ratio(value)
     if unknown:

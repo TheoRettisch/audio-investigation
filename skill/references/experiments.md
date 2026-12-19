@@ -17,6 +17,14 @@ assumptions, expected outcomes, tolerances, invalid trials and stopping
 point. For planning alone stop here. Run no trial and generate no audio.
 Keep the plan in the answer unless export was requested.
 
+For a proposed longer mute, compare both durations against an active
+unmodified control. Hold source, start, gain and clock fixed. Check
+the lead, transient peak and later wanted samples independently. Agree
+on the peak ceiling and allowed loss first. Reject an inactive baseline
+or changed lead. Stop when suppression and its cost are clear or the
+comparison is invalid. If asked to run the check, use
+[private working files](investigation.md#keep-working-files-separate).
+
 For example, with a matching unaffected passage at 48 kHz, compare
 the native grids at an independent lead and a unique later marker.
 Keep channels, origins and clock fixed. Expect zero displacement at
@@ -114,3 +122,6 @@ waveform. To distinguish causes on the supplied path, seek corresponding
 input and output evidence or a controlled change there. The prepared
 files establish no hearing or audibility. Follow [presentation](presentation.md)
 only for a separately requested listening pass.
+For [prediction checks](verification.md), measure the actual copies
+with [signal analysis](signal-analysis.md) or [comparison](comparison.md).
+Pass the named manifest and contributing files at every dependent step.

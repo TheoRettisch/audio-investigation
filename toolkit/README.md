@@ -1907,6 +1907,10 @@ stores the actual maps, support and fit context. An ambiguous requested
 alignment can give a residual gap. Asking for an aligned residual after
 estimate alone fails. No other view fills it.
 
+For comparison revision 7 with paired spectra, [select an exact bin](#check-a-phase-prediction-across-interfaces)
+for `phase` or `coherence`. The same selectors and optional named
+`result_details` apply on record extension and verification.
+
 For `event` on `original`, `aligned` or `corrected`, also give `side`
 (`a` or `b`), `scan_id` and `key` from one displayed association. Include
 `other_scan_id` and `other_key` only for matches. Either starting side
@@ -2085,6 +2089,7 @@ No commands run.
 | `events` | `anchor` in `frames` | Optional preview `limit`, `native` |
 | `spectrum` | `band_power_fs2` in `FS²` or `strongest_bin` in `Hz` | `band_hz` pair, `window`, `window_frames`, `hop_frames`, `fft_frames`, `native` |
 | `compare` | `residual_peak_fs` or `residual_rms_fs` in `linear FS`, `lag` in `frames`, `event_displacement` in `frames` or `seconds` | Name the view, e.g. `original`, `aligned` or `corrected`. Include applicable timing settings. Displacement association uses `event_tolerance_ms` (default 1). Preview `limit` never sets acceptance. |
+| `compare` | `phase` in `degrees` or `coherence` in `unitless` | [Bin, rate, FFT length](#check-a-phase-prediction-across-interfaces) and applicable timing settings on the unscaled grid. |
 | `qualitative` | Omit metric, unit and basis. Describe the expected report as text in `outcome`. | Empty settings. Use `inputs: []` for a check without recordings. |
 
 Displacement seconds use A time. Specify `frame_domain` as `a_native` or
@@ -2327,7 +2332,7 @@ Find the provenance and intervention key in `copies-cli/manifest.json`.
 ## Verify predictions
 
 Use `verify_predictions(request, *, plan=None, record=None, results=None,
-sources=None, manifests=None, previous=None)`. Keep each document separate.
+sources=None, result_details=None, manifests=None, previous=None)`. Keep each document separate.
 A version 1 request has `schema_version: 1`, a nonempty `trials` list
 and an `evidence` list for observed trials. Choose one route.
 
@@ -2584,7 +2589,7 @@ audio-investigation verify check followup.json --record record.json --previous p
 audio-investigation verify show revised.json --full
 ```
 
-Repeat `--manifest NAME FILE`, `--result NAME JSON`, `--source ID PATH`
+Repeat `--manifest NAME FILE`, `--result NAME JSON`, `--result-detail NAME PATH`, `--source ID PATH`
 or `--raw ID RATE CHANNELS FORMAT LAYOUT` as needed on check and extend.
 Use distinct names per option. Omit `--full` for a compact summary.
 `show` reads only the report. Contradictions and inconclusive checks
@@ -2594,6 +2599,312 @@ For `invalid_verification` check versions, declarations, membership and
 history. For `invalid_selection` check original files, role order, basis,
 settings, event keys and all manifest members before repeating the check.
 
+
+## Trace a marker across interfaces
+
+In an empty private directory with the environment active, run this
+Python example. It invokes the installed CLI for the handoffs. It
+creates a disposable input, two working copies with an untouched control,
+and JSON snapshots. Fix both predictions before generating the edits.
+At 48 kHz a 10 ms deletion should advance a later landmark by 480 frames.
+A mute should leave timing intact. Require an independent stationary lead.
+
+```python
+import json
+from pathlib import Path
+import subprocess
+import numpy as np
+import soundfile as sf
+from audio_investigation import (ExperimentPlan, InvestigationRecord,
+    VerificationReport, analyze, compare, open_audio, verify_predictions)
+
+def save(name, value):
+    with Path(name).open("x") as stream:
+        json.dump(value, stream, allow_nan=False)
+    return name
+
+def cli(*args):
+    return json.loads(subprocess.check_output(["audio-investigation", *args]))
+
+before = "before_check"
+question = dict(question="Muted or removed?", decision="Restore time?")
+alternatives, entries, imports, criteria = [], [], [], []
+for name, shift in [("mute", 0), ("delete", -480)]:
+    h = dict(id=name, explanation=name + " 480 frames")
+    alternatives.append(h)
+    entries += [dict(kind="hypothesis", **h, conditions="single edit"),
+        dict(kind="prediction", id=name+"-p", hypothesis=name, conditions="common origin",
+             outcome=f"{shift} frames", against="different shift with fixed lead",
+             prior_knowledge=before)]
+    imports.append(dict(hypothesis=name, prediction=name+"-p"))
+    criteria.append(dict(id=name, check="late", prediction=name+"-p",
+        outcome=dict(exact=shift), controls=["origin"], prior_knowledge=before))
+first = InvestigationRecord.create(dict(record_id="edit", entries=entries, **question))
+first.save("first.json")
+roles = [dict(id=r, origin="common", rate_hz=48000) for r in ("reference", "affected")]
+def marker(key, start):
+    return dict(id=key, target=key, method="compare", metric="event_displacement",
+        unit="frames", basis="original", condition="copy", settings=dict(event_tolerance_ms=11),
+        inputs=[dict(role=r["id"], frames=[start, start+2000], channels=[0]) for r in roles],
+        rationale="Distinguish time loss", procedure="Associate unique impulses",
+        control_material="clean copy", fixed="clock", varied="edit", assumptions="single edit",
+        support="both anchors", invalid_if="lead moved", stop_when="both checked",
+        prerequisites=[], prior_knowledge=before)
+
+checks = [marker("lead", 11000), marker("late", 71000)]
+direct = dict(imports=imports, conditions=[dict(id="copy", description="Digital copy")],
+    roles=roles, checks=checks, criteria=criteria, controls=[dict(id="origin",
+        check="lead", outcome=dict(exact=0), controls=[], rationale="Verify shared start",
+        prior_knowledge=before)])
+x = np.full(96000, .125)
+x[[12000, 72000]] = .75
+sf.write("input.wav", x, 48000, subtype="DOUBLE")
+recipe = dict(schema_version=1, control=dict(kind="recording", input=cli("inspect", "input.wav")),
+    variants=[dict(id="mute", kind="mute", start=48000, stop=48480, channels=[0]),
+              dict(id="delete", kind="delete", start=48000, stop=48480)])
+proposal = dict(schema_version=1, alternatives=alternatives, recipe=recipe, **question, **direct)
+cli("experiment", "plan", save("proposal.json", proposal), "--investigation", "first.json",
+    "--output", "plan.json")
+cli("experiment", "generate", "--plan", "plan.json", "--source", "input.wav",
+    "--output-dir", "edits")
+
+sources = dict(parent="input.wav", clean="edits/control.wav",
+               mute="edits/variant-001.wav", delete="edits/variant-002.wav")
+manifests = dict(edits="edits/manifest.json")
+args = ["--manifest", "edits", manifests["edits"]]
+for label, path in sources.items():
+    args += ["--source", label, path]
+
+def association(key, result, label):
+    pair, = result["events"]["bases"]["original"]["pairs"]
+    hit, = [r for r in pair["examples"] if "a" in r and r["category"] == "impulse"]
+    selector = dict(comparison_id=result["comparison_id"], metric="event", pair=[0, 0],
+        basis="original", side="a", scan_id=hit["a"]["scan_id"], key=hit["a"]["key"])
+    if hit["status"] == "matched":
+        selector.update(other_scan_id=hit["b"]["scan_id"], other_key=hit["b"]["key"])
+    return dict(id=key, kind="measurement", operation="compare", result=key,
+                source=["clean", label], conditions="common start", select=selector)
+
+results, measurements, trials = {}, [], []
+for label, expected in [("mute", 72000), ("delete", 71520)]:
+    link = dict(manifest="edits", variant_id=label, parent="parent", control="clean", variant=label)
+    observations = {}
+    with open_audio(sources["clean"]) as a, open_audio(sources[label]) as b:
+        for check in checks:
+            key = observations[check["id"]] = label + "-" + check["id"]
+            start, end = check["inputs"][0]["frames"]
+            result = compare(a.select(start, end), b.select(start, end), events=True,
+                             event_tolerance_ms=11, limit=10).summary()
+            results[key] = result
+            measurements.append(association(key, result, label))
+        for i in (12000, 71520, 72000):
+            sample = analyze(b.select(i, i+1)).summary()["channels"][0]
+            assert sample["dc_fs"] == (.75 if i in (12000, expected) else .125)
+    trials.append(dict(id=label, observations=observations,
+                       preparations=dict(lead=link, late=link)))
+
+observed = first.extend(dict(first.parent(), entries=measurements), results=results, sources=sources)
+observed.save("observed.json")
+request = dict(schema_version=1, trials=trials, evidence=[dict(id=k, entry=k) for k in results])
+cli("verify", "check", save("request.json", request), "--plan", "plan.json",
+    "--record", "observed.json", *args, "--output", "checked.json")
+report = VerificationReport.load("checked.json")
+data = report.to_dict()
+options = dict(record=observed, sources=sources, manifests=manifests)
+planned = verify_predictions(request, plan=ExperimentPlan.load("plan.json"), **options)
+assert planned.to_dict() == data and data["subject"]["association"] == "checked"
+separate = verify_predictions(dict(request, direct=direct), **options).to_dict()
+for doc, origin in [(data, "plan"), (separate, "separate")]:
+    assert [r["outcome"] for r in doc["rows"]] == ["met", "contradicted", "contradicted", "met"]
+    assert all(r["origin"] == origin for r in doc["rows"])
+    for t in doc["trials"]:
+        assert t["assignments"]["affected"]["label"] == t["id"]
+        assert t["controls"]["origin"]["outcome"] == "passed"
+
+# Assess only the mute prediction on the deletion trial.
+row = data["rows"][2]
+citation = dict(report="checked", report_fingerprint=data["report_fingerprint"],
+                row_id=row["id"], bindings={k:k for k in ("delete-lead", "delete-late")})
+review = dict(id="review", kind="assessment", hypothesis="mute", reading="Mute alone excluded",
+    uncertainty="Only this pair", links=[dict(prediction="mute-p", observation="delete-late",
+        direction="contradicts", reason="Lead fixed, marker early", verification=citation)])
+cli("investigation", "extend", "observed.json", save("update.json", dict(observed.parent(),
+    entries=[review])), "--result", "checked", "checked.json", *args, "--output", "case.json")
+saved = InvestigationRecord.load("case.json")
+assert len(saved.summary()["unassessed_trials"]) == 1
+decision = dict(id="decision", kind="conclusion", assessments=["review"],
+    achieved_depth="localization", scope="Deletion trial only", decision="Check lost time",
+    alternatives="Compensating edits elsewhere", open_questions="Cause in other files",
+    stop_reason="Marker shift established")
+saved.extend(dict(saved.parent(), entries=[decision]), sources=sources, manifests=manifests)
+```
+
+The plan checks the exact prefix of the later record. The 11 ms search
+only finds possible counterparts. The two limits are exact. A one-frame
+`analyze` confirms the signed sample independently but supplies no
+displacement. For the same event search on the command line use
+`compare CONTROL VARIANT --a-start-frame 71000 --a-stop-frame 73000
+--b-start-frame 71000 --b-stop-frame 73000 --events --event-tolerance-ms 11 --limit 10`.
+
+For a missing lead counterpart, repeat on fresh files with A [11968,
+13968) and B [11968, 12048) in both the lead declaration and measurement.
+Use the actual one-sided `unsupported` association in `association` above.
+It has only the A scan and key. Expect an unresolved control and two
+inconclusive predictions. A missing preview alone supplies no status.
+A measured two-frame lead shift instead fails the control. After
+[reopening](#prepared-relationships-and-later-use), inspect both trial
+entries even when just mute was assessed. A larger preview or new name
+cannot turn the same marker into independent evidence.
+
+To keep just the record export `case.json` before cleaning up. It retains
+the measured displacement, contrary assessment and unassessed trial.
+Rechecking that assessment needs the deletion copy, clean control,
+original input and named manifest. Keep any files needed for unfinished
+work. The example establishes timing on these copies only. Nothing was heard.
+
+## Check a phase prediction across interfaces
+
+Use an empty private directory with the WSL environment active. This
+example predicts a quarter-turn lag and tests the same limit on both
+channel orders. The reversed pair should contradict it. Neither test
+establishes physical timing or continuous stability.
+
+For the comparison selector and check settings specify integer `bin`,
+`rate_hz` and `fft_frames`. An optional `frequency_hz` must match
+bin × rate / FFT length exactly as reported. Use an unscaled basis.
+For `phase` use `degrees`, a target and absolute tolerance from 0 to 180.
+For magnitude-squared `coherence` use `unitless` and limits in [0, 1].
+The entire continuous observation arc must fit the tolerance modulo
+360°. Disjoint arcs contradict it. Partial overlap stays inconclusive.
+
+A grid-only phase uses degrees for asymmetric `minus` and `plus`.
+For a physical claim set `physical_timing=True` in the phase check's
+settings and include a justified nonnegative `timing_seconds` in its
+trial uncertainty alongside the two independent angular errors and
+`reason`. Use a bound across the examined span including drift.
+Missing required timing leaves the angle visible and the check open.
+The timing contribution is 360 × frequency × seconds in degrees,
+using at least half the applied estimate's search step and its worst
+observed scatter. Keep that contribution out of the angular errors.
+
+```python
+import json
+from pathlib import Path
+import numpy as np
+import soundfile as sf
+from audio_investigation import (ExperimentPlan, InvestigationRecord,
+    VerificationReport, compare, local_output, open_audio, verify_predictions)
+
+def save(name, value):
+    with Path(name).open("x") as stream:
+        json.dump(value, stream, allow_nan=False)
+
+before = "before_check"
+hyp = dict(id="delay", explanation="B delayed by 12 frames")
+case = InvestigationRecord.create(dict(record_id="phase", question="B late?",
+    decision="Check channel order", entries=[
+        dict(kind="hypothesis", **hyp, conditions="common clock"),
+        dict(kind="prediction", id="lag", hypothesis="delay", conditions="1 kHz",
+             outcome="minus 90 degrees", against="positive quarter turn", prior_knowledge=before)]))
+case.save("initial.json")
+grid = dict(bin=100, rate_hz=48000, fft_frames=4800, frequency_hz=1000)
+roles = [dict(id=k, origin="common", rate_hz=48000) for k in ("ref", "test")]
+def check(metric, unit):
+    return dict(id=metric, target="1 kHz", method="compare", metric=metric,
+        basis="original", unit=unit, settings=grid, condition="clock",
+        inputs=[dict(role=r["id"], frames=[0, 57600], channels=[0]) for r in roles],
+        rationale="Test the signed lag", procedure="Average disjoint 100 ms windows",
+        control_material="paired energy", fixed="clock", varied="order",
+        assumptions="common start", support="12 windows", prerequisites=[],
+        invalid_if="weak coherence", stop_when="both orders checked", prior_knowledge=before)
+
+declarations = dict(imports=[dict(hypothesis="delay", prediction="lag")],
+    conditions=[dict(id="clock", description="Common sample clock")], roles=roles,
+    checks=[check("phase", "degrees"), check("coherence", "unitless")],
+    controls=[dict(id="quality", check="coherence", rationale="shared component",
+        outcome=dict(lower=.8), controls=[], prior_knowledge=before)],
+    criteria=[dict(id="angle", check="phase", prediction="lag", controls=["quality"],
+        outcome=dict(target=-90, absolute_tolerance=.1), prior_knowledge=before)])
+plan = ExperimentPlan.create(dict(schema_version=1, question="B late?",
+    decision="Check order", alternatives=[hyp], **declarations), investigation=case)
+plan.save("angles.json")
+
+k = np.arange(57600)
+sources = {"A": "a.wav", "B": "b.wav"}
+for label, delay in [("A", 0), ("B", 12)]:
+    samples = .5*np.sin((k-delay)*np.pi/24) + .02*np.cos(k*np.pi/12 + k//4800)
+    sf.write(sources[label], samples, 48000, subtype="DOUBLE")
+entries, trials, results, paths = [], [], {}, {}
+for name, labels in [("ab", "AB"), ("ba", "BA")]:
+    paths[name] = name + "-bins.json"
+    with local_output(paths[name]) as out, open_audio(sources[labels[0]]) as a, open_audio(sources[labels[1]]) as b:
+        result = compare(a.select(), b.select(), phase_coherence=True,
+                         band_hz=(800, 1200), details=out).summary()
+    results[name] = result
+    save(name + ".json", result)
+    observations = {}
+    for metric in ("phase", "coherence"):
+        observations[metric] = name + metric
+        entries.append(dict(id=name+metric, kind="measurement", operation="compare",
+            result=name, source=list(labels), conditions="common start",
+            select=dict(comparison_id=result["comparison_id"], pair=[0, 0],
+                        basis="original", metric=metric, **grid)))
+    trials.append(dict(id=name, observations=observations))
+update = dict(case.parent(), entries=entries)
+save("bins.json", update)
+inputs = dict(results=results, result_details=paths, sources=sources)
+observed = case.extend(update, **inputs)
+observed.save("observed.json")
+request = dict(schema_version=1, evidence=entries, trials=trials)
+save("trials.json", request)
+planned = verify_predictions(request, plan=plan, record=case, **inputs)
+planned.save("python.json")
+direct = dict(request, direct=declarations,
+              evidence=[dict(id=e["id"], entry=e["id"]) for e in entries])
+save("direct.json", direct)
+other = verify_predictions(direct, record=observed, sources=sources)
+other.save("separate.json")
+```
+
+The preview covers only bins 80–89. Pair each full summary with its own
+explicit detail file. The reader streams it once, checks series counts,
+grid, preview and embedded summary, and retains the selected bins and
+file digest. A summary's `details` locator grants no read. Omission needs
+matching detail or a declared gap. An explicitly withheld observation
+keeps its reason. Diagnostic coherence cannot satisfy a control.
+These checks establish consistency. Imported numbers still need independent
+measurement for reproduction.
+
+```bash
+inputs=(--result ab ab.json --result ba ba.json
+        --result-detail ba ba-bins.json --result-detail ab ab-bins.json
+        --source A a.wav --source B b.wav)
+audio-investigation investigation extend initial.json bins.json "${inputs[@]}" --output cli-record.json
+audio-investigation verify check trials.json --plan angles.json --record initial.json "${inputs[@]}" --output cli.json
+audio-investigation verify check direct.json --record observed.json --source A a.wav --source B b.wav --output cli-direct.json
+cmp observed.json cli-record.json
+cmp python.json cli.json
+cmp separate.json cli-direct.json
+```
+
+Reopen the CLI reports without audio in Python. A direct criterion
+applied to the saved observation has separate, retrospective limits.
+
+```python
+from audio_investigation import VerificationReport
+for filename, origin in [("cli.json", "plan"), ("cli-direct.json", "separate")]:
+    data = VerificationReport.load(filename).to_dict()
+    assert [r["outcome"] for r in data["rows"]] == ["met", "contradicted"]
+    for row, trial in zip(data["rows"], data["trials"]):
+        assert row["origin"] == origin and row["controls"] == ["quality"]
+        assert row["limits"] == [[-901, 10], [-899, 10]]
+        assert trial["controls"]["quality"]["outcome"] == "passed"
+        saved = data["evidence"][row["observation"]]["entry"]["finding"]
+        print(saved["value"], saved["phase_coherence"]["bin"]["maximum_departure"])
+```
+
+Inspect the window maps, excluded windows and tail even when the average
+passes. A single excited reversal can coexist with a near-zero average.
 
 ## Plan listening work offline
 

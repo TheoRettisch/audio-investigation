@@ -196,6 +196,7 @@ def _record_options(commands):
 
 def _evidence_options(cmd):
     cmd.add_argument("--result", nargs=2, action="append", metavar=("NAME", "JSON"))
+    cmd.add_argument("--result-detail", nargs=2, action="append", metavar=("NAME", "PATH"))
     cmd.add_argument("--source", nargs=2, action="append", metavar=("ID", "PATH"))
     cmd.add_argument("--raw", nargs=5, action="append",
                      metavar=("ID", "RATE", "CHANNELS", "FORMAT", "LAYOUT"))
@@ -220,7 +221,8 @@ def _evidence(args):
             raise AudioError("invalid_raw", f"{label}: raw rate and channel count must be integers") from exc
         sources[label] = (sources[label], raw)
     results = {name: read_json(path) for name, path in _named(args.result, "--result").items()}
-    return dict(results=results, sources=sources, manifests=_named(args.manifest, "--manifest"))
+    return dict(results=results, result_details=_named(args.result_detail, "--result-detail"),
+                sources=sources, manifests=_named(args.manifest, "--manifest"))
 
 
 def _record(args):

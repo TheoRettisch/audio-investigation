@@ -44,6 +44,8 @@ def identity(entry, *, endpoint=None):
         settings = {}  # The scan ID already covers all detector settings except the limit.
     elif operation == "compare":
         select = {k: select[k] for k in ("metric", "pair", "basis")}
+        if select["metric"] in ("phase", "coherence"):
+            select.update({k: entry["select"][k] for k in ("bin", "rate_hz", "fft_frames")})
         relevant = set()
         if select["metric"] == "timing" or select["basis"] in ("aligned", "corrected", "gain_matched"):
             relevant.update(("timing", "lag_frames", "reference", "max_lag_frames", "timing_model",
@@ -210,7 +212,7 @@ def _check_method(operation, method):
         bound(method["name"] == operation, f"Expected {operation} result")
 
 
-def capture(entry, results):
+def capture(entry, results, details):
     """Only requests, never caller-assembled findings, can enter a new revision."""
     fields(entry, "id kind operation result source select conditions", "supersedes change_reason")
     words(entry, "operation result conditions")
@@ -228,7 +230,7 @@ def capture(entry, results):
             from ._comparison_findings import select_comparison
 
             views = [result["inputs"][s]["input"] for s in "ab"]
-            selected = select_comparison(result, entry["select"])
+            selected = select_comparison(result, entry["select"], details.get(name))
         else:
             views = [result["input"]]
             selected = (_event(result, entry["select"]) if operation == "events"
@@ -319,6 +321,11 @@ def register(entry, sources, values):
         value = encode({k: v for k, v in finding.items() if k in ("value", "gap", "unit", "extremum")
                         or k.endswith(("_dbfs", "_db", "_dbfs_reason", "_db_reason"))})
         bound(values.setdefault(key, value) == value, "Conflicting values for equivalent evidence")
+        if "bin" in finding.get("phase_coherence", {}):
+            # Both quantities must describe the very same supported aggregate.
+            shared = identity({**entry, "select": {**entry["select"], "metric": "phase"}})
+            row = encode(finding["phase_coherence"]["bin"])
+            bound(values.setdefault(("bin", shared), row) == row, "Conflicting paired spectral evidence")
         if "association" in finding:
             # One originating event cannot change partner or status in a longer preview.
             row = finding["association"]

@@ -361,6 +361,41 @@ class ComparisonTests(unittest.TestCase):
         with open_audio(self.sources["A"]) as a, open_audio(self.sources["B"]) as b:
             return compare(a.select(starts[0], stop), b.select(starts[1], stop), **options).summary()
 
+    def test_phase_follows_ordered_pair_and_grid(self):
+        import numpy as np
+        import soundfile as sf
+        from audio_investigation import compare, open_audio
+
+        k = np.arange(8 * 480 + 12)
+        tone = .5 * np.sin(k * np.pi / 24 + k // 480)
+        sf.write(self.sources["B"], np.column_stack((tone, np.roll(tone, 12))), 48000, subtype="DOUBLE")
+        with open_audio(self.sources["B"]) as source:
+            result = compare(source.select(), source.select(), pairs=[(0, 1)], lag_frames=12,
+                             phase_coherence=True, band_hz=(999, 1001), window_ms=10).summary()
+        selector = dict(comparison_id=result["comparison_id"], pair=[0, 1], basis="original",
+                        metric="phase", bin=10, rate_hz=48000, fft_frames=480, frequency_hz=1000)
+
+        def capture(**changes):
+            entry = measurement("p", "compare", ["B", "B"], **dict(selector, **changes))
+            record = extend(start(), entry, results={"p": result}, sources=self.sources)
+            return record.to_dict()["revisions"][-1]["entries"][0]["finding"]
+
+        original = capture()
+        self.assertAlmostEqual(original["value"], -90, delta=.2)
+        self.assertEqual(original["phase_coherence"]["bin"]["frequency_hz_ratio"], [1000, 1])
+        aligned = capture(basis="aligned")
+        self.assertAlmostEqual(aligned["value"], 0)
+        window = aligned["phase_coherence"]["bin"]["maximum_departure"]["window"]
+        self.assertEqual(window["a"]["frames"], [0, 480])
+        self.assertEqual(window["b"]["frames"], [12, 492])
+        for change, reason in ((dict(pair=[1, 0]), "source_indices"), (dict(fft_frames=481), "grid"),
+                               (dict(frequency_hz=999.999), "frequency"), (dict(basis="corrected"), "Unrequested")):
+            with self.assertRaisesRegex(AudioError, reason):
+                capture(**change)
+        self.sources["B"] = self.sources["A"]
+        with self.assertRaisesRegex(AudioError, "Source B"):
+            capture()
+
     def test_alignment_selects_actual_support_or_declared_gap(self):
         aligned = self.compare(starts=(40, 20), lag_frames=-460)
         unknown = self.compare(stop=4000, timing="align", max_lag_frames=8)

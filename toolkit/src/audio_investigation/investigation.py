@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import json
 
 from ._details import publish_snapshot
+from ._comparison_detail import selected_details
 from ._findings import capture, check_sources, register
 from ._formats import AudioError
 from ._preparation import prepare_link, recheck_link
@@ -176,6 +177,7 @@ class _History:
                 notes.extend(finding["limitations"])
                 notes.extend(finding.get("timing", {}).get("limitations", []))
                 notes.extend(finding.get("association_limitations", []))
+                notes.extend(finding.get("phase_coherence", {}).get("limitations", []))
                 limits.append({"id": key, "gap": finding.get("gap"), "limitations": notes})
             elif entry["kind"] == "trial" and entry["validity"] != "valid":
                 limits.append({"id": key, "validity": entry["validity"],
@@ -331,7 +333,7 @@ class InvestigationRecord:
                 "parent_fingerprint": fingerprint(data)}
 
     @memory_guard("investigation update")
-    def extend(self, update, *, results=None, sources=None, manifests=None):
+    def extend(self, update, *, results=None, result_details=None, sources=None, manifests=None):
         update = json.loads(encode(update))
         results = {} if results is None else results
         sources = {} if sources is None else sources
@@ -344,6 +346,7 @@ class InvestigationRecord:
                 and all(update[k] == v for k, v in parent.items()),
                 "Stale or different parent. Check record_id, parent_revision and parent_fingerprint")
         entries = sequence(update["entries"], "entries")
+        details = selected_details(entries, results, result_details)
         for index, entry in enumerate(entries):
             require(isinstance(entry, dict), "Expected entry object")
             if entry.get("kind") == "trial":
@@ -355,7 +358,7 @@ class InvestigationRecord:
                             use["preparation"] = prepare_link(use["preparation"], manifests)
             if entry.get("kind") == "measurement":
                 try:
-                    entries[index] = capture(entry, results)
+                    entries[index] = capture(entry, results, details)
                 except AudioError as exc:
                     message = f"Entry {entry.get('id')}, source {entry.get('source')}: {exc}"
                     raise AudioError(exc.code, message) from exc

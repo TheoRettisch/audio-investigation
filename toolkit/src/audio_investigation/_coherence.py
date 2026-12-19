@@ -271,6 +271,24 @@ def _pair(windows, basis, indices, details):
     }
 
 
+def phase_basis(windows, name, view, timing):
+    support = view["support"]
+    shifted = name in ("aligned", "corrected")
+    basis = {
+        "support": windows.summary(),
+        "timing": view["operations"][0]["basis"] if shifted else "selection_starts",
+    }
+    if shifted and timing["status"] == "supported":
+        basis.update(reference=timing["reference"], resolution_frames=timing["resolution_frames"],
+                     transfer_assumptions=timing["limitations"])
+        if name == "corrected":
+            basis.update(model=timing["applied_model"],
+                         rms_scatter_frames=timing["fit"]["rms_residual_frames"])
+    if "lag_frames" in support:
+        basis["lag_frames"] = support["lag_frames"]
+    return basis
+
+
 def phase_comparison(grids, parent, views, settings, timing, details):
     if grids is None:
         return {"status": "unavailable", "reason": views.get("common_rate_reason", "rate_mismatch")}
@@ -287,22 +305,16 @@ def phase_comparison(grids, parent, views, settings, timing, details):
         if name == "corrected":
             readers = corrected_grids(grids, TimingMap.from_summary(support["model"]))
         windows = _Windows(readers, support, settings)
-        basis = {
-            "support": windows.summary(), "timing": "selection_starts" if name == parent
-            else view["operations"][0]["basis"],
+        bases[name] = {
+            **phase_basis(windows, name, view, timing),
             "pairs": [_pair(windows, name, pair["source_indices"], details) for pair in settings["pairs"]],
         }
-        if name != parent and timing["status"] == "supported":
-            basis.update(reference=timing["reference"], resolution_frames=timing["resolution_frames"],
-                         transfer_assumptions=timing["limitations"])
-            if name == "corrected":
-                basis.update(model=timing["applied_model"],
-                             rms_scatter_frames=timing["fit"]["rms_residual_frames"])
-        if "lag_frames" in support:
-            basis["lag_frames"] = support["lag_frames"]
-        bases[name] = basis
+    return {"bases": bases, **phase_metadata()}
+
+
+def phase_metadata():
     return {
-        "status": "completed", "bases": bases, "revision": PHASE_REVISION,
+        "status": "completed", "revision": PHASE_REVISION,
         "method": "Mean removal, periodic Hann, disjoint complete windows, natural FFT. "
                   "C = sum(conj(A) B), coherence = |C|² / (sum |A|² sum |B|²) over all windows. "
                   "Phase is arg(C) in degrees (-180,180], B relative to A.",

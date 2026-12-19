@@ -1,5 +1,7 @@
 """Shared prospective checks, outcomes and control dependencies, version 1."""
 
+from fractions import Fraction
+
 from ._formats import AudioError
 from ._recipe import channels, indexed, integer, interval, number
 from ._record_json import digest, encode, fields, require, sequence, words
@@ -28,6 +30,10 @@ def _outcome(outcome, check):
     require(isinstance(outcome, dict) and outcome, "Supply numerical limits")
     for key, value in outcome.items():
         number(value, key)
+    if check["metric"] == "phase":
+        fields(outcome, "target absolute_tolerance")
+        require(0 <= outcome["absolute_tolerance"] <= 180, "Phase tolerance must be in [0, 180] degrees")
+        return
     if "exact" in outcome:
         fields(outcome, "exact")
     elif "target" in outcome:
@@ -39,6 +45,13 @@ def _outcome(outcome, check):
         fields(outcome, "", "lower upper")
         if len(outcome) == 2:
             require(outcome["lower"] <= outcome["upper"], "Inverted bounds")
+    if check["metric"] == "coherence":
+        if "target" in outcome:
+            target, tolerance = (Fraction(str(outcome[k])) for k in ("target", "absolute_tolerance"))
+            endpoints = (target - tolerance, target + tolerance)
+        else:
+            endpoints = outcome.values()
+        require(all(0 <= n <= 1 for n in endpoints), "Coherence limits must be in [0, 1]")
 
 
 def _role_constraints(roles, checks, recipe_grid):
@@ -82,6 +95,7 @@ _METRICS = {
     "events": {"anchor": ("frames",)},
     "spectrum": {"band_power_fs2": ("FS²",), "strongest_bin": ("Hz",)},
     "compare": {"event_displacement": ("frames", "seconds"), "lag": ("frames",),
+                "phase": ("degrees",), "coherence": ("unitless",),
                 "residual_peak_fs": ("linear FS",), "residual_rms_fs": ("linear FS",)},
 }
 
@@ -106,8 +120,24 @@ def _comparison(check, roles):
         options += " timing_model reference lag_frames max_lag_frames max_drift_ppm"
     if basis == "gain_matched":
         options += " match_gain"
-    fields(settings, "", options + " resample")
     effective = {}
+    required = ""
+    if metric in ("phase", "coherence"):
+        require(basis != "gain_matched", "Specify an unscaled phase/coherence basis")
+        required = "bin rate_hz fft_frames"
+        options += " frequency_hz"
+        if metric == "phase":
+            options += " physical_timing"
+            require(type(settings.get("physical_timing", False)) is bool, "Invalid physical_timing")
+        k = integer(settings.get("bin"), "bin")
+        rate = integer(settings.get("rate_hz"), "rate_hz", 1)
+        n = integer(settings.get("fft_frames"), "fft_frames", 4)
+        require(2 * k <= n and (None in rates or rate == min(rates)), "Invalid phase/coherence grid")
+        if "frequency_hz" in settings:
+            require(number(settings["frequency_hz"], "frequency_hz") == k * rate / n,
+                    "Different bin frequency")
+        effective.update(bin=k, rate_hz=rate, fft_frames=n)
+    fields(settings, required, options + " resample")
     if event:
         tolerance = number(settings.get("event_tolerance_ms", 1), "event_tolerance_ms")
         require(tolerance >= 0, "Invalid event_tolerance_ms")

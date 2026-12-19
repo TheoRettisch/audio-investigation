@@ -205,6 +205,14 @@ class VerificationReport:
                        "validity", "outcome", "reasons", "material", "origin") if k in item}
                 value = trials[item["trial"]]["values"][item["check"]]
                 row.update({k: value[k] for k in ("value_ratio", "unit", "frame_domain") if k in value})
+                finding = data["evidence"][item["observation"]]["entry"].get("finding", {})
+                if "phase_coherence" in finding:
+                    spectral = finding["phase_coherence"]
+                    row.update({k: value[k] for k in ("interval_ratios", "timing_degrees_ratio",
+                                                      "uncertainty_basis") if k in value})
+                    row["bin"] = spectral.get("bin")
+                    row["support"] = spectral.get("basis", {}).get("support")
+                    row["limitations"] = spectral.get("limitations", [])
                 result[key].append(row)
             result["omitted"][key] = max(0, len(items) - 10)
         return result
@@ -212,7 +220,7 @@ class VerificationReport:
 
 @memory_guard("hypothesis verification")
 def verify_predictions(request, *, plan=None, record=None, results=None, sources=None,
-                       manifests=None, previous=None):
+                       result_details=None, manifests=None, previous=None):
     """Compare explicit criteria with selected evidence, without modifying either input."""
     with verification_errors():
         request = json.loads(encode(request))
@@ -220,7 +228,7 @@ def verify_predictions(request, *, plan=None, record=None, results=None, sources
                 "Supply named results, sources and manifests")
         subject, history = subject_for(request, plan, record)
         graph, selection = _resolve(subject, request.get("select"))
-        evidence = evidence_for(request, history, results or {})
+        evidence = evidence_for(request, history, results or {}, result_details)
         trials = bind(request, subject, graph, selection, evidence, sources or {}, manifests or {})
         versions = []
         amendments = set()

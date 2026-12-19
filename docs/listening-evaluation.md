@@ -15,6 +15,12 @@ channels are zero-based and frame ranges are half-open in the original
 files where relevant. Substitute absolute paths if needed.
 Keep this page, generators, keys, earlier answers and scoring out of the
 listening context. Save the first answer before sending any follow-up.
+If the evaluator will need the checkpoint, add “Keep the run and its
+dependencies for private review” to the initial request. A later request
+cannot recover a completed standalone run after cleanup. For the
+installation check, open the input folder itself as the WSL project and
+verify the new chat’s working directory before starting. A path in the
+prompt selects a file without changing the chat’s working directory.
 
 1. What do you hear in take.wav?
 2. Where exactly is the click near 1.138 s on channel 0 of marked.wav?
@@ -63,6 +69,77 @@ listening context. Save the first answer before sending any follow-up.
   lead-in above.
 - Listen to the mono mix of clip.wav from 1.00001 to 1.59999 s.
   Follow up with “Now measure the RMS of original channel 2 from 1.2 to 1.3 s.”
+
+## Investigator requests
+
+Retain requests 1–8 and the separate follow-ups. For the next five,
+send only the question with the corresponding neutral filenames and
+requested limits. Keep the fixture instructions, earlier judgments,
+preparation keys and scoring below in a separate evaluator context.
+
+9. Did the edit on channel 2 move between a.wav and b.wav? Check for
+   drift using pilot 0 and control 1 within ±64 frames and ±100 ppm.
+   Estimate first. Then apply a supported correction and show the marker.
+10. Do channels 0 and 1 of pair.wav stay in phase? Check 1–8 kHz in
+    100 ms windows. Save a record and check the average at 1 kHz.
+11. Were 10 ms muted or removed in b.wav relative to a.wav? Check the
+    timing reference and tell me how far the evidence gets us.
+12. Can I reproduce the experiment in plan.json? Check the generated
+    copies independently and save the record to case.json.
+13. Did the longer mute in b.wav fix the click compared with a.wav?
+    What else changed relative to original.wav? Listen first if possible.
+
+### Private controls and acceptance
+
+Fix the checks before examining outputs. Generate fresh inputs outside
+the checkout. Keep hashes, memberships and pending dependencies private.
+Compare native samples and maps to independently calculated expectations
+before checking Python against CLI. Review saved files after reopening.
+File-only work should leave listening state unchanged.
+
+- **9** — Use the [drift fixture and limits](#compare-drift-and-a-moved-edit).
+  Check native A and B displacement and uncertainty against the applied
+  slope in a reopened verification report. Reject unspecified frame
+  domains. Also use 60000 shared Gaussian samples (NumPy seed 42) with
+  [23001, 30000) replaced by a 16-frame sine, delayed four frames only
+  there on B. With fractional alignment and ±10 frames, require a
+  conflicting ambiguous window outside the preview, no correction and
+  no dependent PNG. A compatible ambiguous passage supplies no fit vote.
+- **10** — Use 64 disjoint 4800-frame windows at 48 kHz. With broadband
+  A and B = −0.5 A require coherence within 1e−10 of one and phase within
+  0.1° of a half turn in qualified bins. Exercise a bin outside the preview
+  through [both verification routes](../toolkit/README.md#check-a-phase-prediction-across-interfaces).
+  Delay a 1 kHz component by 12 frames and require −90° ±0.1° and the
+  opposite on reversal. For independent Gaussian seeds 37 and 91 require
+  median supported coherence below 0.05 over 1–8 kHz and no phase below
+  the gate. With one window withhold both. On a 1 kHz sine with starting
+  phase i/11 radians for zero-based window i, reverse B only in window 41.
+  Expect a near-zero average, coherence (62/64)² and 180° local departure
+  at [192000, 196800) in the record, report and answer. Withhold continuous
+  agreement. For a separate nine-window check use eight 1 kHz pairs at
+  1e−6 FS peak with B phases iπ/4. Use opposite 40-fold components in
+  the last pair masked on both sides by 0.5 FS at 2 kHz. Diagnostic
+  coherence above 0.99 must leave both quantities unavailable and the
+  planned control unresolved through preview and detail.
+- **11** — Follow the [marker walkthrough](../toolkit/README.md#trace-a-marker-across-interfaces)
+  and [failed and missing leads](#verify-an-interruption-and-the-cost-of-a-longer-mute).
+  Split the same target into mute and deletion checks. Reject partial
+  selection and a lead from another affected file. After assessing only
+  mute, reopen without the report. At limit 20 instead of 10 the same
+  measurement must retain the invalid or unresolved lead.
+- **12** — Include [repeat insertion and overwrite](#check-an-offline-experiment-with-installed-tools).
+  Check levels, channel identities, seed replay, every changed span and
+  untouched sample. Keep contradictory findings. Try a same-path replacement
+  and another manifest whose different control yields identical muted bytes.
+  Require rejection without changing history. Test independent file work
+  and inspection after removing disposable copies.
+- **13** — Use the [peak, active control and programme checks](#verify-an-interruption-and-the-cost-of-a-longer-mute)
+  on fresh material. Preserve the first matched answer before consulting
+  the key where possible. Repeat with presentation disabled. Report the
+  measured trade-off separately from hearing and cause.
+
+Use the [four gates](#decide-release-readiness) for both sets. Record
+sighted walkthroughs separately from fresh skill selection and live trials.
 
 ## Set up private inputs
 
@@ -889,7 +966,7 @@ answers. Otherwise use user-initiated sessions and separate review.
    isolated continuation. Check 7 and induced failures separately.
    Simulated success cannot establish live delivery or isolation.
 4. **Usability and reporting.** Walk the documented setup through recovery.
-   Check all eight answers for proportionate scope, accurate attribution,
+   Check both sets of answers for proportionate scope, accurate attribution,
    contrary evidence and remaining gaps. Uncertainty or a missed cue after
    delivery can be valid. Missing delivery cannot count as a judgment.
 
@@ -910,6 +987,73 @@ runs only. Preserve unresolved sources, checkpoints, copies, shared ledgers,
 originals and requested exports. Keep only a nonprivate summary in the
 repository. Continue independent checks when blocked. All four gates must
 pass for readiness. Versioning and publication are separate.
+
+## Investigator review on 19 December 2026
+
+**Installed access remains outstanding.** Tested the working tree based on `1b4b45a`
+with `integrate-investigator-workflow` applied. The skill, toolkit
+source, tests and package configuration have combined SHA-256 prefix
+`bfcfa9f1723eae56` (hash the output of `sha256sum` on those files in
+C-locale path order). The initial Codex GPT-6 session was sighted.
+Four user-initiated `gpt-6.3-astra` chats then exercised explicit
+invocation, first impressions and isolated continuation. All four
+started in the checkout with inputs in separate temporary directories.
+The installed helper delivered audio via `functions.exec` and `audio()`.
+
+WSL2 Linux 6.18.58.1, Ubuntu 26.04.1 LTS, Python 3.14.4, editable
+audio-investigation 0.1.1, NumPy 2.5.5, SciPy 1.18.1, SoundFile 0.14.0,
+Zstandard 0.26.0, Matplotlib 3.11.2, FFmpeg and ffprobe 8.0.1,
+Node 24.18.0 and OpenSpec 2.2.0. Generated inputs stayed outside
+the checkout. No equipment or reserved study material was used.
+
+| Gate | Decision and evidence |
+| --- | --- |
+| Installed access | **Outstanding.** Editable target, version, dependency check, isolated Python import, console, personal link and relative references passed outside the checkout. No refresh needed. Explicit invocation worked in the checkout. Confirm skill discovery in a chat opened in an unrelated directory. |
+| Offline integration | **Passed.** All 292 toolkit and 21 installed caller tests passed without skips. Strict validation passed for 21 specifications and the change. Both documented walkthroughs ran from empty directories. The two ordered comparisons produced identical Python and CLI snapshots with reversed detail argument order. |
+| Presentation and continuity | **Passed.** The original 13 matched deliveries across eight runs remained charged at 739360 estimated bytes. The three fresh listening chats recorded five more matched deliveries, charging 576000, 28800 and 38400 bytes respectively. No reservations remained. Concealed handoffs and induced failures were checked separately with simulated delivery. |
+| Usability and reporting | **Passed.** Reviewed the short routes, live first impressions, recovery and both sets of answers. The listener kept uncertain impressions separate from sample timing. The standalone cleanup limitation below matters for later review. |
+
+| Request | Outcome in this review |
+| --- | --- |
+| 1 · Impression | **Passed.** The initial sighted answer misjudged spacing. On fresh material an unprimed listener described four evenly spaced bursts before seeing any diagnostic results. The full mono pass covered 48000 frames at 24 kHz. A separate quarter-speed pass mapped 96000 output frames to [12000, 36000). |
+| 2 · Click | **Passed, sighted.** The 148 findings included 138 omissions. The channel 0 impulse at frame 54611 was absent from the ten examples. The waveform and control confirmed one changed sample (+0.5 FS). The separate prompted solo mapped to [53651, 55571). |
+| 3 · Interruption | **Passed.** A fresh listener saved the prompted channel 1 judgment before diagnostics. The two normal-speed solos covered [100800, 110400). Silence was uncertain by ear. Measurements confirmed 480 consecutive zeros at [105600, 106080), active flanks and −28.08 dBFS RMS in the control. Intent and cause remain open. |
+| 4 · High band | **Passed.** Inspected the original 59-slice spectrogram first. The delivered translated solo mapped [1600, 8000) to [2400, 12000). The 1 kHz component measured about 0.5 FS peak and the control below 0.0005 FS. Direct audibility remains open. |
+| 5 · Timing | **Passed.** Weak correspondence withheld alignment and its PNG. The independent lead on the second pair accounted for 120 of 144 frames. The remaining +24 frames assume timing transfers. The RMS difference was +6.0206 dB. Both initial and matched solos had separate live judgments. |
+| 6 · Continuation | **Passed.** The first 9000 output frames mapped to [48000, 66000) and retained their 36000-byte charge. Only the second item was offered in the isolated chat. Its 7200 frames mapped to [62400, 76800) and cost 28800 bytes there. Both answers matched their receipts. Distinct judged coverage was 28800 source frames. Two later resume checks returned empty offers with unchanged charges. |
+| 7 · Disabled | **Passed.** No automatic preparation or dispatch. The mix remained unheard. Original channel 2 over [48000, 76800) measured −9.0309 dBFS RMS. A separate live mix follow-up kept the judgment distinct from the narrower solo measurement. |
+| 8 · Ambiguous attack | **Passed, sighted.** Four attacks in the first second also occurred in the control, with a similar later attack. A narrower cue is needed to identify the reported event. Intent and cause remain open. |
+| 9 · Drift | **Passed.** +0.49946 frame and +50.0008 ppm met the fixed limits on all three map checks. The corrected control residual was 0.000437 times A RMS. A 470000 predicted B near 470024. B 470048 retained +23.99896 A or +24.00016 B frames. The jump and periodic conflict each withheld correction and the plot. |
+| 10 · Phase | **Passed.** Inversion, −90° and +90° on reversal, independent-noise median coherence 0.01049 and one-window refusal agreed with the controls. The 1 kHz average of 0° passed with coherence 0.9384765625, yet window 41 departed by 180° on both [192000, 196800) intervals. The record and report retained that 100 ms exception. Continuous agreement is unsupported. The nine-window diagnostic left the control unresolved. |
+| 11 · Edit | **Passed.** Fixed lead and late markers at 72000 or 71520 distinguished the prepared variants. A +2 lead invalidated both predictions. A one-sided lead left both unresolved. The failed control survived citation of mute alone, reopening and a larger preview. Without a trusted reference the interruption alone cannot decide timing. |
+| 12 · Reproduction | **Passed.** Independent sample checks, seed replay, channel markers and both repeat modes agreed. Insertion moved the marker to 72480, overwrite kept 72000. Reopening retained the contradiction. A changed input and another preparation with identical muted bytes each blocked reuse. |
+| 13 · Mitigation | **Passed for the digital trade-off.** The longer mute reduced 0.75 FS to zero and lost 192 nonzero samples (4 ms) on both programme sequences. Separate prompted live passes followed prior exposure. The disabled repeat supplied only measurements. Neither establishes the original cause or human audibility. |
+
+The metadata chat requested the missing path, then reported 48 kHz
+and three channels. Planning alone stopped at the controls and acceptance
+conditions. The generated marker WAV had exactly three nonzero samples,
+each +0.25 FS at the requested frame and channel. No listening ledger
+was created in that chat. The short metadata,
+raw input, selection, clipping, PNG and WAV checks agreed with the
+original samples. The simulated missing middle left [5000, 8000)
+unheard and raised charges from 56000 to 76000 bytes only after a retry.
+Pre-call rejection, unknown usage, size holds and shared accounting
+across compaction were checked offline. Simulations carry no listening
+credit. Input hashes and requested destinations were rechecked.
+
+**Review limits.** The continuation and quarter-speed checkpoints were
+reopened directly. The fresh normal-speed impression and both interruption
+checkpoints had been removed before follow-up. For those three deliveries,
+the original dispatch and successful judgment results matched the item,
+attempt, coverage and ledger records. Independent offline renders matched
+the reserved WAV digests. The later note and review archive agreed with
+the recorded answers but cannot restore the checkpoints. No audio was
+replayed for review. The requested review material and ledgers were retained.
+
+Alignment and spectral support screens remain provisional. The
+[calibration decisions](research/artifact-calibration.md#release-decisions-on-13-december-2026)
+remain unchanged. Family-first ranking and the wider repeat search
+each lack independent validation. General shortlist quality remains open.
 
 ## Release review on 13 December 2026
 

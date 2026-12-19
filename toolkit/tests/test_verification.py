@@ -15,7 +15,7 @@ from audio_investigation import (
     AudioError, ExperimentPlan, InvestigationRecord, VerificationReport, analyze,
     compare, detect_events, generate_stimuli, open_audio, spectrum, verify_predictions,
 )
-from audio_investigation._verification_values import compare_interval, displacement
+from audio_investigation._verification_values import compare_interval, compare_phase, displacement
 from audio_investigation._cli import main
 from test_experiment import marker_plan
 from test_record import extend
@@ -77,6 +77,15 @@ def event(key, result, source, side="a", basis="original"):
 
 
 class Numerics(unittest.TestCase):
+    def test_phase_uses_the_whole_unwrapped_arc(self):
+        target = dict(target=179, absolute_tolerance=2)
+        half = Fraction(1, 2)
+        for low, high, expected in [(-179, -179, "met"), (-179-half, -179+half, "inconclusive"),
+                                    (-178-half, -178+half, "contradicted"), (181, 182, "inconclusive"),
+                                    (-1, 359, "inconclusive")]:
+            self.assertEqual(compare_phase((low, high), target)[0], expected)
+        self.assertEqual(compare_phase((-1, 359), dict(target=0, absolute_tolerance=180))[0], "met")
+
     def test_exact_intervals_and_drifting_clocks(self):
         target = dict(target=480, absolute_tolerance=1)
         for interval, expected in [((479, 481), "met"), ((481, 482), "inconclusive"),
@@ -129,6 +138,132 @@ class Files(unittest.TestCase):
         if "plan" not in options and "direct" not in (request or self.request):
             options["plan"] = ExperimentPlan.create(self.plan)
         return verify_predictions(request or self.request, sources=self.sources, results=self.results, **options)
+
+
+class PairedBins(Files):
+    def measure(self, a, b, low=0):
+        from audio_investigation import local_output
+
+        for label, samples in (("A", a), ("B", b)):
+            self.sources[label] = self.root / (label + ".wav")
+            sf.write(self.sources[label], samples.ravel(), 48000, subtype="DOUBLE")
+        path = self.root / "detail"
+        with local_output(path) as output, open_audio(self.sources["A"]) as x, open_audio(self.sources["B"]) as y:
+            result = compare(x.select(), y.select(), phase_coherence=True, band_hz=(low, 2000),
+                             window_ms=10, details=output).summary()
+        self.results = {"pair": result}
+        self.details = {"pair": path}
+        grid = dict(bin=10, fft_frames=480, rate_hz=48000)
+        evidence = []
+        for check, key, unit in zip(self.plan["checks"], ("coherence", "phase"), ("unitless", "degrees")):
+            check.update(id=key, metric=key, settings=grid.copy(), unit=unit,
+                         inputs=[dict(role=r, frames=[0, a.size], channels=[0]) for r in ("a", "b")])
+            item = measurement(key, "compare", ["A", "B"], comparison_id=result["comparison_id"],
+                               metric=key, pair=[0, 0], basis="original", **grid)
+            evidence.append(dict(item, result="pair"))
+        self.plan["controls"][0].update(id="excited", check="coherence", outcome=dict(lower=.8))
+        phase, independent = self.plan["criteria"]
+        phase.update(check="phase", controls=["excited"], outcome=dict(target=0, absolute_tolerance=1))
+        independent.update(check="coherence", controls=[], no_controls="direct estimate", outcome=dict(upper=.3))
+        self.request = dict(schema_version=1, evidence=evidence, trials=[
+            dict(id="test", observations=dict(phase="phase", coherence="coherence"))])
+
+    def test_select_outside_preview_and_reject_late_conflicts(self):
+        a = np.sin(np.arange(480) * np.pi / 24 + np.arange(64)[:, None] / 11)
+        b = a.copy()
+        b[40] *= -1
+        self.measure(a, b)
+        summary = self.results["pair"]
+        summary["details"] = "missing"
+        with self.assertRaisesRegex(AudioError, "omitted"):
+            self.verify()
+        gap = dict(id="phase", kind="gap", missing="outside preview", reason="no detail", conditions="original")
+        missing = dict(self.request, evidence=[gap, dict(gap, id="coherence", missing="coherence bin")])
+        self.assertEqual(self.verify(missing).to_dict()["rows"][0]["validity"], "unresolved")
+        report = self.verify(result_details=self.details)
+        row = report.summary()["rows"][0]
+        self.assertEqual(row["outcome"], "met")
+        self.assertAlmostEqual(row["bin"]["coherence"], (62/64)**2, delta=1e-8)
+        self.assertEqual(row["bin"]["maximum_departure"]["window"]["b"]["frames"], [19200, 19680])
+        record = extend(record_for(self.plan), *self.request["evidence"], results=self.results,
+                        sources=self.sources, result_details=self.details)
+        finding = record.to_dict()["revisions"][-1]["entries"][1]["finding"]
+        self.assertEqual(report.to_dict()["evidence"]["phase"]["entry"]["finding"], finding)
+        self.assertNotIn("bins", finding["phase_coherence"]["pair"])
+        path = self.details["pair"]
+        envelope = json.loads(path.read_text())
+        plan = self.document("plan", ExperimentPlan.create(self.plan).to_dict())
+        destination = self.root / "report"
+        args = ["verify", "check", self.document("request", self.request), "--plan", plan,
+                "--result", "pair", self.document("result", summary), "--result-detail", "pair", str(path),
+                "--source", "A", str(self.sources["A"]), "--source", "B", str(self.sources["B"]),
+                "--output", str(destination)]
+        for problem, message in (("summary", "detail summary"), ("duplicate", "duplicate"),
+                                 ("preview", "phase preview"), ("grid", "grid")):
+            changed = deepcopy(envelope)
+            rows = changed["records"]
+            if problem == "summary":
+                changed["summary"]["comparison_id"] = "different"
+            elif problem == "duplicate":
+                rows.append(rows[10])
+            elif problem == "preview":
+                rows[9]["phase_degrees"] = 17
+            else:
+                rows[-1]["frequency_hz"] += 1
+            path.write_text(json.dumps(changed))
+            self.assertIn(message, self.cli(args, 1))
+            self.assertFalse(destination.exists())
+
+    def test_low_coherence_fails_control_without_losing_independent_check(self):
+        a = np.sin(np.arange(480) * np.pi / 24 + np.arange(8)[:, None])
+        b = a.copy()
+        b[:2] *= -1
+        self.measure(a, b, low=999)
+        report = self.verify().to_dict()
+        target, independent = report["rows"]
+        self.assertEqual((target["validity"], target["outcome"]), ("invalid", "inconclusive"))
+        self.assertIn("low_coherence", target["reasons"])
+        self.assertEqual(report["trials"][0]["controls"]["excited"]["outcome"], "failed")
+        self.assertEqual(independent["outcome"], "met")
+
+    def test_diagnostic_coherence_cannot_pass_control(self):
+        # Preserve the small components exactly enough for the excitation screen.
+        x = np.arange(480) * np.pi / 24
+        a = np.tile(.000001 * np.sin(x), (9, 1))
+        b = .000001 * np.sin(x + np.arange(9)[:, None] * np.pi / 4)
+        a[-1] *= 40
+        b[-1] = -a[-1]
+        a[-1] += .5 * np.sin(2*x)
+        b[-1] += .5 * np.sin(2*x)
+        self.measure(a, b, low=999)
+        for details in (None, self.details):
+            report = self.verify(result_details=details)
+            row = report.summary()["rows"][0]
+            self.assertGreater(row["bin"]["diagnostic_coherence"], .99)
+            self.assertEqual(row["validity"], "unresolved")
+            self.assertIn("insufficient_joint", " ".join(row["reasons"]))
+            self.assertNotIn("value_ratio", row)
+
+    def test_physical_phase_requires_a_timing_bound(self):
+        a = np.sin(np.arange(480) * np.pi / 24 + np.arange(8)[:, None])
+        self.measure(a, a, low=999)
+        phase = self.plan["checks"][1]
+        self.plan["criteria"][0]["outcome"]["target"] = 360
+        self.assertEqual(self.verify().summary()["rows"][0]["outcome"], "met")
+        phase["settings"]["physical_timing"] = True
+        row = self.verify().summary()["rows"][0]
+        self.assertEqual(row["value_ratio"], [0, 1])
+        self.assertNotIn("interval_ratios", row)
+        self.assertNotIn("timing_degrees_ratio", row)
+        self.assertEqual(row["outcome"], "inconclusive")
+        error = dict(minus=0, plus=0, timing_seconds=.00001, reason="10 microseconds")
+        self.request["trials"][0]["uncertainties"] = dict(phase=error)
+        row = self.verify().summary()["rows"][0]
+        self.assertEqual(row["interval_ratios"], [[-18, 5], [18, 5]])
+        self.assertEqual(row["outcome"], "inconclusive")
+        error["timing_seconds"] = -1
+        with self.assertRaisesRegex(AudioError, "Negative timing"):
+            self.verify()
 
 
 class MarkerTests(Files):

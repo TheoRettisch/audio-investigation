@@ -4,7 +4,7 @@ from fractions import Fraction
 
 from ._formats import AudioError
 from ._record_json import fields, require, words
-from ._verification_values import compare_interval, limits, observe, ratio
+from ._verification_values import angular_difference, compare_interval, compare_phase, limits, observe, ratio
 
 
 def _evaluate(item, observation, controls, *, control=False, judgment=None):
@@ -32,12 +32,15 @@ def _evaluate(item, observation, controls, *, control=False, judgment=None):
     else:
         require(judgment is None, f"Unexpected judgment for numerical control {item['id']}")
         lower, upper, target = limits(item["outcome"])
+        phase = observation.get("unit") == "degrees"
         result["limits"] = [None if n is None else ratio(n) for n in (lower, upper)]
         if target is not None and "value_ratio" in observation:
-            result["deviation_ratio"] = ratio(Fraction(*observation["value_ratio"]) - target)
+            value = Fraction(*observation["value_ratio"])
+            result["deviation_ratio"] = ratio(angular_difference(value, target) if phase else value - target)
         if not reasons:
             interval = [Fraction(*v) for v in observation["interval_ratios"]]
-            outcome, reason = compare_interval(interval, item["outcome"])
+            compare = compare_phase if phase else compare_interval
+            outcome, reason = compare(interval, item["outcome"])
             reasons.append(reason)
     if control:
         mapping = {"met": "passed", "contradicted": "failed", "inconclusive": "unresolved"}

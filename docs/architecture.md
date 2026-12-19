@@ -54,6 +54,8 @@ or temporary scripts for one-off checks.
 | [`render`](../toolkit/README.md#render-a-listening-copy) | `render` or `render_group` for shared gain |
 | [`compare`](../toolkit/README.md#compare-two-recordings-from-the-command-line) | [`compare`](../toolkit/README.md#compare-two-recordings-in-python), [`plot_comparison`](../toolkit/README.md#plot-a-mapped-pair) and [`render_comparison`](../toolkit/README.md#prepare-matched-listening-copies) |
 | [`experiment`](../toolkit/README.md#use-the-experiment-cli) | [`ExperimentPlan`](../toolkit/README.md#plan-an-offline-experiment), [`generate_stimuli` and `read_preparation`](../toolkit/README.md#prepare-offline-stimuli) |
+| [`investigation`](../toolkit/README.md#exchange-the-same-json-on-the-command-line) | [`InvestigationRecord`](../toolkit/README.md#keep-an-investigation-record) |
+| [`verify`](../toolkit/README.md#verify-from-the-command-line) | [`verify_predictions` and `VerificationReport`](../toolkit/README.md#verify-predictions) |
 
 Use the [supported WAV and FLAC encodings](../toolkit/README.md#open-a-lossless-recording)
 or [explicitly described interleaved raw PCM](../toolkit/README.md#describe-raw-pcm).
@@ -124,6 +126,31 @@ maps. Expect exact sample replay in the recorded environment. Inspecting
 a binding reads only the document. Later use requires explicit checks
 of the supplied files. A matching variant alone cannot identify its
 control, and reproducing an edit leaves the cause elsewhere open.
+
+### From prediction to assessment
+
+The [marker walkthrough](../toolkit/README.md#trace-a-marker-across-interfaces)
+exchanges immutable snapshots. A linked plan fixes a prediction revision.
+Verification checks that prefix in later history and resolves the actual
+ordered input roles across each trial. The same declarations drive direct
+checks, with separately attributed limits. Event displacement requires a
+paired association, an explicit native clock under drift for frame limits
+and a valid reference. A one-sided search can establish a coverage gap.
+
+Record extension and verification share [spectral selectors](../toolkit/README.md#check-a-phase-prediction-across-interfaces).
+An explicit named detail file is read once against the summary, retaining
+only selected bins and bounded validation state. Reconstruct the window
+maps on both original grids. Compare supported phase arcs modulo a turn.
+Retain local departures, unsupported quantities and diagnostic values
+separately. A passing aggregate cannot establish continuous stability.
+
+An assessment cites a row and keeps all uses of its target in that
+trial, including competing predictions and transitive controls. Preserve
+failed and unresolved controls across larger previews and reopening.
+Inspect history offline. Recheck contributing files and preparation
+bindings before reuse. Only the analyst draws a causal conclusion.
+Working files remain private and temporary unless explicitly exported.
+Listening accounting, protected keys and pending handoffs stay separate.
 
 ### Numerical capabilities
 

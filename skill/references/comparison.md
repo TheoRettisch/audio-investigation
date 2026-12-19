@@ -83,12 +83,13 @@ on the markers corresponding. Neither offset establishes device latency.
 
 Use a distinctive independent pilot spanning the target. For a 12 s
 48 kHz pair with a pilot on 0, unchanged control on 1 and marker on 2,
-check the original positions and run the installed command.
+check the original positions. Estimate first. Only with a request to
+correct, replace `--estimate` with `--align` in the installed command.
 
 ```bash
 ~/.venvs/audio-investigation/bin/audio-investigation compare a.wav b.wav \
   --a-channels 1,2 --b-channels 1,2 --pair 1 1 --pair 2 2 \
-  --align --timing-model drift --max-drift-ppm 100 --max-lag-frames 64 \
+  --estimate --timing-model drift --max-drift-ppm 100 --max-lag-frames 64 \
   --reference 0 0 576000 0 0 576000 --events
 ```
 
@@ -156,6 +157,13 @@ For example, window 41 at 100 ms spans [192000, 196800) at 48 kHz when
 both start at zero. Limit agreement to checked windows and tolerance.
 Finer changes and continuous stability remain unresolved.
 
+For a [record](investigation.md) or [prediction](verification.md), select
+`metric` of `phase` or `coherence` with `comparison_id`, ordered original
+`pair`, unscaled `basis`, integer `bin`, `rate_hz` and `fft_frames`.
+Optional `frequency_hz` must match exactly. For omitted bins use explicit
+`--result-detail NAME PATH` alongside `--result NAME JSON` or declare a gap.
+Never follow a stored locator automatically.
+
 ## Choose further checks
 
 - For level or polarity, retain unscaled, uninverted evidence. Interpret
@@ -215,6 +223,11 @@ and exports separately. Start no automatic preparation, run, reservation
 or attempt. If delivery is available, save initial impressions before
 diagnostic clues where feasible. Disclose any prior clues and label this
 follow-up as prompted.
+
+Use only a specifically chosen original, common-rate or fixed integer
+view. Reject corrected timing and fitted numerical gain before staging
+either member. A later switch to verification cannot clear a listening
+hold, restore budget or complete an unanswered item.
 
 For sighted listening, use the `listen` array from presentation. Replace
 the paths, handle and comparison ID below. Omit `handle` for a new run.

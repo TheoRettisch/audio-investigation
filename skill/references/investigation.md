@@ -29,10 +29,32 @@ original and any adjusted views. A fit through the interruption can
 absorb the displacement. If an independent lead changes the answer,
 retain both results and explain why the latter reference matters.
 
+If a shared landmark exists but the method could miss a difference,
+[plan a check](experiments.md#choose-the-next-check) and make temporary
+known variants of a copy when useful within scope. Measure the clean
+control and each change independently. Require the lead to stay fixed
+and recover both predicted shifts before trusting that method here.
+Then [check the prediction](verification.md) on the actual pair. Report
+any failed control. Without trustworthy correspondence a demonstration
+only explains the variants. Stop and identify the missing independent
+timing reference. Do not start acquisition.
+
+## Keep working files separate
+
+Use memory or a private temporary directory outside the checkout for
+snapshots, controls, intermediate measurements and detail. After validation
+and source closure publish just the requested files at unused paths.
+For a record-only request identify entries relying on temporary files
+and explain which originals, interpretations, controls, variants and
+named manifests would be needed to recheck them. Inspection survives
+their removal. Keep private listening state separate. Remove only
+disposable files you created. Preserve originals, exports, dependencies
+of unfinished work and [recovery state](recovery.md#handoff-and-cleanup).
+
 ## Keep a local account
 
 Use the installed `~/.venvs/audio-investigation/bin/python`. Keep the
-record in memory unless explicitly asked to export it to a fresh local
+record private unless explicitly asked to export it to a fresh local
 path. For example, start with the actual question and conditions.
 
 ```python
@@ -108,6 +130,15 @@ A successful check establishes an association with imported evidence.
 Reproduction needs a separate measurement. With B unavailable, identify
 the blocked A/B inference and continue independent A checks. Leave
 unvalidated preparation links historical.
+
+For an [assessed trial](verification.md#bind-the-check) inspect all uses,
+including unassessed predictions and indirect controls. Check the original
+prediction revision and each ordered role. Repeat named manifests on
+verification, citation and dependent updates. Equal variant bytes alone
+cannot establish the edit, control or map. On replacement preserve the
+old account and label new independent evidence separately. A failed
+lead invalidates that use even after the report is gone. An unmeasured
+lead leaves it unresolved. Neither permits marker-only support.
 
 Only cite a prior model judgment after [private sighted review](recovery.md#private-sighted-review)
 matches a saved receipt and answer by item and attempt. A `listening`

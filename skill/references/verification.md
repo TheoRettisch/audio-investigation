@@ -18,6 +18,14 @@ warranted and authorized. Use existing evidence first.
   Select both event identities for a match. An unsupported one-sided
   association is a displacement gap. A preview omission needs more detail
   or an explicit gap. A recipe describes intended changes only.
+- For [paired bins](comparison.md#do-the-channels-stay-in-phase) repeat
+  `bin`, `rate_hz` and `fft_frames` in check settings. Use `unitless`
+  coherence limits in [0, 1]. For phase in `degrees` compare the entire
+  arc to a target with `absolute_tolerance` from 0 to 180. For physical
+  phase set `physical_timing` true. Include justified `timing_seconds`
+  across the passage in trial uncertainty, separate from `minus` and
+  `plus` in degrees and the `reason`. Unknown required timing leaves the
+  check open. Report local departures even if the average passes.
 - Run the installed `audio-investigation verify check REQUEST.json` with
   `--plan PLAN.json`, `--record RECORD.json` or both. Repeat `--source ID PATH`,
   `--result NAME JSON`, `--raw ID RATE CHANNELS FORMAT LAYOUT` and
@@ -26,6 +34,12 @@ warranted and authorized. Use existing evidence first.
   Use `--full` for selections, maps, values, controls and reasons. Export
   only on request to a fresh `--output` path. `verify show REPORT.json`
   inspects history alone.
+- For a [record update](investigation.md#keep-a-local-account), cite a full
+  report by name, fingerprint and row ID. Bind every observation for the
+  same trial and target, including competing predictions and prerequisite
+  controls. Preserve the lead across larger previews and retain contrary
+  rows even when assessing only one. Supply the same manifest and files
+  again on dependent conclusions.
 
 ## Review the result
 

@@ -61,6 +61,40 @@ include generated examples with known events and clean controls. Try
 the [mixed listening and measurement check](docs/listening-evaluation.md#check-a-short-interruption)
 to see how to distinguish an impression from a measured gap.
 
+## Investigate a cause or check a prediction
+
+Start where the decision requires. These examples use the development
+checkout. The [installed review](docs/listening-evaluation.md#investigator-requests)
+tracks what has been verified.
+
+```text
+$audio-investigation Plan only. How could I test whether a longer mute would lose wanted music?
+$audio-investigation Generate three channel markers at 48 kHz in a new markers directory. Use one 0.25 FS sample on each successive channel at frames 1200, 2400 and 3600 in a 4800-frame WAV.
+$audio-investigation Review case.json only. Which conclusions still depend on a missing reference?
+$audio-investigation Check the marker prediction in case.json against pair.json and the original a.wav and b.wav. Use the recorded lead control.
+$audio-investigation Did the cut move, did the recordings drift, or both? Estimate using the pilot on channel 0. Save just the record to findings.json.
+```
+
+Planning and synthetic generation need no recording. A direct check
+needs no new plan. For an investigation the skill starts with available
+evidence and can test a method on temporary clean and changed copies.
+Expect an explanation of what each possibility predicts, what the
+measurements support, what remains open and why the investigation stopped.
+Request timing correction explicitly. Corrected measurements and plots
+stay separate from listening copies.
+
+Working files are private and temporary. Request exports by name at
+unused destinations. [Inspect a record](toolkit/README.md#keep-an-investigation-record)
+without the audio or supply it explicitly for a later review. The skill
+doesn't search earlier sessions. Saving just a record preserves the
+account. Rechecking an intervention also needs the original files and
+raw descriptions, prepared control, variant and matching manifest.
+Ask to keep those too if needed. A replacement at the same path can
+block reuse while independent analysis remains possible. Preserve
+unfinished work and [listening checkpoints](#resume-a-listening-run)
+separately. For reproducible examples see the [marker walkthrough](toolkit/README.md#trace-a-marker-across-interfaces)
+and [phase check](toolkit/README.md#check-a-phase-prediction-across-interfaces).
+
 ## Measure a passage
 
 Ask about the original samples even when Codex cannot receive audio.

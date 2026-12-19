@@ -11,6 +11,7 @@ from ._comparison_grid import Grid, overlap, paired_interval
 from ._correction import TimingMap, corrected_grids, corrected_support, correction_operations
 from ._findings import level, number, one, verify_event, verify_scan
 from ._local_timing import _PHASES, _model
+from ._phase_findings import METRICS, check_grid, phase_value, select_phase, verify_phase
 from ._processing import MAX_RATE_FACTOR
 from ._record_json import bound, encode, fields, words
 
@@ -98,8 +99,14 @@ def _association_value(context, select):
 
 def _selector(result, select, inputs):
     settings = result["settings"]
-    fields(select, "comparison_id metric basis pair", "side scan_id key other_scan_id other_key"
-           if select.get("metric") == "event" else "")
+    spectral = select.get("metric") in METRICS
+    required = "comparison_id metric basis pair"
+    if spectral:
+        fields(select, required + " bin rate_hz fft_frames", "frequency_hz")
+    elif select.get("metric") == "event":
+        fields(select, required, "side scan_id key other_scan_id other_key")
+    else:
+        fields(select, required)
     words(select, "comparison_id metric basis")
     bound(comparison_id(inputs, settings, result["method"]) == result["comparison_id"]
           == select["comparison_id"], "Wrong comparison ID or result binding")
@@ -119,8 +126,13 @@ def _selector(result, select, inputs):
     if settings["match_gain"] is not None:
         requested.add("gain_matched")
     bound(basis in requested, f"Unrequested comparison basis {basis}")
-    bound(metric in ("timing", "residual_rms_fs", "residual_peak_fs", "event"),
+    bound(spectral or metric in ("timing", "residual_rms_fs", "residual_peak_fs", "event"),
           "Unknown comparison metric")
+    if spectral:
+        bound(settings.get("phase_coherence") is True and basis != "gain_matched"
+              and not (basis == "original" and "common_rate" in requested),
+              "Unrequested phase/coherence basis")
+        check_grid(select, settings, dict(zip("ab", rates)))
     if metric == "event":
         words(select, "side scan_id key")
         bound(settings["events"] is True and basis in ("original", "aligned", "corrected"),
@@ -169,6 +181,14 @@ def check_comparison_selector(finding, select):
         expected = _timing_value(finding["settings"], finding["timing"])
     elif metric == "event":
         expected = _association_value(finding, select)
+    elif metric in METRICS:
+        phase = finding["phase_coherence"]
+        if "bin" in phase:
+            expected = phase_value(phase, select)
+        else:
+            gap = phase.get("pair", phase.get("basis", phase)).get("reason", finding["views"].get(basis + "_reason"))
+            bound(bool(gap), "Missing phase bin or gap")
+            expected = {"gap": gap}
     elif view is None or view["pairs"] is None:
         expected = {"gap": view["pairs_reason"] if view else finding["views"][basis + "_reason"]}
     else:
@@ -179,7 +199,7 @@ def check_comparison_selector(finding, select):
           "Inconsistent selected comparison value or gap")
 
 
-def select_comparison(result, select):
+def select_comparison(result, select, details=None):
     _selector(result, select, result["inputs"])
     settings, pair = result["settings"], select["pair"]
     metric, basis = select["metric"], select["basis"]
@@ -196,6 +216,9 @@ def select_comparison(result, select):
     view = result["views"][basis]
     if metric == "event":
         context.update(_association(result, select, context))
+        return context
+    if metric in METRICS:
+        context.update(select_phase(result, select, context, details))
         return context
     if view is None or view["pairs"] is None:
         return {**context, "gap": view["pairs_reason"] if view else views[basis + "_reason"]}
@@ -417,5 +440,7 @@ def verify_comparison(selections, finding, select):
         _verify_gain(finding, parent, grids, reason, pairs)
     if select["metric"] == "event":
         _verify_association(selections, finding, select)
+    elif select["metric"] in METRICS:
+        verify_phase(finding, select, grids, reason)
     elif select["metric"].startswith("residual_") and "value" in finding:
         _verify_extremum(finding, grids, select["metric"])

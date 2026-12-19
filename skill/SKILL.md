@@ -3,9 +3,10 @@ name: audio-investigation
 description: >-
   Listen to supplied recordings, measure levels and loudness, investigate
   artifacts or spectra, compare takes, plot a passage or save a transformed
-  copy. Plan offline audio experiments and prepare test signals or controlled
-  variants. Also use for concealed listening and continuation of listening runs.
-  Scope is recording content. Exclude software, hardware setup and log review.
+  copy. Review supplied records or plans, check predictions directly and
+  investigate causes offline. Plan a test or generate a stimulus even without
+  a recording. Also use for concealed listening and continuation of listening
+  runs. Exclude software, hardware setup and log review.
 ---
 
 # Audio investigation
@@ -38,7 +39,7 @@ probe devices, delegate or create chats.
 
 Respect the requested order. Load only the guidance needed now. If the
 user wants both an impression and analysis, save the impression before
-opening worked examples, measurements, plots or comparison results where
+opening predictions, intervention keys, examples or measurement results where
 feasible. Disclose prior clues and label prompted passes.
 
 - For “What do you hear?”, follow [presentation](references/presentation.md)
@@ -56,16 +57,19 @@ feasible. Disclose prior clues and label prompted passes.
   `~/.venvs/audio-investigation/bin/audio-investigation inspect PATH`.
   See [signal analysis](references/signal-analysis.md) for raw options,
   levels, silence counts, channel statistics or loudness.
-- For a substantial causal question or an explicit record request, use
-  [investigation](references/investigation.md). Open saved history only
-  for an explicitly requested sighted review. Keep direct measurements,
-  plots and short impressions on their own routes.
+- For an explicit sighted review open only the supplied [record](references/investigation.md#keep-review-sighted),
+  [plan](references/experiments.md) or [report](references/verification.md).
+  Inspection needs no recording. Never retrieve earlier sessions.
+- For a cause, [record alternatives](references/investigation.md) and
+  aim to identify the mechanism. Start with supplied evidence. When useful,
+  test the method on temporary controls before applying it to the target.
 - For an offline test plan, stimulus or controlled variant, use
   [experiments](references/experiments.md). Planning alone stops before
-  generation or testing. A direct signal request needs no investigation.
+  generation or testing. A plan or synthetic signal needs no attachment.
 - To check a prediction, revisit contrary evidence or assess a proposed
-  fix, use [verification](references/verification.md). Keep the original
-  conditions, validity controls and cost of the intervention visible.
+  fix, use [verification](references/verification.md) directly or with a
+  supplied plan. Keep the original conditions, validity controls and
+  cost of the intervention visible.
 - For clicks, gaps, ringing or possible repeats, use
   [event candidates](references/artifacts.md). Check the original samples.
 - For a whine, harmonics, background density or possible aliasing, use
@@ -73,11 +77,13 @@ feasible. Disclose prior clues and label prompted passes.
 - For differences between recordings, timing drift, alignment, phase or
   coherence between channels, mapped views or matched copies, use
   [sighted comparison](references/comparison.md). Preserve the original
-  comparison alongside any adjustments.
+  comparison. Estimate first and correct only on request.
 
 ## Stop and report
 
-For file work alone, skip listening, listening copies, ledgers and checkpoints.
+Keep [working files private](references/investigation.md#keep-working-files-separate).
+Export only requested outputs at fresh paths. For file work alone skip
+listening, listening copies, ledgers and checkpoints.
 Only claim listening after an identifiable complete audio result and saved
 matching answer. Share one private conversation ledger across runs and
 compaction. Include user audio and other tools' audio in context.
