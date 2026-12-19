@@ -4,7 +4,12 @@
 checking what you hear against the original samples. Start with “What do you
 hear?” and follow up with “Where exactly does that second tick start?”
 
-[**Version 0.1.1**](docs/releases/v0.1.1.md) supports file inspection,
+[**Version 0.2.0**](docs/releases/v0.2.0.md) adds [offline investigation](#investigate-a-cause-or-check-a-prediction).
+Separate clock drift from a moved edit, check phase across channels or
+test a prediction against a controlled copy. Save the evidence you need
+to revisit a conclusion.
+
+The skill also supports file inspection,
 [signal measurements](#measure-a-passage), [event detection](skill/references/artifacts.md),
 [spectra and plots](skill/references/spectra.md), [recording comparison](#compare-two-recordings),
 listening copies, native presentation, concealed trials and temporary
@@ -63,9 +68,9 @@ to see how to distinguish an impression from a measured gap.
 
 ## Investigate a cause or check a prediction
 
-Start where the decision requires. These examples use the development
-checkout. The [installed review](docs/listening-evaluation.md#investigator-requests)
-tracks what has been verified.
+Ask for a single step or follow the evidence through a full investigation.
+The [installed review](docs/listening-evaluation.md#investigator-review-on-19-december-2026)
+records the results and limits of the checks.
 
 ```text
 $audio-investigation Plan only. How could I test whether a longer mute would lose wanted music?

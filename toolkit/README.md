@@ -2,7 +2,7 @@
 
 ## Install in WSL
 
-Use the existing WSL environment with Python 3.11 or newer. Version 0.1.1
+Use the existing WSL environment with Python 3.11 or newer. Version 0.2.0
 was tested with Python 3.14.4. From the repository root, check the
 target before installing or refreshing. If you also use the
 [personal skill](../README.md#install-the-personal-skill-in-wsl), check

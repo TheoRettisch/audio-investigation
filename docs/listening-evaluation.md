@@ -1057,6 +1057,38 @@ Alignment and spectral support screens remain provisional. The
 remain unchanged. Family-first ranking and the wider repeat search
 each lack independent validation. General shortlist quality remains open.
 
+### Version 0.2.0 packaging checks on 19 December 2026
+
+The [0.2.0 release](releases/v0.2.0.md) pairs the skill and toolkit
+source reviewed at `a1cd1aa`. Only package metadata and documentation
+changed relative to `b182d16`. These checks used the WSL
+environment above, libsndfile 1.2.2, pip 25.1.1 and Hatchling 1.33.0.
+The temporary wheel installation shared the editable environment's
+dependencies. All 63 source files in the wheel matched the checkout.
+
+- The wheel passed all 292 toolkit, 21 installed caller and 23 calibration
+  tests without skips. The caller tests simulated presentation. No new
+  live listening, fresh-session discovery or holdout study was performed.
+  The [investigator review](#investigator-review-on-19-december-2026)
+  records the live evidence separately.
+- Both installations passed `pip check` and reported `0.2.0` outside
+  the checkout. Python and the CLI matched the [stored PCM words](#check-the-installed-tools-independently).
+  Both CLIs rejected the missing raw rate with empty stdout and returned
+  identical measurements after the rate was supplied.
+- Both ran the [marker](../toolkit/README.md#trace-a-marker-across-interfaces)
+  and [phase](../toolkit/README.md#check-a-phase-prediction-across-interfaces)
+  walkthroughs. Independent sample checks confirmed the fixed lead and
+  late markers at 72000 and 71520 for mute and deletion respectively.
+  Swapping A and B changed −90° to +90° at 1 kHz. With
+  identical input files the editable Python and wheel CLI records and
+  verification reports matched byte for byte.
+- Both CLIs returned identical [drift comparisons](#compare-drift-and-a-moved-edit).
+  The fit recovered +0.49946 frame and +50.0008 ppm, leaving +24.00016
+  native B frames at the marker. The eight-frame pilot jump prevented
+  correction. The level and drift input hashes were unchanged.
+- All 21 specifications and the remaining active change passed strict
+  OpenSpec validation.
+
 ## Release review on 13 December 2026
 
 **Ready for the 0.1 offline analyst scope.** Revision `e126a9c` passed

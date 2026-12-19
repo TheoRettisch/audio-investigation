@@ -1,15 +1,17 @@
 # Roadmap
 
-The [decision record](decisions.md) sets direction. The installed build
-at `e126a9c` [passed the 0.1 readiness review](listening-evaluation.md#release-review-on-13-december-2026).
-The [0.1.1 packaging checks](listening-evaluation.md#version-011-packaging-checks-on-14-december-2026)
-cover the latest patch offline. See the [release notes](releases/v0.1.1.md)
-for fixes and guidance on earlier event scans. The next release is the
-[0.2 offline investigator](#release-02--offline-investigator). Use the
-[OpenSpec workspace](../openspec/changes/) for actual changes and status.
-The 0.2 change names and later milestones remain proposals.
+The [0.2 offline investigator](#release-02--offline-investigator) passed
+all four [readiness gates](listening-evaluation.md#investigator-review-on-19-december-2026)
+at `a1cd1aa`. See the [0.2.0 release notes](releases/v0.2.0.md) for
+upgrade guidance and the [packaging checks](listening-evaluation.md#version-020-packaging-checks-on-19-december-2026)
+for the versioned toolkit. The [decision record](decisions.md) sets
+direction. Track active work in [OpenSpec](../openspec/changes/).
 
 ## Release 0.1 — complete offline analyst
+
+The installed build at `e126a9c` [passed the 0.1 readiness review](listening-evaluation.md#release-review-on-13-december-2026).
+See the [0.1.1 packaging checks](listening-evaluation.md#version-011-packaging-checks-on-14-december-2026)
+and [upgrade guidance for earlier event scans](releases/v0.1.1.md).
 
 Deliver a usable personal Codex skill backed by a reusable Python API and a
 thin CLI. Start with **new, supplied recordings**. File analysis works without
@@ -139,9 +141,9 @@ and deployment stay with later milestones. The separate [detector
 validation study](../openspec/changes/validate-audio-artifact-detection/proposal.md)
 neither gates 0.2 nor supplies its recordings.
 
-### Proposed OpenSpec sequence for 0.2
+### Completed OpenSpec changes for 0.2
 
-1. **Advanced recording comparison** — `add-advanced-recording-comparison`
+1. **Advanced recording comparison** — [`add-advanced-recording-comparison`](../openspec/changes/archive/2026-12-19-add-advanced-recording-comparison/tasks.md)
 
    Extend [fixed alignment](../openspec/specs/recording-alignment/spec.md)
    with fractional delay and steady relative clock drift. Track local
@@ -155,7 +157,7 @@ neither gates 0.2 nor supplies its recordings.
    Report competing fits or timing jumps and withhold unsupported corrections.
    Defer nonlinear time warping and transfer-function compensation.
 
-2. **Scientific investigation** — `add-scientific-investigation`
+2. **Scientific investigation** — [`add-scientific-investigation`](../openspec/changes/archive/2026-12-19-add-scientific-investigation/tasks.md)
 
    Keep a structured record of the question, decision to make, competing
    explanations (including measurement artifacts) and distinguishing
@@ -166,7 +168,7 @@ neither gates 0.2 nor supplies its recordings.
    Python and the CLI. Recheck source identity and interpretation before
    combining old and new evidence.
 
-3. **Offline experiment design** — `add-offline-experiment-design`
+3. **Offline experiment design** — [`add-offline-experiment-design`](../openspec/changes/archive/2026-12-19-add-offline-experiment-design/tasks.md)
 
    Choose a low-risk check that separates plausible explanations. Specify
    what changes, what stays fixed, controls, expected outcomes, invalid
@@ -176,7 +178,7 @@ neither gates 0.2 nor supplies its recordings.
    levels, timing, applicable seeds, versions and known event positions.
    Keep clean controls and changed copies separate from originals.
 
-4. **Hypothesis verification** — `add-hypothesis-verification`
+4. **Hypothesis verification** — [`add-hypothesis-verification`](../openspec/changes/archive/2026-12-19-add-hypothesis-verification/tasks.md)
 
    Compare new observations with the recorded predictions. Distinguish a
    contradiction from missing coverage or a failed control. Preserve the
@@ -188,7 +190,7 @@ neither gates 0.2 nor supplies its recordings.
    remains open. Stop when the objective is met or further offline work
    is unlikely to change the decision. Name the next useful check if needed.
 
-5. **Installed investigator workflow** — `integrate-investigator-workflow`
+5. **Installed investigator workflow** — [`integrate-investigator-workflow`](../openspec/changes/archive/2026-12-19-integrate-investigator-workflow/tasks.md)
 
    Connect the steps through the [existing skill](../skill/SKILL.md) as
    the question warrants. Keep simple requests short. Distinguish heard,
@@ -197,6 +199,10 @@ neither gates 0.2 nor supplies its recordings.
    remains unheard and continue independent file work.
 
 ### Proposed release checks for 0.2
+
+The [installed review](listening-evaluation.md#investigator-review-on-19-december-2026)
+records the outcomes of these five proposals as requests 9–13 alongside
+the eight baseline requests.
 
 | Request | What to verify |
 | --- | --- |
