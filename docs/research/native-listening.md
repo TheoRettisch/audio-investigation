@@ -27,6 +27,11 @@ platform limit.
 
 ## What the experiments found
 
+The [19 December delegated listening trials](delegated-listening.md)
+tested fresh listener contexts, randomized pairs, fluctuating backgrounds
+and ways to make brief level dips easier to hear. The findings below
+come from separate, earlier work.
+
 The small synthetic trials of 12 December 2026 used one model and presentation
 path. Each row separates the observation from a suggested response. Replicate
 when the interface changes.
