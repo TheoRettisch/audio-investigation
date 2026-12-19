@@ -26,6 +26,40 @@ class RecordingCommands(unittest.TestCase):
         self.stdout = self.enterContext(redirect_stdout(StringIO()))
         self.stderr = self.enterContext(redirect_stderr(StringIO()))
 
+    def test_experiment_binds_supplied_raw_crop_and_waits_for_publication(self):
+        from audio_investigation import generate_stimuli
+
+        words = np.arange(60, dtype="<i2").reshape(20, 3)
+        words.tofile(self.path)
+        raw = RawPCM(44100, 3, "s16le", "interleaved")
+        with open_audio(self.path, raw=raw) as src:
+            view = src.select(4, 17, [2, 0]).summary()
+        recipe = dict(schema_version=1, control=dict(kind="recording", input=view),
+                      variants=[dict(id="gap", kind="mute", channels=[1], start=3, stop=5)])
+        request = self.path.with_suffix(".json")
+        request.write_text(json.dumps(recipe))
+        dest = self.path.parent / "cli"
+        args = ["experiment", "generate", "--recipe", str(request), "--output-dir", str(dest),
+                "--source", str(self.path), "--raw-rate-hz", "44100", "--raw-channels", "3",
+                "--raw-format", "s16le", "--raw-layout", "interleaved"]
+        self.assertEqual(main(args), 0, self.stderr.getvalue())
+        expected = words[4:17, [2, 0]] / 32768
+        expected[3:5, 1] = 0
+        data, rate = sf.read(dest / "variant-001.wav")
+        self.assertEqual(rate, 44100)
+        np.testing.assert_array_equal(data, expected)
+        python = generate_stimuli(recipe, dest.with_name("python"), source=self.path, raw=raw)
+        self.assertEqual(json.loads(self.stdout.getvalue())["manifest_fingerprint"],
+                         python["manifest_fingerprint"])
+        self.stdout.seek(0)
+        self.stdout.truncate()
+        args[5] = str(dest.with_name("failed"))
+        with patch("os.link", side_effect=OSError("cannot publish")):
+            self.assertEqual(main(args), 1)
+        self.assertEqual(json.loads(self.stderr.getvalue())["code"], "io_error")
+        self.assertEqual(self.stdout.getvalue(), "")
+        self.assertFalse(Path(args[5]).exists())
+
     def test_compare_maps_asymmetric_crops_before_matching_python(self):
         left = self.path.with_suffix(".wav")
         a = np.zeros((96001, 3), dtype="<i2")

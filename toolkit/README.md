@@ -2012,6 +2012,309 @@ A historical trial `verification` can retain a
 `report_fingerprint`, original `trial_id`, `row_id` and `outcome`.
 An inconclusive row cannot support or contradict a prediction.
 
+## Plan an offline experiment
+
+Work in a fresh private directory. This Python example needs no recordings.
+It describes the check for one unknown pair. Save only when requested.
+
+```python
+import json
+from pathlib import Path
+from audio_investigation import ExperimentPlan
+
+def marker(name, start):
+    return dict(
+        id=name, condition="repeat", target=name, method="compare",
+        metric="event_displacement", unit="frames", basis="original",
+        settings={"event_tolerance_ms": 11},
+        inputs=[dict(role=r, frames=[start, start+2000], channels=[0])
+                for r in ("reference", "affected")],
+        control_material="independent unedited reference", varied="copy operation",
+        fixed="start, rate and channel", assumptions="no compensating edit or drift",
+        rationale="A delay after a common lead distinguishes insertion",
+        procedure="Match the signed marker on both native grids",
+        support="one unambiguous marker in each interval",
+        invalid_if="ambiguous origin or match", stop_when="one valid comparison",
+        prerequisites=["Obtain the missing affected copy"], prior_knowledge="before_check")
+
+request = dict(
+    schema_version=1, question="How did the block repeat?", decision="Restore time?",
+    alternatives=[dict(id="insert", explanation="Extra frames"),
+                  dict(id="overwrite", explanation="Replace following frames")],
+    conditions=[dict(id="repeat", description="One repeated block of 480 frames")],
+    roles=[dict(id=r, origin="common", rate_hz=48000) for r in ("reference", "affected")],
+    predictions=[dict(id="p-"+k, hypothesis=k, conditions="common timing",
+                      outcome=text, prior_knowledge="before_check")
+                 for k, text in [("insert", "later"), ("overwrite", "fixed")]],
+    checks=[marker("lead", 11000), marker("late", 71000)],
+    controls=[dict(id="common_lead", check="lead", outcome={"exact": 0},
+                   rationale="Test the shared origin", controls=[], prior_knowledge="before_check")],
+    criteria=[dict(id=k, check="late", prediction="p-"+k, outcome={"exact": offset},
+                   controls=["common_lead"], prior_knowledge="before_check")
+              for k, offset in [("insert", 480), ("overwrite", 0)]])
+
+plan = ExperimentPlan.create(request)
+print(plan.summary())
+plan.save("proposed.json")
+assert ExperimentPlan.load("proposed.json").resolve(["late"]) == plan.resolve()
+with Path("request.json").open("x") as f:
+    json.dump(request, f)
+```
+
+### Version 1 checks and outcomes
+
+Use strict UTF-8 JSON with unique keys, finite numbers and distinct IDs
+within each list. The request above shows the required fields. Keep
+conditions, alternative explanations and the predictions they motivate
+distinct. Give a reason and the missing material in `prerequisites` for
+a blocked check. Use an empty list when ready. Each check describes one
+observation, with ordered role, native half-open frame bounds and ordered
+zero-based channels for each input. A comparison uses A then B. Give
+the required usable support in words as well. Choose the numerical
+target with the metric, scopes, basis and method settings. Keep names
+and procedure descriptive. For a particular event within a larger scan
+give the input a `marker` subinterval inside its native `frames` interval.
+No commands run.
+
+| Method | Metric and compatible units | Settings and basis |
+| --- | --- | --- |
+| `analyze` | `peak_fs`, `rms_fs`, `dc_fs` in `linear FS` or `zero_count` in `frames` | Empty settings, `native` |
+| `events` | `anchor` in `frames` | Optional preview `limit`, `native` |
+| `spectrum` | `band_power_fs2` in `FS²` or `strongest_bin` in `Hz` | `band_hz` pair, `window`, `window_frames`, `hop_frames`, `fft_frames`, `native` |
+| `compare` | `residual_peak_fs` or `residual_rms_fs` in `linear FS`, `lag` in `frames`, `event_displacement` in `frames` or `seconds` | Name the view, e.g. `original`, `aligned` or `corrected`. Include applicable timing settings. Displacement association uses `event_tolerance_ms` (default 1). Preview `limit` never sets acceptance. |
+| `qualitative` | Omit metric, unit and basis. Describe the expected report as text in `outcome`. | Empty settings. Use `inputs: []` for a check without recordings. |
+
+Displacement seconds use A time. Specify `frame_domain` as `a_native` or
+`b_native` for frames with unknown or unequal rates or drift correction.
+The search radius only finds possible partners. Numerical outcomes use
+the check's unit and exactly one of `{"exact":0}`, inclusive `lower`
+and/or `upper` bounds, or `{"target":0,"absolute_tolerance":0.25}`
+with inclusive endpoints. Keep observation uncertainty separate.
+
+For comparison settings use the corresponding [Python comparison](#compare-two-recordings-in-python)
+values as JSON. Include `resample` when needed. For alignment declare
+the supplied `lag_frames` or the estimation settings `max_lag_frames`
+and `reference` (two channel, start, stop triples). For a corrected basis
+specify a fractional or drift `timing_model` and give the drift bound
+`max_drift_ppm` where applicable. A `gain_matched` view needs
+`match_gain` with both channels and the A fit bounds. These declarations
+describe the intended transform. Actual comparison support remains to
+be checked on the supplied inputs.
+
+Each criterion links one prediction to a check, inheriting its condition.
+List its validity controls or give `controls: []` and a `no_controls`
+reason. Each control names its own check, limit or text, rationale and
+prerequisite control IDs. No cycles or self-controls. A shared control
+can serve several criteria. For each prediction, method (check) and
+outcome (criterion or control), retain `prior_knowledge` separately.
+Use `before_check`, `after_result` (include `clues`) or `unknown`.
+Include known `attribution` and clues. Saving establishes no chronology.
+The analyst judges whether the alternatives really predict different
+results. A plan records no observations.
+
+### Link a prediction or a planned input
+
+To use saved history, replace the relevant standalone predictions with
+an `imports` list, for example `[{"hypothesis":"insert","prediction":"p-insert"}]`.
+Keep the matching alternative and criterion IDs. Pass
+`investigation=InvestigationRecord.load("record.json")` to `create`.
+Only linking needs the [record reader](#keep-an-investigation-record).
+It copies the selected predictions, including conditions, prior knowledge
+and any clues, binding them to the full record ID, revision and snapshot
+fingerprint. Later `plan.check_record(record)` checks that exact history.
+`summary()` alone labels the association historical. Neither operation
+reads the record's evidence or changes either document.
+
+Give each recording a role ID and timing `origin` shared where applicable.
+Use the same role across all targets and control chains on that input.
+Use a distinct role for a separate baseline. Optional constraints are
+`rate_hz`, channel count `channels`, `frame_count`, `sha256` and recipe
+`member` (the ID `control` or a variant ID). A member on an individual
+input also constrains every use of its role. Different marker intervals
+can share roles. Bind actual sources afresh per trial.
+
+`plan.resolve()` returns all declarations. With a list of prediction
+check IDs, it includes transitive controls and reports exclusions.
+Select all checks for one measurement together, even across different
+names, preview limits, reporting units, frame domains or acceptance
+rules. Conditions, ordered roles, native scopes, metrics, basis and
+effective settings distinguish measurements. The plan fingerprint
+covers the complete ordered declarations and any recipe. Only the
+fingerprint itself and local file locators are excluded.
+
+## Prepare offline stimuli
+
+Use a fresh destination in an existing private directory. A standalone
+signed impulse needs only a recipe. The returned dictionary identifies
+the control WAV and the manifest.
+
+```python
+import json
+from pathlib import Path
+from audio_investigation import generate_stimuli
+
+impulse = dict(schema_version=1, control=dict(
+    kind="synthetic", rate_hz=48000, channels=1, frames=4800,
+    events=[dict(id="start", kind="impulse", channel=0, start=0, stop=1, value_fs=-0.25)]),
+    variants=[])
+with Path("impulse.json").open("x") as f:
+    json.dump(impulse, f)
+print(generate_stimuli(impulse, "impulse-set"))
+```
+
+All events need an ID, kind, channel and half-open `start`, `stop`
+on the zero-based control grid. Adjacent events and simultaneous events
+on different channels are allowed. Leave gaps for exact silence. A
+declared event must render at least one nonzero sample.
+
+| Kind | Additional parameters and conventions |
+| --- | --- |
+| `impulse`, `marker` | One signed nonzero `value_fs` within ±1 FS for one frame. A marker names a landmark, without assigning a speaker role. |
+| `tone` | `hz`, `amplitude_fs`, `phase_turns`. Sine phase starts at the event's first frame. |
+| `sweep` | `start_hz`, `stop_hz`, `amplitude_fs`, `phase_turns`, `law` of `linear` or `logarithmic`. Integrate the changing frequency. The distinct final frequency occurs at the exclusive stop. |
+| `burst` | Tone parameters plus `ramp_frames`. Zero gives a rectangular gate. Positive R gives a squared-sine ramp from zero at each endpoint to unity R frames in. Leave at least one plateau frame. |
+| `noise` | `bound_fs` and nonnegative integer `seed`. Start a fresh NumPy PCG64 per event and draw one binary64 uniform u in [0, 1) per frame. Emit bound × (2u − 1). Equal seeds replay the same stream. |
+
+Use positive integer counts and rates, positive frequencies strictly below
+Nyquist and positive amplitudes or bounds at most 1 FS. Sample peaks can
+fall below the requested amplitude. These digital levels give no assurance
+of acoustic output or playback suitability.
+
+For a recording, replace the control with
+`{"kind":"recording","input":view}`, where `view` is the complete
+`source.select(...).summary()` or parsed JSON from
+`audio-investigation inspect PATH --start-frame 96000 --stop-frame 144000 --channels 2,0`.
+Pass `source=path` and, for raw PCM, `raw=RawPCM(...)` separately to
+`generate_stimuli`. Supply the raw interpretation to inspection too.
+Only that explicit source is reopened. A moved matching input works.
+Bytes, decoder, interpretation, roles, crop, ordered channels and
+limitations must still match. MP3 time remains relative to the first
+decoded frame. Keep the original file for native words or compressed bytes.
+
+### Test the two repeat modes
+
+Continue the [plan example](#plan-an-offline-experiment) in the same
+Python session. Prepare two possible affected copies for separate trials.
+Use a fresh destination each time.
+
+```python
+block = dict(start=48000, stop=48480)
+events = [
+    dict(id="lead", kind="marker", channel=0, start=12000, stop=12001, value_fs=-0.25),
+    dict(id="block", kind="tone", channel=0, **block, hz=12000,
+         phase_turns=0.125, amplitude_fs=0.5),
+    dict(id="late", kind="marker", channel=0, start=72000, stop=72001, value_fs=0.5)]
+recipe = dict(schema_version=1, control=dict(
+    kind="synthetic", rate_hz=48000, channels=1, frames=96000, events=events),
+    variants=[dict(id="extra", kind="repeat", mode="insert", **block),
+              dict(id="replaced", kind="repeat", mode="overwrite", channels=[0], **block)])
+request["roles"][0]["member"] = "control"
+for check in request["checks"]:
+    check["prerequisites"] = []
+planned = ExperimentPlan.create(dict(request, recipe=recipe))
+planned.save("repeat.json")
+print(generate_stimuli(planned, "copies"))
+```
+
+All edits use an ID, kind and control-relative half-open bounds. Each
+variant starts from the same verified control. Fixed-length edits need
+distinct `channels` (control columns). Use `mute` for positive zero,
+`click` with signed additive `delta_fs` for one frame, `clip` with a
+symmetric `threshold_fs` in (0, 1], `attenuate` with a linear `gain`
+in (0, 1), or `invert`. A click must stay within ±1 FS. Each targeted
+column must change numerically. A zero sign change alone is ineffective.
+
+Here both repeats copy [48000, 48480) to [48480, 48960). Insert shifts
+the suffix by 480 frames, moving the late marker to 72480. Overwrite
+needs the full following block, replaces it on the named columns and
+leaves the marker at 72000. The lead stays at 12000. A `delete` of the
+same block advances the marker to 71520 and must leave at least one
+frame. Delete and insert move complete frames. Omit `channels` for both.
+
+The manifest maps the affected group in `edit.channels`. Other columns
+keep their original positions. Read each `maps` span from output back
+to control. An empty output interval marks lost material. For recordings,
+`parent_map.frames` gives the corresponding absolute intervals in the
+same order, and `parent_map.channels` lists the original indices.
+For example, with crop start 96000 and order [2, 0], position 7 on
+control column 0 is source frame 96007 on channel 2.
+
+### Read the prepared set
+
+`control.wav` and `variant-001.wav`, `variant-002.wav`, … in recipe order
+are little-endian IEEE binary64 WAVs. IDs never become paths.
+`manifest.json` appears last. Wait for successful return before using the
+set. Keep the plan and manifest private, especially during concealed work.
+
+The manifest records the recipe, generator revision, runtime versions,
+any plan fingerprint, each WAV's SHA-256, byte size, grid, channel order,
+decoded per-channel peak and RMS in linear FS, counts above unity and
+verification. Compare the commanded bounds with `changed_samples` per
+column for fixed-length edits, frame counts and joins for length changes,
+and output positions of named markers. Every member is reopened and
+checked against its intended binary64 samples. File hashes include the
+container too. To replay, pass the saved `recipe` object to
+`generate_stimuli` with a fresh directory and any required explicit
+source and raw description. Reuse the saved plan to retain its identity.
+
+```python
+from audio_investigation import read_preparation
+
+binding = read_preparation("copies/manifest.json", "extra")
+print(binding["control"]["sha256"], binding["variant"]["sha256"], binding["maps"])
+```
+
+This reader checks the version, identities, edits, dimensions and maps
+using only the supplied document. It returns the selected relationship,
+including any recorded parent interpretation, crop and channels.
+Fingerprints use SHA-256 over compact sorted-key UTF-8 JSON with array
+order preserved, excluding the document's own fingerprint and source
+path. The manifest binds both file identities, recipe and any plan.
+Two mutes can yield identical WAVs from different controls. Recheck
+actual files explicitly when using a binding. A fingerprint establishes
+neither authenticity nor a measured effect on another recording.
+
+### Use the experiment CLI
+
+From the same directory as the Python examples, use the installed
+environment. The first command only reports the plan. Explicit export
+needs a fresh path. `--full` on plan or show prints the complete exchange
+document. Supply `--investigation RECORD.json` for imports or to recheck
+a linked plan. The default summary distinguishes a checked link from
+historical inspection.
+
+```bash
+audio-investigation experiment plan request.json
+audio-investigation experiment plan request.json --output cli-plan.json
+audio-investigation experiment show cli-plan.json --full
+audio-investigation experiment generate --recipe impulse.json --output-dir impulse-cli
+audio-investigation experiment generate --plan repeat.json --output-dir copies-cli
+audio-investigation inspect copies-cli/control.wav
+audio-investigation inspect copies-cli/variant-001.wav
+```
+
+Choose exactly one plan or recipe. For a recording add `--source PATH`
+and, for raw PCM, all four [raw options](#describe-raw-pcm). A plan
+without a recipe can still be inspected. Each successful command emits
+one JSON object. On failure check stderr, with exit 1 for an operational
+error and 2 for usage. No success summary is printed on failure.
+
+Check this example directly, independently of the manifest.
+
+```python
+import numpy as np
+import soundfile as sf
+
+for name, count, late in [("control", 96000, 72000), ("variant-001", 96480, 72480),
+                          ("variant-002", 96000, 72000)]:
+    data, rate = sf.read(f"copies-cli/{name}.wav")
+    assert rate == 48000 and len(data) == count and data[12000] == -0.25
+    assert (np.flatnonzero(data[70000:]) + 70000).tolist() == [late]
+    assert data[late] == 0.5
+```
+
+Find the provenance and intervention key in `copies-cli/manifest.json`.
+
 ## Plan listening work offline
 
 The [provisional policy](../docs/research/native-listening.md#plan-a-conversation-budget)
@@ -2277,6 +2580,7 @@ later export. Use its `code` for program logic and `message` for details.
 | `invalid_data` | Check for empty or truncated audio, inconsistent headers, decoding failures or non-finite samples. |
 | `invalid_selection` | Check for a nonempty frame interval within the recording and at least one distinct, in-range channel. Use integer indices. For record entries check the result, selector, source labels, recording descriptions and trial dependencies. |
 | `invalid_investigation` | Check strict UTF-8 JSON, schema version, IDs, earlier references and the parent revision and fingerprint. Read the intended snapshot before proposing a correction. |
+| `invalid_experiment` | Check the plan, recipe or manifest version, IDs, units, controls, coverage, edit effect and destination. Use a new directory for preparation. |
 | `invalid_analysis` | Check the settings and choose a new output path. Existing files and links, including source aliases, are refused. For statistics, check the finite `quiet_dbfs` threshold and source-indexed loudness weights. Use 0, 1 or 1.41, without duplicates, missing channels or role conflicts. Booleans and strings are invalid even on short inputs. |
 | `analysis_failed` | Check measurement ranges, strict JSON values and image encoder output. Non-finite numbers cannot be exported. |
 | `resource_exhausted` | Free memory or reduce the requested work. Recoverable allocation failures stop the operation without publishing partial results. |

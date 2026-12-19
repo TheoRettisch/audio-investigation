@@ -13,7 +13,7 @@ are later capabilities. The [roadmap](roadmap.md) defines the first release.
 | --- | --- |
 | Codex agent and one orchestration skill | Understand the objective, select methods, listen natively, reason about evidence and uncertainty, coordinate authorized work and decide when to stop. |
 | Specialist references | Provide procedures and interpretation guidance on demand. Keep each procedure in one authoritative place. |
-| Python toolkit and thin CLI | Prepare excerpts, compute repeatable measurements and return concise summaries with paths to details. Later, generate stimuli and filters and run experimental algorithms. |
+| Python toolkit and thin CLI | Prepare excerpts, plan offline checks, generate stimuli, compute repeatable measurements and return concise summaries with paths to details. Filters and experimental algorithms remain future work. |
 | Local listening application | Present human trials, hide identities, collect responses and recover trial state. Separate browser controls from playback. |
 | Observation service | Maintain rolling buffers, capture events and comparison windows, screen evidence and group signatures within agreed limits. |
 | Shared integration interfaces | Describe capabilities, requests and results independently of a specific system. |
@@ -53,6 +53,7 @@ or temporary scripts for one-off checks.
 | [`plot`](../toolkit/README.md#plot-waveforms-and-spectrograms) | `plot` |
 | [`render`](../toolkit/README.md#render-a-listening-copy) | `render` or `render_group` for shared gain |
 | [`compare`](../toolkit/README.md#compare-two-recordings-from-the-command-line) | [`compare`](../toolkit/README.md#compare-two-recordings-in-python), [`plot_comparison`](../toolkit/README.md#plot-a-mapped-pair) and [`render_comparison`](../toolkit/README.md#prepare-matched-listening-copies) |
+| [`experiment`](../toolkit/README.md#use-the-experiment-cli) | [`ExperimentPlan`](../toolkit/README.md#plan-an-offline-experiment), [`generate_stimuli` and `read_preparation`](../toolkit/README.md#prepare-offline-stimuli) |
 
 Use the [supported WAV and FLAC encodings](../toolkit/README.md#open-a-lossless-recording)
 or [explicitly described interleaved raw PCM](../toolkit/README.md#describe-raw-pcm).
@@ -95,6 +96,34 @@ at the model and a matching saved answer.
 - Choose a reference that preserves what is being tested. An independent
   lead-in can establish timing for a cut. Independently shifting driver
   responses can erase the relative delay at a crossover.
+
+### Offline experiments
+
+The analyst chooses a discriminating check and records conditions,
+predictions, ordered input roles, validity controls, criteria and stopping
+rules. The toolkit validates and exchanges that plan without executing
+it. An optional link imports predictions from an explicitly supplied,
+read-only investigation snapshot. Keep the plan and all prepared material
+in the caller's private workspace. Keep intervention keys outside
+concealed listening. Preparation supplies no listening credit or verdict.
+
+A recipe defines one synthetic or selected recording control and
+independent edits. Preserve the native grid and channel order, including
+the original crop and decoder limitations. Preflight every RIFF extent,
+byte rate and frame stride. Stream little-endian 64-bit IEEE float WAVs
+without protective gain or quantization. Budget eight bytes per sample
+plus headers, staging and any decoder storage. Each WAV must fit ordinary
+RIFF. Reopen and verify decoded samples before publishing to a fresh
+directory, with the manifest last. Individual names may become visible
+before return. Handled failures roll back owned files. Crash recovery
+is outside this workflow.
+
+The manifest binds the recipe, optional plan, generator revision,
+runtime versions, seeds, achieved levels, file identities and frame
+maps. Expect exact sample replay in the recorded environment. Inspecting
+a binding reads only the document. Later use requires explicit checks
+of the supplied files. A matching variant alone cannot identify its
+control, and reproducing an edit leaves the cause elsewhere open.
 
 ### Numerical capabilities
 

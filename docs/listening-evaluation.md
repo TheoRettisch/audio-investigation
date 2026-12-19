@@ -476,6 +476,76 @@ installed entry point against the working tree. No release was built.
 All 241 toolkit tests and 21 installed offline caller checks passed.
 Strict validation passed for all 17 specifications and the change.
 
+## Check an offline experiment with installed tools
+
+Use the WSL environment and a fresh private temporary directory outside
+the checkout. Use only locally generated signals. Leave reserved material,
+devices, presentation and live listening stores alone. Record versions,
+initial hashes of unrelated outputs and original sources and the state
+of the private test workspace.
+
+1. Walk through the installed skill for a plan alone, an ambiguous repeat,
+   three channel markers and a missing input-side capture. Require a plan
+   without a trial, clarification before choosing a repeat mode, just the
+   requested markers and key, and a stated capture prerequisite without
+   equipment access. Check that the concealed route loads no diagnostic
+   reference or key. A similar injected click leaves hearing and cause open.
+2. Adapt the [plan](../toolkit/README.md#plan-an-offline-experiment)
+   and [repeat example](../toolkit/README.md#test-the-two-repeat-modes).
+   Put a −0.25 FS lead at 12000 and a +0.5 FS landmark at 72000 on a
+   96000-frame 48 kHz control. Include delete, mute, insert and overwrite
+   of [48000, 48480) in that order. Record the four predictions with
+   `InvestigationRecord`, including a prior clue, and import them in
+   Python. Save the linked plan. Hash both snapshots. From another
+   directory run `experiment show` with and without the snapshot, then
+   `experiment generate --plan PLAN.json --output-dir NEW`.
+3. Derive expected lengths and marker positions by slicing the original
+   grid. Require lengths 95520, 96000, 96480 and 96000. Inspect every
+   WAV with the installed CLI. With SoundFile check the lead at 12000
+   throughout, and exactly one later marker at 71520, 72000, 72480 and
+   72000 respectively. Use `analyze` on each single expected frame to
+   check the native value. Compare all retained samples to independent
+   control slices. Require zero frames of error. Only then consult
+   `manifest.json`, recompute hashes and distinguish known preparation
+   from the file measurements. No detector result or listening judgment
+   is required. With ambiguous lead, mismatched origins, absent support
+   or another timing change, withhold the corresponding interpretation.
+4. Replay the recipe in a new directory. At fixed settings increase
+   duration with a late edit. Compare peak sample buffer sizes, stdout
+   size and late samples. Exercise an ineffective final edit and a late
+   publication failure. Require empty stdout on error, cleanup of owned
+   outputs, unchanged earlier hashes, history, unrelated outputs and
+   listening state. Record limitations separately from the results.
+
+### Experiment check on 19 December 2026
+
+The installed Python → CLI → Python run used one linked plan with four
+predictions, preserving the earlier clue on the mute prediction. The
+five WAVs shared one control digest in the extracted bindings. All
+lengths and samples matched independent slicing. The lead stayed at
+12000. The single later marker occurred at 71520, 72000, 72480 and
+72000 in the four copies, with one-frame DC and RMS of 0.5 FS at each
+measured position. Recipe replay reproduced all five file digests.
+The three-channel example yielded exactly three 0.25 FS samples at
+frames 1200, 2400 and 3600 on columns 0, 1 and 2. Planning, clarification,
+concealment and the missing capture were reviewed as guidance only.
+
+Increasing a stereo raw control from 131072 to 4194304 frames left the
+largest instrumented decoder read at 65536 samples and CLI stdout at
+659 bytes for the same path lengths. Peak Python-traced allocation
+stayed near 3 MiB. This excludes untracked native and decoder storage.
+The click two frames before the end changed only the requested column.
+An ineffective second edit left no set. A simulated late manifest
+collision preserved the competing file. Original and snapshot hashes,
+unrelated output and listening store directory timestamps stayed unchanged.
+
+WSL used the editable 0.1.1 install, Python 3.14.4, NumPy 2.5.5,
+SciPy 1.18.1, SoundFile 0.14.0, libsndfile 1.2.2, FFmpeg 8.0.1,
+Node 24.18.0 and OpenSpec 2.2.0. All 267 toolkit tests and 21 installed
+offline caller checks passed. Strict validation passed for all 18
+specifications and the change. No release build, listening judgment,
+device behavior or cause in another recording was evaluated.
+
 ## Find an event outside the top ten
 
 For request 2 use the [generated development set](research/artifact-calibration.md#generate-a-development-set)

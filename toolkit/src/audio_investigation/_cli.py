@@ -6,10 +6,12 @@ import json
 import sys
 
 from . import (
-    AudioError, InvestigationRecord, RawPCM, analyze, compare, detect_events, local_output, open_audio,
-    paired_output, plot, plot_comparison, render_comparison, spectrum,
+    AudioError, ExperimentPlan, InvestigationRecord, RawPCM, analyze, compare, detect_events,
+    generate_stimuli, local_output, open_audio, paired_output, plot, plot_comparison,
+    render_comparison, spectrum,
 )
 from ._comparison_grid import on_side
+from ._recipe import read_document
 from ._record_json import read_json, require
 from ._render import staged_group
 from ._results import memory_guard, strict_json
@@ -39,6 +41,11 @@ def _input_options(command, side=""):
     command.add_argument(prefix + "start-frame", type=int, default=0, help="First frame (zero-based)")
     command.add_argument(prefix + "stop-frame", type=int, help="Exclusive end frame")
     command.add_argument(prefix + "channels", type=_channels, help="Ordered zero-based indices, e.g. 2,0")
+    _raw_options(command, side)
+
+
+def _raw_options(command, side=""):
+    prefix = f"--{side}-" if side else "--"
     title = f"{side.upper()} headerless PCM" if side else "headerless PCM"
     raw = command.add_argument_group(title, "Supply all four fields for raw input.")
     raw.add_argument(prefix + "raw-rate-hz", type=int, help="Sample rate in Hz")
@@ -47,15 +54,19 @@ def _input_options(command, side=""):
     raw.add_argument(prefix + "raw-layout", help="interleaved")
 
 
+def _raw(args, side=""):
+    prefix = f"{side}_" if side else ""
+    fields = [getattr(args, prefix + "raw_" + key) for key in ("rate_hz", "channels", "format", "layout")]
+    return RawPCM(*fields) if any(value is not None for value in fields) else None
+
+
 @contextmanager
 def _selection(args, side=""):
     prefix = f"{side}_" if side else ""
-    fields = [getattr(args, prefix + "raw_" + key) for key in ("rate_hz", "channels", "format", "layout")]
-    raw = RawPCM(*fields) if any(value is not None for value in fields) else None
     # Label only this input's errors, including the final source check.
     with ExitStack() as stack:
         with on_side(side.upper()) if side else nullcontext():
-            source = stack.enter_context(open_audio(getattr(args, side or "path"), raw=raw))
+            source = stack.enter_context(open_audio(getattr(args, side or "path"), raw=_raw(args, side)))
             selection = source.select(
                 start_frame=getattr(args, prefix + "start_frame"),
                 stop_frame=getattr(args, prefix + "stop_frame"),
@@ -215,6 +226,46 @@ def _record(args):
     return payload
 
 
+def _experiment_options(commands):
+    group = commands.add_parser("experiment", help="Plan checks or prepare offline stimuli",
+                                allow_abbrev=False)
+    actions = group.add_subparsers(dest="action", required=True)
+    for action in ("plan", "show"):
+        cmd = actions.add_parser(action, allow_abbrev=False)
+        cmd.add_argument("document", metavar="REQUEST.json" if action == "plan" else "PLAN.json")
+        cmd.add_argument("--investigation", metavar="RECORD.json")
+        cmd.add_argument("--full", action="store_true", help="Print the complete plan")
+        if action == "plan":
+            cmd.add_argument("--output", metavar="NEW.json")
+    generate = actions.add_parser("generate", allow_abbrev=False)
+    choice = generate.add_mutually_exclusive_group(required=True)
+    choice.add_argument("--plan", metavar="PLAN.json")
+    choice.add_argument("--recipe", metavar="RECIPE.json")
+    generate.add_argument("--output-dir", required=True, help="New directory for WAVs and manifest")
+    generate.add_argument("--source", metavar="PATH")
+    _raw_options(generate)
+
+
+def _experiment(args):
+    if args.action == "generate":
+        request = ExperimentPlan.load(args.plan) if args.plan is not None else read_document(args.recipe)
+        return strict_json(generate_stimuli(request, args.output_dir, source=args.source, raw=_raw(args)))
+    record = InvestigationRecord.load(args.investigation) if args.investigation is not None else None
+    if args.action == "plan":
+        plan = ExperimentPlan.create(read_document(args.document), investigation=record)
+    else:
+        plan = ExperimentPlan.load(args.document)
+    result = plan.to_dict() if args.full else plan.summary()
+    if record is not None:
+        link = plan.check_record(record)
+        if not args.full:
+            result["investigation"] = link
+    payload = strict_json(result)
+    if args.action == "plan" and args.output is not None:
+        plan.save(args.output)
+    return payload
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="audio-investigation")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -280,6 +331,7 @@ def main(argv=None):
     )
     _comparison_options(comparison)
     _record_options(commands)
+    _experiment_options(commands)
     # argparse treats a separate -inf as an option. Keep non-finite values
     # on the same validation path as other numeric arguments.
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -302,6 +354,8 @@ def main(argv=None):
         with memory_guard("recording access"):
             if args.command == "investigation":
                 payload = _record(args)
+            elif args.command == "experiment":
+                payload = _experiment(args)
             else:
                 payload = _comparison(args) if args.command == "compare" else _single(args)
     except AudioError as exc:

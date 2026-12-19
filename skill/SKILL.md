@@ -3,7 +3,8 @@ name: audio-investigation
 description: >-
   Listen to supplied recordings, measure levels and loudness, investigate
   artifacts or spectra, compare takes, plot a passage or save a transformed
-  copy. Also use for concealed listening and continuation of listening runs.
+  copy. Plan offline audio experiments and prepare test signals or controlled
+  variants. Also use for concealed listening and continuation of listening runs.
   Scope is recording content. Exclude software, hardware setup and log review.
 ---
 
@@ -16,7 +17,8 @@ files or diagnostic examples. Clarify an unknown role without requesting
 a key.
 
 - For concealed clips or pairs, start with [concealed listening](references/pairs.md).
-  Keep investigation records and diagnostic history outside the pass.
+  Keep investigation records, plans, intervention keys and diagnostic history
+  outside the pass.
   Only the coordinator opens the trial preparation and review guide. A listener
   uses the neutral prompt and opaque references, even after a failure.
 - For any continuation, interruption or budget hold, follow
@@ -58,6 +60,9 @@ feasible. Disclose prior clues and label prompted passes.
   [investigation](references/investigation.md). Open saved history only
   for an explicitly requested sighted review. Keep direct measurements,
   plots and short impressions on their own routes.
+- For an offline test plan, stimulus or controlled variant, use
+  [experiments](references/experiments.md). Planning alone stops before
+  generation or testing. A direct signal request needs no investigation.
 - For clicks, gaps, ringing or possible repeats, use
   [event candidates](references/artifacts.md). Check the original samples.
 - For a whine, harmonics, background density or possible aliasing, use
@@ -69,7 +74,7 @@ feasible. Disclose prior clues and label prompted passes.
 
 ## Stop and report
 
-For file work alone, skip listening, preparation, ledgers and checkpoints.
+For file work alone, skip listening, listening copies, ledgers and checkpoints.
 Only claim listening after an identifiable complete audio result and saved
 matching answer. Share one private conversation ledger across runs and
 compaction. Include user audio and other tools' audio in context.
