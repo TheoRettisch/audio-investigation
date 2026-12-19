@@ -75,7 +75,7 @@ competing explanations. No trial values belong in this declaration.
 
 | Declaration | Required content |
 | --- | --- |
-| Check | Stable ID, condition, target, method, settings and required support. For numerical work include metric, unit, ordered channels or pair, timing basis, frame intervals and applicable band or window support. Before files exist use named input roles and explicit prerequisites. |
+| Check | Stable ID, condition, target, method, settings and required support. Name ordered input roles for recording checks and declare prerequisites. For numerical work include metric, unit, ordered channels or pair, timing basis, frame intervals and applicable band or window support. |
 | Criterion | Stable ID, check ID, prediction ID, acceptable outcome, required control IDs or a reason none applies. One check may have several criteria per prediction. |
 | Control | Stable ID and its own check, acceptable outcome, prerequisite control IDs and rationale. Resolve the whole dependency graph. Reject unknown IDs, cycles and use of the target as its own independent control. Describe unavailable material as a prerequisite. |
 | Prior knowledge | For each prediction, method and outcome separately retain `before_check`, `after_result` or `unknown`, prior clues and any attribution. Preserve imported history. Saving a plan cannot establish when a result became known. |
@@ -97,7 +97,45 @@ when the two frame scales are known to coincide. Validate again against
 actual inputs before evaluation. Keep the association search tolerance
 in the method settings.
 
-For example, one original-grid marker check on equal 48 kHz sources
+#### Declare the inputs for a trial
+
+Give each required recording a role ID. Reference that ID from every
+check using it, including indirect controls. Declare shared timing
+origins and any known source or recipe member constraints. For example,
+the lead and late checks both use the ordered roles `reference` and
+`affected` on common origins. Each specifies its own marker interval.
+Use a distinct role for a separate baseline. Changing a source label
+does not create another role. Within a trial reject incompatible
+constraints on one role. Repeated trials can supply different pairs.
+Include the roles, constraints and ordered references in the plan
+fingerprint. Planning needs no paths or observed values.
+
+#### Select equivalent checks together
+
+Before filtering, use the complete declarations to group prediction
+checks for each trial by the following measurement properties.
+
+- Same conditions, ordered input roles and intended target, including
+  the native selections, ordered channels or pair and marker or band.
+- Same metric, method, effective measurement settings, timing basis,
+  transforms and measured scope, including window support as applicable.
+
+Resolve shared references and defaults. Ignore local names, check IDs,
+preview limits, output units and frame domains, acceptance limits,
+prediction IDs and control lists when comparing measurement identity.
+Keep all these declarations for evaluation. Two conversions of one
+displacement still use one measurement. Distinct markers, measurement
+methods or genuinely different conditions remain separately selectable.
+
+Allow separate check IDs for one measurement. Reject a partial selection
+with the missing check IDs before evaluation. Resolve every selected
+criterion and its transitive controls, including checks needed solely
+as prerequisites. Keep unrelated checks optional. Recompute membership
+on load and have verification check it again against actual bindings.
+
+#### Example of a shared marker
+
+One original-grid marker check on equal 48 kHz sources
 uses an 11 ms association search. Its mute criterion requires exactly
 0 frames and its deletion criterion exactly −480. Both require the
 same `common_lead` control measuring a different marker with an exact
@@ -124,6 +162,8 @@ Resolving `late` returns the complete list of prediction and criterion
 IDs, each with its own prerequisites. Share the `common_lead` definition
 without merging the criteria. The verifier can thus recover every
 dependent use even when the analyst assesses just one prediction.
+If the same declaration is split into `late_mute` and `late_delete`,
+both must be selected together. An unrelated zero count remains optional.
 
 ### 2. Use one Python implementation from both entry points
 

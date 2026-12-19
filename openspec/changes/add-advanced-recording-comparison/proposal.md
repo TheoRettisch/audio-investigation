@@ -18,7 +18,9 @@ both occur and one whole-frame shift cannot align the recordings.
   channels together. Preserve the unmodified comparison, show which
   material established timing and trace residuals, event matches and
   corrected waveform or spectrogram plots to both originals. Distinguish
-  displacement in A time from displacement in native B frames.
+  displacement in A time from displacement in native B frames. Preserve
+  existing comparison IDs and identify equivalent measurements across
+  event preview limits.
 - Compare phase and magnitude-squared coherence by frequency on mapped
   channels, including two channels of one recording. Identify the timing
   assumption, usable band and effective support. Check how much each

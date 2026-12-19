@@ -12,6 +12,7 @@ failure. Focus new coverage on record behavior and caller bindings.
 - [ ] 1.3 Add attributed reports, historical listening citations, evidence gaps and reasoned links to predictions. Check that one observation can support one prediction and contradict another.
 - [ ] 1.4 Bind [controlled trials](design.md#preserve-controls-when-assessing-an-observation) as complete sets. Round-trip a failed lead and unresolved indirect control with only mute assessed. Reject missing membership, inconsistent validity and bare or relabeled support for deletion. Verify independent uses remain eligible and document the link format.
 - [ ] 1.5 Implement supersession, requested and achieved depth, scoped conclusions and pending review. Verify that a changed reference preserves the old links, a later contradiction remains visible until addressed and a control alone cannot establish cause for another target. Document how to read an unresolved assessment.
+- [ ] 1.6 Preserve [trial input roles](design.md#bind-recording-roles-within-a-trial) for targets and controls. Reject a different affected source in an indirect control on update and a conflicting saved assignment on load. Allow distinct marker intervals on one pair and a separately declared baseline.
 
 ## 2. Capture selected findings
 
@@ -20,6 +21,7 @@ failure. Focus new coverage on record behavior and caller bindings.
 - [ ] 2.3 Resolve comparison timing, residuals and event associations against the requested pair and basis. Check asymmetric crops, both source maps and an explicitly unavailable fit recorded as a gap. Reject the same residual selector on an estimate-only result. Confirm no fallback to another view and retain model details for supported corrected views.
 - [ ] 2.4 Extend the selector checks using existing competing-impulse and short-scan cases. Bind one-sided A and B statuses to gaps. Reject an invented partner, wrong scan, omitted association without a declared gap and incomplete matched identity. Verify either starting side preserves the same signed match.
 - [ ] 2.5 Document the supported selectors and limitations in `toolkit/README.md`. Check the examples against completed results and their JSON summaries, including the distinction between an unavailable measurement and an invalid selector.
+- [ ] 2.6 Recover [trial dependencies](design.md#recover-dependencies-on-reuse) across revision 6 previews. Reopen after assessing only mute at limit 10. Select the same marker from B at limit 20 and reject bare support for deletion. Preserve both IDs on a valid citation and reject a wrong parent or conflicting value.
 
 ## 3. Recheck evidence and expose the Python API
 
@@ -27,7 +29,7 @@ failure. Focus new coverage on record behavior and caller bindings.
 - [ ] 3.2 Follow [direct and indirect citations](design.md#3-separate-reading-history-from-reusing-evidence) through required controls before accepting an assessment or conclusion. Replace B at the same path and verify a conclusion using an earlier A/B assessment fails, a separate A-only update succeeds and an unrelated note needs no recordings.
 - [ ] 3.3 Expose `InvestigationRecord` creation, loading, extension, summary and full snapshots. Check that inspection with inaccessible originals preserves prior limits, reports checks outstanding and follows no embedded paths. Confirm caller mutations cannot change saved history or an earlier snapshot.
 - [ ] 3.4 Add explicit local export using staged publication. Exercise a failed source close and a destination claimed during export. Check no partial record, overwrite or success result escapes. Run the existing detail publication checks and verify a documented Python round trip in `toolkit/README.md`.
-- [ ] 3.5 Define the optional v1 [preparation links](design.md#recheck-an-intervention-cited-by-a-trial) for target and control uses. Reject unvalidated relationship claims while preserving ordinary file observations. The verification increment supplies manifest validation and reuse checks.
+- [ ] 3.5 Round-trip optional v1 [preparation links](design.md#preserve-preparation-history) on target and control uses as history without external files. Reject unvalidated direct and indirect claims while preserving ordinary file observations. Leave manifest validation and dependent reuse to verification.
 
 ## 4. Support the same workflow through the CLI
 

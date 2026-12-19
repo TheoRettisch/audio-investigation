@@ -16,7 +16,9 @@ and a later timing marker.
 - Give each numerical prediction its own limits on a named measurement.
   Preserve every prediction's control dependencies on a shared check,
   units, coverage and prior knowledge in a form the verifier can use
-  directly. Allow qualitative checks as well.
+  directly. Name shared input roles across targets and controls. Keep
+  equivalent checks together when selecting a subset, even under
+  different check IDs. Allow qualitative checks as well.
 - Offer reproducible tones, sweeps, noise, bursts, impulses and channel
   markers through the installed Python toolkit and thin CLI. A caller
   can request a stimulus on its own or prepare materials for a saved plan.

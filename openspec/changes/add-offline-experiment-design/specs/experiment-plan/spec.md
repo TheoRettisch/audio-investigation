@@ -54,6 +54,36 @@ bindings in the plan identity for use without interpreting prose.
 - **THEN** the plan requires the native A or B frame domain and changing it changes the plan identity
 - **AND** a seconds criterion uses elapsed A time
 
+### Requirement: Declare shared recording roles
+
+The plan SHALL identify ordered input roles for recording measurements
+and their controls, including when files are unavailable. Reuse a role
+for the same required input within a trial. Declare separate roles
+for independent material. Preserve role assignments, common timeline
+constraints and check-specific scopes in the plan identity.
+
+#### Scenario: An earlier marker tests timing on the affected pair
+
+- **WHEN** a caller plans lead and late measurements on the same pair and a baseline on a separate recording
+- **THEN** both measurements require the same ordered reference and affected roles at their own intervals and the baseline identifies its own role
+- **AND** conflicting assignments of one role to different planned variants in the same trial prevent issuing the plan
+
+### Requirement: Keep equivalent checks together for selection
+
+The plan SHALL identify all prediction checks for the same measurement
+under the same trial conditions before any subset is selected. Preserve
+each check, prediction, criterion and control dependency. Differences
+in names, presentation, reporting units or acceptance rules alone
+SHALL NOT split that set. An explicit selection must include the
+entire set or leave it out.
+
+#### Scenario: Two check IDs refer to one marker
+
+- **GIVEN** separate `late_mute` and `late_delete` declarations for the same late marker on the same pair with the same search settings
+- **WHEN** the saved plan is reopened and a caller selects only `late_mute`
+- **THEN** selection fails identifying the missing `late_delete` check
+- **AND** selecting both retains their separate criteria and shared lead without requiring an unrelated zero count
+
 ### Requirement: Declare control dependencies before testing
 
 Each criterion SHALL name its required controls or state why none

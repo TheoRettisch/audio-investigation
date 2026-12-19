@@ -40,6 +40,21 @@ Never infer a numerical threshold from prose or a measured outcome.
 - **WHEN** a plan contains its own predictions and the caller supplies the requested measurements and sources
 - **THEN** the toolkit evaluates the checks without requiring an investigation record or a generated stimulus
 
+### Requirement: Check the entire selection before evaluation
+
+The verifier SHALL resolve equivalent prediction checks from the full
+declarations before filtering by check ID. Reject a partial set even
+when equivalence emerges only after resolving input aliases. Preserve
+each selected check's criteria and all prerequisites in the expected
+trial membership. Keep unrelated exclusions explicit.
+
+#### Scenario: An excluded check uses the same marker
+
+- **GIVEN** separate mute and deletion checks on the same measurement under the same conditions, both requiring the lead
+- **WHEN** a caller requests only the mute check
+- **THEN** the request fails identifying the missing deletion check before publishing a report
+- **AND** selecting both while omitting an independent check retains both rows and their lead even if only mute is later assessed
+
 ### Requirement: Use the same declarations for direct and planned checks
 
 The verifier SHALL accept the experiment plan's criterion and control
@@ -54,6 +69,13 @@ attributed review.
 - **THEN** the numerical outcomes agree and the report distinguishes separately supplied criteria from those bound to a plan
 - **AND** a missing required dependency fails validation on either route
 - **AND** reusing a recorded trial directly cannot discard a required control by renaming the target observation
+
+#### Scenario: A direct retry requests more event examples
+
+- **GIVEN** a failed timing control on a recorded marker measured at preview limit 10
+- **WHEN** a direct check uses the identical marker at limit 20 with a new comparison ID
+- **THEN** supplying the same control retains the invalid trial and omitting it fails validation
+- **AND** using the second preview as an independent control for the first fails
 
 ### Requirement: Keep prediction history stable across revisions
 
@@ -101,6 +123,27 @@ NOT stand in for a measurement of the predicted effect.
 - **THEN** the changed identity blocks its association even when the manifest still gives the expected edit bounds
 - **AND** the original report remains readable and a separate check on unchanged material can proceed
 
+### Requirement: Bind each recording role once per trial
+
+For planned and direct checks the verifier SHALL resolve each required
+recording role consistently across all targets and transitive controls
+of a trial. Check each observation against its ordered inputs, shared
+origins and declared scope. Preserve the resolved assignments in reports
+and cited record entries. Reject conflicting bindings before evaluation.
+Keep explicit gaps distinct from conflicts.
+
+#### Scenario: A different comparison has a passing lead
+
+- **GIVEN** A/B1 has a −480-frame marker and +2-frame lead while A/B2 has a zero-shift lead
+- **WHEN** a request combines the A/B1 marker with the A/B2 lead for the same reference and affected roles
+- **THEN** the verifier identifies the conflicting affected role and publishes no report even if both comparisons pass individual source checks
+- **AND** using the actual A/B1 lead produces an invalid trial with the measured marker still visible
+
+#### Scenario: A separate recording is intentional
+
+- **WHEN** a trial declares a distinct baseline role and a different trial supplies another pair for the same role names
+- **THEN** the separate baseline and the second trial are eligible under their own bindings without changing the first pair
+
 ### Requirement: Verify prepared relationships on citation and reuse
 
 For each claim relying on a prepared intervention the toolkit SHALL
@@ -117,12 +160,6 @@ historical inspection and independent file measurements available.
 - **WHEN** a caller supplies a manifest and control for another preparation that produced an identical muted file
 - **THEN** the association fails even if the variant ID and edit bounds agree
 - **AND** the correctly bound files may move together without changing the relationship
-
-#### Scenario: An intervention is cited indirectly
-
-- **WHEN** a new conclusion uses a saved assessment whose required control relies on a prepared variant
-- **THEN** the record checks the bound manifest and contributing files even without the original report
-- **AND** a missing manifest blocks that conclusion while the earlier assessment remains readable
 
 ### Requirement: Identify the clock of an event displacement
 
@@ -180,7 +217,7 @@ only inconclusive links.
 - **GIVEN** the same −480-frame observation tests mute and deletion in one trial and both criteria require a lead that failed
 - **WHEN** an analyst cites just the mute row and reopens the record without the report
 - **THEN** the unassessed deletion entry retains its own criterion and failed lead, preventing marker-only support or a direct retry omitting that control
-- **AND** an incomplete set of observation or prerequisite bindings rejects the entire citation
+- **AND** an incomplete set of observation or prerequisite bindings or a changed trial role rejects the entire citation
 - **AND** another criterion with independent satisfied requirements retains its own validity
 
 ### Requirement: Compare numerical observations against explicit limits

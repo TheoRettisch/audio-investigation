@@ -37,7 +37,7 @@ verdict would lose contrary evidence and the analyst's rationale.
 
 | Input | Resolution |
 | --- | --- |
-| Plan | Resolve all prediction-specific criteria of each selected check and all their controls. Include every check by default. List exclusions for an explicit subset of checks. A subset cannot drop a criterion within a check or any prerequisite. A standalone plan can use new result summaries alone. |
+| Plan | Include every check by default. Validate an explicit subset against the full plan, retain every criterion and prerequisite for the selection and list exclusions. A standalone plan can use new result summaries alone. |
 | Direct | Select the hypothesis and exact prediction entry in a supplied record. Use its conditions and prior knowledge. Name the observation method, target, required support and criteria explicitly where the prediction is descriptive. No plan is required. |
 
 Bind the complete plan fingerprint or record snapshot, selected IDs,
@@ -56,10 +56,33 @@ for both routes. Validate the same fields, units, dependencies and
 prior knowledge before binding trial observations. Keep plan-defined
 criteria immutable, including their control links and frame domains.
 For a direct check retain any structured constraints in the record.
-When reusing a recorded trial, resolve its controls even if a caller
-supplies the same measurement under a new name. Reject attempts to
-remove prerequisites from that trial. Keep a revised test separate.
-Without the plan a newly entered limit cannot inherit plan provenance.
+When reusing a recorded trial, recover its membership and controls
+even if a caller supplies the same measurement under a new name or
+preview limit. Reject attempts to remove prerequisites from that trial.
+Keep a revised test separate. Without the plan a newly entered limit
+cannot inherit plan provenance.
+
+#### Resolve the full set before filtering
+
+Apply the plan's [selection rule](../add-offline-experiment-design/design.md#select-equivalent-checks-together)
+to all declared prediction checks for each trial before considering
+requested IDs. A selection containing `late_mute` alone fails if
+`late_delete` measures the same marker under the same conditions.
+Name every missing member. Preserve distinct limits, units, domains
+and validity rules. Include all prerequisite chains automatically.
+Leave unrelated checks out when requested.
+
+Repeat the grouping against resolved role assignments before evaluating
+any values. Resolve aliases for potentially equivalent declarations
+even across the selection boundary. Reject an ambiguous split or one
+exposed by actual bindings. This requires no measurements for excluded
+checks. Retain the expected check, condition, prediction and criterion
+IDs for each trial and target in the report, independently of produced
+rows. A direct request uses its declarations and any recorded trial
+bindings. It need not reconstruct an unavailable plan or reassess other
+predictions to preserve their recorded dependencies.
+
+#### Check the original prediction history
 
 When a plan imports predictions, check the exact record snapshot
 referenced by the plan before combining it with later history. For a
@@ -82,6 +105,30 @@ Keep trial and evidence IDs distinct. Resolve repeated references once
 and retain all uses. Avoid arbitrary JSON paths, handwritten numerical
 substitutes, code or command strings.
 
+#### Resolve input roles
+
+Use the [declared roles](../add-offline-experiment-design/design.md#declare-the-inputs-for-a-trial)
+on both routes. Each trial maps each observed role ID to one source
+label. Resolve the label to its full path-independent identity and
+interpretation. Compare identities across labels when checking for
+aliases. Preserve separate labels and check each contributing source.
+Check known constraints and any saved assignments. Apply the same map
+to every selected check and transitive control, including observations
+from different results. Check ordered inputs, common timeline origins
+and the individual intervals, channels and views required by each use.
+An explicit gap can leave an input unobserved. It cannot replace a
+conflicting binding with an unresolved outcome.
+
+Require the late marker and its lead to use the same `reference` and
+`affected` sources. A marker from A/B1 and lead from A/B2 conflict
+even when both pairs have the same rates, channels and durations.
+Reject the request before evaluation and identify the trial, role
+and conflicting uses. A separate baseline uses a distinct declared
+role. Resolve another trial independently. Preserve the role map,
+source identities and ordered uses in the report and [record trial](../add-scientific-investigation/design.md#bind-recording-roles-within-a-trial).
+
+#### Select the measurement
+
 | Evidence | First numerical checks |
 | --- | --- |
 | [Analysis](../../../toolkit/src/audio_investigation/_statistics.py) | Per-channel peak and RMS in linear FS and exact zero count in frames over the declared selection. |
@@ -98,6 +145,15 @@ out-of-overlap association. Its displacement is inconclusive and a
 required control depending on it is unresolved unless a prerequisite failed.
 Reject a guessed partner and distinguish an omitted example from a
 reported non-match.
+
+Validate each comparison ID, fingerprint and selector against its own
+parent. Use the record's [reuse rules](../add-scientific-investigation/design.md#recover-dependencies-on-reuse)
+and [measurement equivalence](../add-advanced-recording-comparison/design.md#recognize-a-measurement-across-previews)
+for trial lookup, grouping, self-control checks and citation. The same
+matched event in revision 6 previews of 10 and 20 examples is one
+observation even with different parent IDs. Preserve both citations
+when supplied. Reject conflicting values. A preview change cannot
+establish a revised measurement or fresh evidence.
 
 For matched events use the exact signed displacement Δ in elapsed A
 seconds on the named timing basis. Positive means B is late. With
@@ -151,7 +207,11 @@ original recorded passage, recheck that source and its selection too.
 Never follow a locator in the manifest.
 
 Save the selected binding and source labels on each affected report
-use. On citation copy them into the corresponding record trial entry
+use. Check them against the trial's role assignments. This increment
+adds [validation on record updates](specs/investigation-record/spec.md)
+to the existing v1 history links. Validate on first use, including a
+new claim without a report. On citation copy the validated links and
+role assignments into the corresponding record trial entry
 without modifying the original observation. At that point and on
 each later use in verification, assessment or conclusion, resolve
 the explicitly supplied manifest by name, compare its fingerprint
@@ -218,8 +278,8 @@ completed ones.
 
 #### Cite a verified trial in a record
 
-Give every report row a stable ID. Retain the expected row membership
-from the resolved trial declarations. For an explicit assessment
+Give every report row a stable ID. Retain the [expected membership](#resolve-the-full-set-before-filtering)
+from the complete selection across check IDs. For an explicit assessment
 pass the full report through `results` or
 `investigation extend --result NAME JSON`. Name the input, fingerprint
 and assessed row. Supply observation and gap bindings for the entire
@@ -228,10 +288,12 @@ set described below.
 1. Resolve **all** rows sharing the trial and target observation from
    the full report, across predictions and criteria. Match the underlying
    source identities, scope, method and normalized selector even across
-   aliases. Verify membership against the declarations. Do not select
+   aliases and display changes. Verify membership against the declarations,
+   including equivalent checks with different IDs. Do not select
    dependencies from the summary or the analyst's assessment list.
 2. Validate every member's prediction history, check, condition, criterion,
-   target and complete prerequisite chain against record entries.
+   target, ordered role assignments and complete prerequisite chain
+   against record entries. Reject any substitution on an indirect control.
    Require unique matches for selectors, values or gaps, units, methods,
    support and provenance. A report or fingerprint alone supplies no
    observations. Recheck recordings and [prepared relationships](#bind-prepared-material).

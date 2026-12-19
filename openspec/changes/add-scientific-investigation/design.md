@@ -50,7 +50,7 @@ No automatic merges.
 | Hypothesis | An explanation, mechanism if known, conditions and alternatives. Include measurement or playback artifacts when plausible. |
 | Prediction | One hypothesis ID, observable outcome, comparison conditions, what would count against it and prior knowledge (`before_check`, `after_result` or `unknown`). Identify prior clues. |
 | Observation | A selected toolkit finding, attributed report, sighted listening citation or evidence gap with provenance and conditions. Preserve known limits or the reason a check is unusable. |
-| Trial | A prediction's use of a target observation for a particular check, condition and criterion. Retain its controls, evidence, validity, any preparation links and verification citation. Group all uses of the same target in the trial. |
+| Trial | A prediction's use of a target observation for a particular check, condition and criterion. Retain input roles, controls, evidence, validity, any preparation links and verification citation. Group all uses of the same target in the trial. |
 | Assessment | One hypothesis and its prediction links. For each give the observation ID, applicable trial entry ID, `supports`, `contradicts` or `inconclusive`, and why. Include the analyst's current reading and remaining uncertainty. |
 | Conclusion | Relevant assessment IDs, achieved depth, scope, decision, alternative explanations, unresolved questions, stop reason and useful next check where applicable. |
 
@@ -78,10 +78,29 @@ duplicates and self-controls. Assess only the entries explicitly chosen.
 
 For manual trials the analyst declares the uses. For a [report
 citation](../add-hypothesis-verification/design.md#cite-a-verified-trial-in-a-record)
-the verifier supplies the complete membership, report fingerprint and
-original trial and row IDs. Reuse an identical set on a later citation.
-A simple observation with no applicable trial can be cited directly
-with a reason.
+the verifier supplies the complete membership across check IDs, report
+fingerprint and original trial and row IDs. Reuse an identical set on
+a later citation. A simple observation with no applicable trial can be
+cited directly with a reason.
+
+#### Bind recording roles within a trial
+
+For each trial declare the roles required by its target and controls.
+For each measured use map its ordered inputs to these roles. Retain
+the role, source label, full path-independent identity and interpretation
+with the trial. Resolve each role once across all entries, including
+indirect controls and entries added in later revisions. Validate the
+saved assignments against the observations on load and update. Recheck
+contributing files on use. A gap can leave an input unobserved.
+
+For instance, `reference` and `affected` identify the same ordered pair
+at the lead and late markers. Their measurement intervals differ.
+Check the declared intervals, channels and common timing origins on each
+use. A different recording under a new label cannot fill `affected` for
+the lead. A separate baseline needs its own declared role. Another
+trial may bind those roles anew without changing earlier assignments.
+
+#### Recover dependencies on reuse
 
 Derive validity separately for each entry on update, load and reuse.
 Any failed prerequisite makes that use `invalid`. Otherwise an unresolved
@@ -92,9 +111,11 @@ verification rows. Apply the same restriction to conclusions relying on
 the link. Check unassessed entries too. Never accept a bare observation,
 a renamed copy or a fingerprint in place of its recorded trial for the
 same prediction and conditions. Match the underlying source, scope,
-method, result selector and condition independently of local labels.
-Changing a blocked use requires an explicit revision with new evidence
-or changed conditions. Preserve independent uses of the same observation.
+method, measurement settings, selector and condition independently of
+local labels, trial IDs and presentation choices. Reject a control that
+is the target measurement under another name or preview. Changing a
+blocked use requires an explicit revision with new evidence or changed
+conditions. Preserve independent uses of the same observation.
 
 #### Preserve revisions and scope
 
@@ -140,6 +161,15 @@ on that side, checking the scan against the corresponding input. For
 `matched` require the other scan ID and key too. Validate both anchors
 and the exact signed delta. Normalize either starting side to the same
 ordered A/B match for reuse.
+
+Preserve each comparison ID, result fingerprint and original selector
+as provenance. After validating each separately, apply the [measurement
+equivalence rules](../add-advanced-recording-comparison/design.md#recognize-a-measurement-across-previews)
+to fixed and extended comparisons. A revision 6 rerun changing only
+`--limit` retains the same trial dependencies even with a new ID.
+Retain a later citation alongside the earlier one. Reject a mismatched
+parent ID or a conflicting value for equivalent evidence. Keep changes
+to the search tolerance, timing basis or selected pair distinguishable.
 
 For `ambiguous`, `unsupported`, `unmatched`, `truncated` or
 `out_of_overlap` require only the originating event. Capture a
@@ -223,20 +253,20 @@ recording under a new label.
    an independent update proceed separately. Show check results for
    this operation only. Reopening never inherits a current match.
 
-#### Recheck an intervention cited by a trial
+#### Preserve preparation history
 
-Reserve optional preparation links in v1 for the [verifier's manifest
-checks](../add-hypothesis-verification/design.md#bind-prepared-material).
-Attach a link to each target or control use that depends on a variant
-relationship. Preserve the [manifest binding](../add-offline-experiment-design/design.md#identify-a-prepared-intervention)
-and record source labels, even if the original observation describes
-only the variant WAV. A later assessment or conclusion using the
-relationship requires the matching manifest and its contributing
-sources again. A missing or conflicting input blocks the update.
-Inspection and independent file facts need no preparation evidence.
-Never drop a saved link by relabeling a dependent use as a file fact.
-Until the verifier supplies this validation, reject claims requiring
-these links. The initial record workflow needs no generator.
+Define optional v1 links for each target or control use that depends
+on a prepared relationship. Preserve the [manifest binding](../add-offline-experiment-design/design.md#identify-a-prepared-intervention)
+and record source labels even when the observation describes only the
+variant WAV. Treat the preparation as part of the conditions of that
+use. Validate the saved structure and references on load. Preserve
+them on export without opening a manifest or audio file.
+
+This increment has no manifest validator. Reject new dependent claims,
+including indirect conclusions, until the [verification increment](../add-hypothesis-verification/specs/investigation-record/spec.md)
+can validate them in the current operation. A saved success or a new
+label cannot confer validation. Allow independent file facts and
+unrelated updates. The initial record workflow needs no generator.
 
 ### 4. Share a small interface across Python and the CLI
 
@@ -251,7 +281,6 @@ encode nested links or supply one switch per evidence field.
 | `InvestigationRecord.load(path)` and `record.summary()` | `show RECORD.json` |
 | `record.to_dict()` | `--full` on create, show or extend |
 | `record.extend(update, results=..., sources=...)` | `extend RECORD.json UPDATE.json` with repeated `--result NAME JSON`, `--source ID PATH` and `--raw ID RATE CHANNELS FORMAT LAYOUT` as needed |
-| With verification, `record.extend(..., manifests=...)` | Add repeated `--manifest NAME FILE` for claims relying on prepared interventions |
 | `record.save(path)` | Optional `--output NEW.json` on create or extend |
 
 For example, given an existing prediction about a mute, the following

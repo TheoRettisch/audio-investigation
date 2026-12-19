@@ -24,6 +24,7 @@ new failure, keeping the longer 12-second case for integration.
 - [ ] 3.2 Implement the [corrected paired measurements](specs/recording-comparison/spec.md) using the common reader. Confirm a moved marker survives beside an unchanged channel, an unrelated target stays weak and both native and converted zero-shift views remain intact. Document the Python timing example and verify its two source positions.
 - [ ] 3.3 Carry the map through gain matching and native spectral comparisons. Check a loud neighbor just outside the gain reference, insufficient filter support, preservation of the unscaled result and explicit limitations on native spectral deltas across unequal elapsed durations.
 - [ ] 3.4 Map original detections and both directions of the eligible-anchor search into A time. Verify the exact A and B frame displacements for the +24 B-frame case at 0.5 and 0.4999 ms independently of fit error. Check a truncated event retains its side, scan and key without a displacement. Reuse the existing scan, ambiguity and display-limit checks.
+- [ ] 3.5 Document [measurement equivalence](design.md#recognize-a-measurement-across-previews). Extend the existing event limit check to verify distinct revision 6 IDs while preserving common examples and counts. Check extended IDs ignore preview size and a different search tolerance remains distinguishable.
 
 ## 4. Measure phase and coherence
 

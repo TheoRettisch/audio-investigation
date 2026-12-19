@@ -35,8 +35,16 @@ planned checks without a project, Codex or a running service.
 
 - **WHEN** a report on a prepared intervention is cited in a record and later used through an assessment without the report
 - **THEN** both interfaces recheck the saved relationship using explicit named manifests and source inputs
+- **AND** matching inputs allow the dependent conclusion after the record crosses interfaces
 - **AND** a different preparation yielding identical variant bytes cannot substitute for the recorded control or map
 - **AND** inspecting the saved history requires neither manifests nor audio
+
+#### Scenario: An otherwise valid control uses another affected recording
+
+- **GIVEN** a Python plan binding the lead and late checks to the same ordered roles
+- **WHEN** the CLI receives the marker from A/B1 and a passing lead from A/B2
+- **THEN** verification fails identifying the conflicting affected role without publishing a report
+- **AND** the A/B1 pair's own lead and marker can be checked together and the resolved roles survive citation and reopening in Python
 
 ### Requirement: Carry the tested conditions into later assessments
 
@@ -53,6 +61,14 @@ its control.
 - **WHEN** Python cites only the mute row of a CLI report with a failed lead and −480-frame marker and the exported record is inspected without the report
 - **THEN** deletion has no assessment but retains the failed lead and invalid trial binding, and an attempt to support deletion from the marker alone fails
 - **AND** the direct check agrees on validity while retaining the distinct origin of its limits
+
+#### Scenario: Separate check IDs and a larger preview
+
+- **GIVEN** separate mute and deletion checks on the same marker with a shared lead that moved two frames instead of zero
+- **WHEN** a caller requests only the mute check
+- **THEN** the CLI rejects the incomplete selection and identifies the missing deletion check
+- **AND** checking both with a comparison at limit 10 and assessing only mute preserves the unassessed deletion entry
+- **AND** after reopening, a Python retry using the same measurement at limit 20 with a different comparison ID cannot discard the failed lead or supply new support
 
 #### Scenario: A corrected event is checked on two native clocks
 

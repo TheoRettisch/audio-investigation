@@ -161,6 +161,36 @@ in dependent assessments and conclusions. Keep independent uses available.
 - **THEN** the trial remains unresolved with its reason and cannot support or contradict the prediction
 - **AND** deleting the control reference or marking the trial valid without supporting evidence fails validation
 
+### Requirement: Recover controlled observations across previews
+
+The record SHALL validate and retain each supplied result's identity
+and selector. Recover trial dependencies for the same prediction,
+conditions and measurement across presentation changes, including
+different comparison IDs caused by preview limits. Reject conflicting
+evidence. Preserve distinct measurement settings and earlier history.
+
+#### Scenario: A larger preview repeats a blocked marker
+
+- **GIVEN** a failed lead and an unassessed deletion entry for the −480-frame marker in a comparison with limit 10
+- **WHEN** a later assessment selects the same match from the other side using a comparison with limit 20 and a different ID
+- **THEN** the record rejects marker-only support for deletion and retains the original trial
+- **AND** an inconclusive citation can retain both results' provenance without counting the rerun as new evidence
+
+### Requirement: Preserve each trial's input roles
+
+The record SHALL bind each recording role to one source identity and
+interpretation per trial across all targets and direct and indirect
+controls. Preserve the role assignments and their uses on export.
+Check consistency on update, load and reuse. Allow separately declared
+roles for independent material and explicit gaps for missing evidence.
+
+#### Scenario: An assessment borrows a different pair's lead
+
+- **GIVEN** both marker and lead require the same reference and affected roles
+- **WHEN** the marker uses A and B1 but a required control uses A and B2 with a different affected source identity
+- **THEN** the record rejects the inconsistent trial even when both observations are individually valid
+- **AND** a later update cannot rebind the affected role by using another source label
+
 ### Requirement: Retain revisions and the limits of a conclusion
 
 A revision SHALL preserve prior entries, order and exact references.
@@ -238,17 +268,17 @@ NOT assert that an imported result was reproduced.
 
 ### Requirement: Preserve the origin of a prepared variant
 
-When a trial relies on a prepared intervention the record SHALL retain
-the manifest and recipe identities, applicable plan, control and variant
-identities, edit and relevant maps for targets and controls. Recheck
-these relationships against explicit inputs before relying on them
-again, including through an earlier assessment. Allow historical
-inspection without those inputs.
+For prepared target and control uses the record SHALL preserve the
+manifest and recipe identities, applicable plan, control and variant
+identities, edit, source labels and relevant maps. Allow inspection
+without external inputs. Reject new claims relying on a relationship
+that cannot be validated in the current operation.
 
-#### Scenario: An assessment relies on what a mute removed
+#### Scenario: Only the historical relationship is available
 
-- **WHEN** an analyst reopens a record with the muted file but lacks its required manifest or clean control
-- **THEN** inspection shows the saved relationship as historical and a new conclusion relying on that intervention fails
+- **WHEN** an analyst opens and exports a saved trial without access to preparation validation
+- **THEN** its preparation links survive inspection and export as history without opening referenced paths
+- **AND** a new claim about what the mute removed fails even if the caller supplies a saved assertion of validation
 - **AND** a separately checked measurement of the muted file alone remains usable
 
 ### Requirement: Reject inconsistent changes and protect saved records

@@ -67,6 +67,27 @@ Do not rescan interpolated samples as original evidence.
 - **THEN** the example retains its actual side, scan ID, candidate key, basis, pair and status without requiring a second detection
 - **AND** possible partner keys do not supply a measured displacement
 
+### Requirement: Recognize the same measurement across previews
+
+The toolkit SHALL preserve each comparison's own identity and expose
+enough context to recognize the same measurement across display limits.
+Use the ordered sources and selections, pair, basis, maps, support,
+measurement method, effective measurement settings and selected quantity
+or event identities. Presentation choices SHALL NOT change that
+equivalence. Preserve existing identity rules for existing requests.
+
+#### Scenario: Two previews contain the same marker
+
+- **WHEN** a revision 6 comparison with an 11 ms event search displays the same mutual match at limits 10 and 20
+- **THEN** the distinct original comparison IDs remain valid for their respective results and both identify equivalent marker evidence
+- **AND** changing the search tolerance or timing basis changes the measurement context even if the anchors agree
+
+#### Scenario: A corrected comparison has a larger preview
+
+- **WHEN** only the event example limit changes on a drift-corrected comparison
+- **THEN** the extended comparison ID and the measured associations remain the same
+- **AND** each result still identifies its own displayed and omitted examples
+
 ### Requirement: Distinguish native spectra from paired spectral measurements
 
 The toolkit SHALL preserve requested original spectra on their native

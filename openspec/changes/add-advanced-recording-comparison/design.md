@@ -59,6 +59,27 @@ retry under another model. Preserve the earlier views on valid requests
 with insufficient evidence. Use the existing error path for computation,
 resource and I/O failures.
 
+#### Recognize a measurement across previews
+
+Keep the comparison ID as provenance for its own result. In [revision
+6](../../../toolkit/src/audio_investigation/_comparison.py) it includes
+the event display limit, although the [association search](../../../toolkit/src/audio_investigation/_comparison_events.py)
+uses all detections. Changing `--limit 10` to `--limit 20` can therefore
+give the same match two comparison IDs. Keep this behavior for old calls.
+
+For reuse, validate each parent and its selector under its own revision
+first. Compare the selected measurements by ordered path-independent
+source identities and selections, channel pair, basis, applicable
+reference, transforms, maps and support, method revision, effective
+measurement settings and selected quantity. For event displacement
+include search tolerance, detector settings and both ordered scan IDs
+and keys for a match. Keep the actual side, scan and key for a one-sided
+result. Ignore top-level and nested scan limits, ranks, preview counts
+and destinations. Keep the parent comparison ID and result fingerprint
+for provenance only when comparing measurements across results. Reject
+conflicting values or statuses for the same measurement. An omitted
+example supplies no association to compare.
+
 ### 2. Carry one exact timing relation through every consumer
 
 For [alignment](specs/recording-alignment/spec.md), work on the existing

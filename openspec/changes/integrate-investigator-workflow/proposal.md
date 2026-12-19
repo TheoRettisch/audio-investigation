@@ -20,7 +20,9 @@ through a reproducible prediction check and a conclusion with clear limits.
   Preserve the prediction as originally recorded, both source timelines,
   the displacement clock, one-sided event gaps, contrary findings,
   preparation history and each prediction's controls through later
-  assessments, including when only one result was cited.
+  assessments, including when only one result was cited. Check trial
+  roles across interfaces and preserve dependencies when equivalent
+  checks use different IDs or the caller expands a preview.
 - Connect selected phase and coherence bins to investigation records and
   numerical checks. Compare phase across the angle wrap, retain the
   comparison's support limits and distinguish omitted from unavailable

@@ -79,14 +79,16 @@ Use the following installed walkthrough to expose errors at each handoff.
 1. In Python, use `InvestigationRecord.create` to capture a mute and a
    deletion as competing explanations. Record the predicted marker
    shifts, conditions and prior knowledge. Save the snapshot explicitly.
-2. Use `experiment plan --investigation` to bind a check to those
-   predictions and the exact snapshot. Bind both exact marker criteria
-   (0 and −480 frames) to the same zero-shift lead control using the
+2. Use `experiment plan --investigation` to bind the late marker to
+   both predictions and the exact snapshot. Give the marker and lead
+   the same ordered roles `reference` and `affected` with common origins.
+   Bind both exact marker criteria (0 and −480 frames) to the same
+   zero-shift lead control using the
    [shared declarations](../add-offline-experiment-design/design.md#share-criteria-and-controls-with-verification).
    Use `experiment generate --plan` in a new private directory.
    Retain the recipe, control, variant IDs, manifest and maps.
    The intervention key describes the edit. Measure the lead and late
-   marker with `compare CONTROL VARIANT --events --event-tolerance-ms 11`
+   marker with `compare CONTROL VARIANT --events --event-tolerance-ms 11 --limit 10`
    on the original basis. Select both scan IDs and keys for each mutual
    match. Use one-frame `analyze` levels at the predicted positions as
    independent sample checks only. They cannot supply `event_displacement`.
@@ -94,8 +96,10 @@ Use the following installed walkthrough to expose errors at each handoff.
    `verify check --plan … --record …` with the later revision and
    explicit sources and `--manifest edits DIR/manifest.json`. Check the
    original snapshot against the matching prefix of the validated
-   history. Preserve any superseding entry separately. Reproduce the
-   result with `verify_predictions`.
+   history. Bind each trial's roles to its clean control and named
+   variant and check those assignments through the lead. Preserve any
+   superseding entry separately. Reproduce the result with
+   `verify_predictions`.
 4. Inspect the exported report in Python. Repeat a selected check directly
    from the record with the same criteria and controls. Compare outcomes
    and distinguish newly supplied limits from plan-defined ones.
@@ -103,13 +107,38 @@ Use the following installed walkthrough to expose errors at each handoff.
    using `investigation extend --result NAME JSON` or the Python equivalent.
    Supply bindings for both predictions and all required controls.
    Reopen without the report. Both entries must survive with only mute
-   assessed. Repeat on a separate fixture with a two-frame lead shift.
-   Reject support for deletion from the −480-frame marker alone. Keep
-   independent checks and later unreviewed evidence visible.
+   assessed. Use the same manifest and contributing files for a later
+   conclusion through the assessment. Keep independent checks and later
+   unreviewed evidence visible.
 6. With a reported `unsupported` lead, select its actual side, scan ID
    and key within the comparison, pair and basis. Carry the reported
    gap into an unresolved control and inconclusive marker check.
    Neither a guessed partner nor an omitted preview can supply a match.
+
+#### Exercise the failed lead across interfaces
+
+Use separate 48 kHz fixtures without a generator or manifest. Give
+A/B1 a +2-frame lead shift and a −480-frame late marker. Use another
+affected recording B2 with zero lead shift and the same marker shift.
+Prepare a Python plan linked to the recorded predictions. Split the
+marker into [equivalent checks](../add-offline-experiment-design/design.md#select-equivalent-checks-together),
+`late_mute` and `late_delete`, sharing the lead. Include an independent
+zero count. Measure both pairs on the original grid with the same
+11 ms search and limit 10.
+
+1. Request only `late_mute` through the CLI. Require rejection naming
+   `late_delete`. Select both and omit an unrelated zero count. Supply
+   B2's passing lead with B1's marker. Require a conflicting `affected`
+   role and no report. Use both observations from A/B1 to obtain two
+   invalid rows with their own criteria.
+2. Assess only mute as inconclusive. Reopen in Python without the report
+   and confirm both entries retain the A/B1 roles and failed lead.
+   Repeat the A/B1 comparison at limit 20. Require distinct revision 6
+   IDs and the same [marker evidence](../add-advanced-recording-comparison/design.md#recognize-a-measurement-across-previews).
+   Reject marker-only support for deletion and a direct retry omitting
+   the lead. With the actual lead the retry remains invalid.
+
+#### Recheck evidence in both walkthroughs
 
 Follow the [record reuse rules](../add-scientific-investigation/design.md#3-separate-reading-history-from-reusing-evidence)
 for every contributing source, including controls and indirect citations.
@@ -241,7 +270,7 @@ below for the named fixtures only.
 | --- | --- |
 | Did the edit move? | Use the [12 s drift case](../add-advanced-recording-comparison/design.md#8-verify-with-independent-controls) with a separate pilot at 48 kHz. Recover +0.5 frame and +50 ppm within 0.05 frame and 0.5 ppm. At 1, 5 and 10 s require ≤0.1 frame map error. At 10 s expect +24.5 frames total. Request correction. Require unaffected interior residual RMS ≤0.05 × A RMS. A frame 470000 predicts B 470024. Trace B 470048 as +24 B frames within 0.1 frame. Check native A and B displacements against the actual map with its uncertainty. Reserve exact equality for the separate conversion check. With the 8-frame pilot jump or the conflicting periodic passage require no correction or dependent PNG. |
 | Do these channels stay in phase? | With 64 distinct 100 ms windows at 48 kHz and B = −0.5 A, require coherence within 1e−10 of unity and phase within 0.1° of a half turn in independently qualified bins. Check a selected bin from detail through both verification routes. For a 12-frame delay at 1 kHz require −90° ± 0.1° and the opposite on reversal. With independent seeds 37 and 91 require median coherence below 0.05 over supported bins in 1–8 kHz, withholding phase below the gate. With one window withhold both. In the separate 64-window reversal case, verify the near-zero average, coherence about 0.93848 and half-turn departure in window 41 survive selection and reporting. Withhold a stability claim. |
-| Were 10 ms muted or removed? | On a fresh [48 kHz pair](../add-hypothesis-verification/design.md#6-verify-with-known-outcomes) record both predictions first. With an unchanged marker at 12000 and intervention on [48000, 48480), require the later marker at 72000 or 71520 exactly. Distinguish the 11 ms association search from zero prediction tolerance. A two-frame lead shift invalidates both dependent uses. An absent reference leaves validity unresolved. In each case reopen after assessing only mute and verify neither prediction permits a directional conclusion. |
+| Were 10 ms muted or removed? | On a fresh [48 kHz pair](../add-hypothesis-verification/design.md#6-verify-with-known-outcomes) record both predictions first. With an unchanged marker at 12000 and intervention on [48000, 48480), require the later marker at 72000 or 71520 exactly. Distinguish the 11 ms association search from zero prediction tolerance. Run the [failed-lead walkthrough](#exercise-the-failed-lead-across-interfaces) with split checks, the wrong pair and a larger preview. A two-frame lead shift invalidates both dependent uses. An absent reference leaves validity unresolved. In each case reopen after assessing only mute and verify neither prediction permits a directional conclusion. |
 | Can I reproduce the experiment? | Use the cross-interface walkthrough and [independent stimulus checks](../add-offline-experiment-design/design.md#6-check-against-independent-expectations). Verify levels, seed replay, channel markers, bounds and untouched samples. On distinct material repeat the same 480 frames by insertion and overwrite. Expect the later marker at 72480 and 72000 respectively. Retain a contradiction and reject a replaced input at the same path. |
 | Did a longer mute fix the click? | Use the [240 and 480 frame mutes](../add-hypothesis-verification/design.md#6-verify-with-known-outcomes) on fresh material with an unchanged lead and active control. The peak over [48240, 48288) drops from 0.75 FS to 0 FS against a 0.125 FS ceiling. Zeros in [48288, 48480) rise from 0 to 192 against a requirement of zero. Report 4 ms of programme loss. Repeat with presentation disabled. Leave hearing and the original cause open where unsupported. |
 

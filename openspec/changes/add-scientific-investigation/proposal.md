@@ -24,7 +24,9 @@ later marker and the timing evidence that changed the assessment.
   the depth actually reached. Keep a useful next check visible when the
   evidence cannot settle the question. Keep trial bindings across all
   predictions tested on the same observation, including those awaiting
-  assessment. Preserve any cited preparation history for later checks.
+  assessment. Preserve input roles across targets and controls. Recover
+  the same trial dependencies when only the preview changes. Retain
+  preparation links as history and reject unvalidated claims.
 - Let Python and CLI users build, inspect, extend and explicitly export
   the same local record. Read saved history without opening referenced
   files. Recheck the relevant recordings and interpretations before
@@ -55,7 +57,8 @@ source identities and output safeguards. Keep records temporary unless
 saved on request, separate from listening checkpoints and private memory.
 
 This step captures reasoning about supplied evidence. Later increments
-own experiment plans and stimuli, formal hypothesis verification and
-release-wide integration. Existing fixed comparisons suffice. Advanced
+own experiment plans and stimuli, validation of prepared relationships,
+formal hypothesis verification and release-wide integration.
+Existing fixed comparisons suffice. Advanced
 timing evidence can be cited when available. No change to alignment,
 detector calibration, listening accounting, hardware or delegation.

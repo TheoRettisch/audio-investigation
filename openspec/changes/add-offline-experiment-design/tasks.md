@@ -12,6 +12,8 @@ behavior. Keep study material and the detector evaluator out of this work.
 - [ ] 1.3 Define and document the [shared criteria and controls](design.md#share-criteria-and-controls-with-verification). Resolve the marker check after round-trip and verify both criteria, their separate control links, the shared lead, prior knowledge and a qualitative outcome. Check invalid limits, dependencies and missing clock domains. Verify changing a domain changes the plan identity.
 - [ ] 1.4 Expose `ExperimentPlan` creation, inspection and explicit export. Document a standalone Python example in `toolkit/README.md`. Run it without recordings, confirm embedded paths remain unopened and verify a round trip preserves expectations and refuses an occupied output.
 - [ ] 1.5 Use the preceding investigation increment's public reader for optional prediction import and rechecking. Verify prior knowledge survives, an equal-length divergent history fails association and inspection without the record reports the historical link. Document that dependency and confirm both files remain unchanged.
+- [ ] 1.6 Bind [input roles](design.md#declare-the-inputs-for-a-trial) across targets and control chains. Round-trip a shared pair with different marker intervals and a separate baseline before files exist. Reject incompatible assignments and check changing a role reference changes the plan identity.
+- [ ] 1.7 Resolve [equivalent checks](design.md#select-equivalent-checks-together) before filtering. Split the marker across two IDs and verify a partial selection fails after reload even with different preview limits or reporting units. Preserve both criteria and prerequisites on complete selection and allow an unrelated check to be omitted.
 
 ## 2. Prepare a control
 

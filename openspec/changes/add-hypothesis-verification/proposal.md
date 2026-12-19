@@ -13,13 +13,15 @@ the result establishes about mitigation, audibility and cause.
   from an investigation record. Keep the original prediction, observation
   method, required coverage, control conditions and limits visible.
   Use the plan's criterion format for both routes. Identify the clock
-  for corrected event displacements in frames.
+  for corrected event displacements in frames. Bind each shared input
+  role once per trial so a control cannot borrow another pair's lead.
 - Evaluate the declared criteria and controls in Python and the CLI.
   Distinguish a valid contradiction from an invalid trial, missing
   coverage or uncertainty that straddles a limit. Keep independent
   results available and preserve conflicting findings. When citing one
   row, preserve the dependencies and validity of every prediction
-  tested on that observation in the same trial.
+  tested on that observation in the same trial. Reject subsets that
+  split equivalent checks. Recover dependencies across preview limits.
 - Trace each result to the evidence actually used. Support later
   observations without changing the saved prediction. Keep the first
   result when a method changes and distinguish reanalysis from a fresh
@@ -43,6 +45,8 @@ the result establishes about mitigation, audibility and cause.
 
 ### Modified Capabilities
 
+- `investigation-record` — Validate prepared interventions when adding
+  claims and recheck them on later direct and indirect use.
 - `audio-investigation-skill` — Review competing explanations and
   contrary evidence, check a revision on fresh material and report
   the decision and the limits of any causal claim.
@@ -52,6 +56,8 @@ the result establishes about mitigation, audibility and cause.
 Extend the [installed toolkit](../../../toolkit/) and [personal skill](../../../skill/SKILL.md).
 Use the proposed [investigation record](../add-scientific-investigation/proposal.md)
 and [experiment plan](../add-offline-experiment-design/proposal.md) contracts.
+The record delta extends the preparation links introduced by scientific
+investigation once the experiment increment provides the manifest reader.
 Reuse existing selection, source checks and measurement summaries.
 Make local export explicit. Preserve original evidence and prior reports.
 
