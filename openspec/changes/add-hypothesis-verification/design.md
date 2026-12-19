@@ -37,7 +37,7 @@ verdict would lose contrary evidence and the analyst's rationale.
 
 | Input | Resolution |
 | --- | --- |
-| Plan | Resolve each selected check's prediction-specific criteria and all required controls from the plan. Include every check by default. List exclusions for an explicit subset. A subset cannot drop a prerequisite. A standalone plan can use new result summaries alone. |
+| Plan | Resolve all prediction-specific criteria of each selected check and all their controls. Include every check by default. List exclusions for an explicit subset of checks. A subset cannot drop a criterion within a check or any prerequisite. A standalone plan can use new result summaries alone. |
 | Direct | Select the hypothesis and exact prediction entry in a supplied record. Use its conditions and prior knowledge. Name the observation method, target, required support and criteria explicitly where the prediction is descriptive. No plan is required. |
 
 Bind the complete plan fingerprint or record snapshot, selected IDs,
@@ -89,6 +89,16 @@ substitutes, code or command strings.
 | [Spectrum](../../../toolkit/src/audio_investigation/_spectrum.py) | Band power in FS² or strongest bin center in Hz. Retain the actual band, window, resolution and valid slices. |
 | [Comparison](../../../toolkit/src/audio_investigation/_comparison.py) | Residual peak or RMS in FS on the named pair and view, a supported estimated lag in grid frames or a matched [event displacement](../../../toolkit/src/audio_investigation/_comparison_events.py) in seconds. |
 
+For event displacement use the record's association selector. Resolve
+the originating side, scan and candidate key on the named comparison,
+ordered pair and basis. Only `matched` with both validated scan and
+candidate identities supplies a number. Retain the single event and
+reported reason for an ambiguous, unsupported, unmatched, truncated or
+out-of-overlap association. Its displacement is inconclusive and a
+required control depending on it is unresolved unless a prerequisite failed.
+Reject a guessed partner and distinguish an omitted example from a
+reported non-match.
+
 For matched events use the exact signed displacement Δ in elapsed A
 seconds on the named timing basis. Positive means B is late. With
 native rates Fa and Fb and applied B/A rate ratio r, `a_native` means
@@ -108,12 +118,10 @@ Follow the existing [source checks](../../../skill/references/signal-analysis.md
 and [record reuse rules](../add-scientific-investigation/design.md#3-separate-reading-history-from-reusing-evidence).
 Recheck each contributing source including indirect controls. Match
 digest, decoder, raw interpretation, rate, channel order, selection,
-view, method revision and settings. For prepared material require the
-supplied manifest for a claimed variant relationship. Bind plan where
-applicable, recipe, variant, control, output digests and maps. Use only
-explicit caller paths. Never use a marked location or a generator's
-verification as the measured effect. Checking identity does not
-reproduce or authenticate an imported measurement.
+view, method revision and settings. Use only explicit caller paths.
+Never use a marked location or a generator's verification as the
+measured effect. Checking identity does not reproduce or authenticate
+an imported measurement.
 
 Apply the [record selection rules](../add-scientific-investigation/design.md#2-capture-selected-results-and-attributed-observations)
 to targets and controls alike. Reject misbound inputs, invalid selectors
@@ -127,6 +135,33 @@ the exact scope for aggregates and full support for local checks. A
 shortlist omission gives no evidence of absence. Record declared gaps
 without requiring a nonexistent recording. A missing file needed to
 reuse a claimed measurement is an input failure.
+
+#### Bind prepared material
+
+For each target or prerequisite relying on a prepared relationship
+name the manifest input, variant ID, control and variant source labels.
+Use the [manifest reader](../add-offline-experiment-design/design.md#identify-a-prepared-intervention).
+For preparation under a supplied plan, compare the manifest's plan and
+recipe fingerprints to that plan. Resolve the planned condition to
+the selected member. On direct reuse preserve any recorded plan identity
+without attributing new limits to it. Check both actual files
+against the binding, including digests, interpretation, ordered channels,
+intervals, edit and relevant maps. If the claim also relies on an
+original recorded passage, recheck that source and its selection too.
+Never follow a locator in the manifest.
+
+Save the selected binding and source labels on each affected report
+use. On citation copy them into the corresponding record trial entry
+without modifying the original observation. At that point and on
+each later use in verification, assessment or conclusion, resolve
+the explicitly supplied manifest by name, compare its fingerprint
+and extracted binding to the saved one and recheck all contributing
+sources. Include indirect dependencies. Names are local aliases.
+Reject duplicate names or an attempt to omit a recorded relationship.
+Missing required inputs or a different preparation block the operation,
+even for identical variant bytes. Historical inspection needs none of
+these files. A separate fact about the variant alone needs only its
+own measured evidence and source.
 
 ### 3. Check controls and criteria with the same numerical rules
 
@@ -183,25 +218,37 @@ completed ones.
 
 #### Cite a verified trial in a record
 
-Give each report row a stable ID. For an explicit assessment update,
-pass the full report as a named input through `results` or
-`investigation extend --result NAME JSON`. A citation names that
-input, fingerprint and row, with the corresponding record observation
-IDs. Validate the report, linked prediction history, trial, condition,
-criterion, target and every direct and indirect control against the
-record's observations, gaps and provenance. Require an unambiguous
-match, including method, selector, value, units, scope and source
-identity. Reject a report from a divergent record history. Recheck
-contributing recordings under the record's ordinary update rules.
+Give every report row a stable ID. Retain the expected row membership
+from the resolved trial declarations. For an explicit assessment
+pass the full report through `results` or
+`investigation extend --result NAME JSON`. Name the input, fingerprint
+and assessed row. Supply observation and gap bindings for the entire
+set described below.
 
-Populate the [record trial](../add-scientific-investigation/design.md#preserve-controls-when-assessing-an-observation)
-with the complete dependency set, original outcome, validity, reasons
-and citation. Map control results to passed, failed or unresolved,
-keeping qualitative attributions. Reject omitted or altered dependencies,
-inconsistent validity and directional use of inconclusive rows. A
-fingerprint alone cannot supply control evidence. Later inspection
-needs neither the report nor audio. The report never substitutes for
-an observation or automatically writes an assessment.
+1. Resolve **all** rows sharing the trial and target observation from
+   the full report, across predictions and criteria. Match the underlying
+   source identities, scope, method and normalized selector even across
+   aliases. Verify membership against the declarations. Do not select
+   dependencies from the summary or the analyst's assessment list.
+2. Validate every member's prediction history, check, condition, criterion,
+   target and complete prerequisite chain against record entries.
+   Require unique matches for selectors, values or gaps, units, methods,
+   support and provenance. A report or fingerprint alone supplies no
+   observations. Recheck recordings and [prepared relationships](#bind-prepared-material).
+   Reject divergent history, missing members, conflicting evidence or
+   inconsistent validity before accepting any part of the update.
+3. Populate the [record trial entries](../add-scientific-investigation/design.md#preserve-controls-when-assessing-an-observation)
+   together, or reuse identical entries. Preserve membership, row IDs,
+   outcomes, reasons, citations and each entry's own control graph.
+   Map controls to passed, failed or unresolved, keeping qualitative
+   attributions. Derive validity separately per entry. Write only the
+   requested assessment. Other entries remain available for later review.
+
+On reuse consult those entries even when the analyst never assessed
+the other prediction. Reject directional use of a blocked entry,
+including by a direct check that omits its prerequisites. An independent
+criterion keeps its own validity. The record remains inspectable without
+the report or source files.
 
 ### 4. Review contrary evidence and revisions
 
@@ -247,7 +294,7 @@ and leave concealed work and recovery on their existing paths.
 ### 5. Keep exchange explicit and offline
 
 Expose `verify_predictions(request, *, plan=None, record=None,
-results=..., sources=..., manifest=None, previous=None)` through the
+results=..., sources=..., manifests=..., previous=None)` through the
 [public package](../../../toolkit/src/audio_investigation/__init__.py).
 Require at least one of plan and record. With both, the plan defines
 the checks and the record supplies linked history or observations.
@@ -257,7 +304,8 @@ Use the [thin CLI](../../../toolkit/src/audio_investigation/_cli.py).
 | --- | --- |
 | Direct check | `check REQUEST.json --record RECORD.json` |
 | Planned checks | `check REQUEST.json --plan PLAN.json [--record RECORD.json]` |
-| Supply evidence | Repeat `--result NAME JSON`, `--source ID PATH` and `--raw ID RATE CHANNELS FORMAT LAYOUT` as needed. Use `--manifest FILE` for prepared variants and `--previous FILE` for a revision. |
+| Supply evidence | Repeat `--result NAME JSON`, `--source ID PATH` and `--raw ID RATE CHANNELS FORMAT LAYOUT` as needed. Use `--previous FILE` for a revision. |
+| Bind prepared material | On both `verify check` and `investigation extend` repeat `--manifest NAME FILE`. Python `verify_predictions` and `record.extend` accept the same named inputs through `manifests`. |
 | Explicit report export | `--output NEW.json` on check, equivalent to `report.save(path)` |
 | Historical inspection | `show REPORT.json`, equivalent to `VerificationReport.load(path).summary()` |
 | Full contents | `--full` on check or show, equivalent to `report.to_dict()` |

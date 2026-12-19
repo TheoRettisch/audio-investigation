@@ -21,8 +21,9 @@ both occur and one whole-frame shift cannot align the recordings.
   displacement in A time from displacement in native B frames.
 - Compare phase and magnitude-squared coherence by frequency on mapped
   channels, including two channels of one recording. Identify the timing
-  assumption, usable band and independent evidence. Check for local
-  departures before interpreting an average as stable over time.
+  assumption, usable band and effective support. Check how much each
+  observation contributes before accepting an aggregate. Check for
+  local departures before describing stability over time.
 - Demonstrate a moved edit alongside steady drift, an abrupt timing jump,
   inverted channels and unrelated noise. Keep unsupported timing visible
   without substituting a shift or treating a score as a probability.

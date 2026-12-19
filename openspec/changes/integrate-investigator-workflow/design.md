@@ -85,30 +85,41 @@ Use the following installed walkthrough to expose errors at each handoff.
    [shared declarations](../add-offline-experiment-design/design.md#share-criteria-and-controls-with-verification).
    Use `experiment generate --plan` in a new private directory.
    Retain the recipe, control, variant IDs, manifest and maps.
-   A prepared position is the intervention key.
-   Measure the output with `compare` or `analyze` separately.
+   The intervention key describes the edit. Measure the lead and late
+   marker with `compare CONTROL VARIANT --events --event-tolerance-ms 11`
+   on the original basis. Select both scan IDs and keys for each mutual
+   match. Use one-frame `analyze` levels at the predicted positions as
+   independent sample checks only. They cannot supply `event_displacement`.
 3. Extend the record with selected measurements and any gaps. Use
    `verify check --plan … --record …` with the later revision and
-   explicit sources and manifest. Check the original snapshot against
-   the matching prefix of the validated history. Preserve any superseding
-   entry separately. Reproduce the result with `verify_predictions`.
+   explicit sources and `--manifest edits DIR/manifest.json`. Check the
+   original snapshot against the matching prefix of the validated
+   history. Preserve any superseding entry separately. Reproduce the
+   result with `verify_predictions`.
 4. Inspect the exported report in Python. Repeat a selected check directly
    from the record with the same criteria and controls. Compare outcomes
    and distinguish newly supplied limits from plan-defined ones.
-5. Append an analyst's assessment with a [specific report row](../add-hypothesis-verification/design.md#cite-a-verified-trial-in-a-record)
+5. Cite [only the mute row](../add-hypothesis-verification/design.md#cite-a-verified-trial-in-a-record)
    using `investigation extend --result NAME JSON` or the Python equivalent.
-   Check prediction history, observation IDs and the entire control chain.
-   Reopen the record without the report. Repeat with a separate
-   two-frame lead shift fixture. Verify the −480-frame marker remains
-   visible but cannot support deletion, including on a later update
-   citing the marker alone. Preserve independent checks and later
-   unreviewed evidence. Never auto-append a verdict.
+   Supply bindings for both predictions and all required controls.
+   Reopen without the report. Both entries must survive with only mute
+   assessed. Repeat on a separate fixture with a two-frame lead shift.
+   Reject support for deletion from the −480-frame marker alone. Keep
+   independent checks and later unreviewed evidence visible.
+6. With a reported `unsupported` lead, select its actual side, scan ID
+   and key within the comparison, pair and basis. Carry the reported
+   gap into an unresolved control and inconclusive marker check.
+   Neither a guessed partner nor an omitted preview can supply a match.
 
 Follow the [record reuse rules](../add-scientific-investigation/design.md#3-separate-reading-history-from-reusing-evidence)
 for every contributing source, including controls and indirect citations.
 Validate identity, decoder and raw interpretation, absolute half-open
-bounds, channel order, settings, views and support. Check the manifest
-for claimed variant relationships. Reject a wrong binding without
+bounds, channel order, settings, views and support. For a [prepared
+relationship](../add-hypothesis-verification/design.md#bind-prepared-material)
+pass named `manifests` or repeat `--manifest NAME FILE` on verification,
+record citation and later dependent updates. Check the retained recipe,
+applicable plan, control, variant, intervention and mapped spans against
+the manifest and explicit sources each time. Reject a wrong binding without
 publishing the dependent operation. Allow independent work separately.
 Historical inspection needs no source access. A validated identity
 does not reproduce an imported measurement.
@@ -123,11 +134,12 @@ matching grid. Derive the exact frequency as bin × grid rate / FFT
 length. Match a requested frequency exactly. Never round to a nearby
 bin. Retain the [comparison method](../add-advanced-recording-comparison/design.md#6-measure-phase-and-coherence-on-a-named-grid),
 window support, original selections, maps, reference, transforms,
-counts, exclusions, timing assumptions and uncertainty. Carry the
-largest local circular departure and its paired source intervals with
-the aggregate. Report the checked time resolution and unexamined scope
-for stability questions. A criterion on aggregate phase tests that
-average only. Leave continuous agreement unresolved even when it passes.
+counts, exclusions, contribution shares, timing assumptions and
+uncertainty. Carry the largest local circular departure and its paired
+source intervals with the aggregate. Report the checked time resolution
+and unexamined scope for stability questions. A criterion on aggregate
+phase tests that average only. Leave continuous agreement unresolved
+even when it passes.
 
 Use existing `results` and CLI `--result NAME JSON` for the summary.
 For bins outside the preview, support an optional `result_details`
@@ -180,10 +192,12 @@ e seconds contributes 360 f e degrees at f Hz when applicable. Avoid
 counting the same bound twice. A measurement on a specified digital
 grid alone cannot establish physical relative timing.
 
-Apply the comparison's availability decisions first. Its proposed
-screens require eight distinct excited paired windows and coherence
-of at least 0.80 for phase. Preserve measured low coherence even when
-phase is withheld. Keep these provisional screens distinct from the
+Apply the comparison's availability decisions first. Require eight
+distinct jointly excited pairs and the [contribution checks](../add-advanced-recording-comparison/design.md#check-how-much-the-excited-windows-contribute)
+for either measurement. A failed share check supplies a reasoned gap
+on both paths, even when diagnostic coherence exceeds the control's
+threshold. Preserve supported low coherence and require at least 0.80
+for phase. Keep these provisional screens distinct from the
 user's criterion. Neither a loose tolerance nor a successful control
 can restore unavailable phase. Preserve every failed or unresolved
 control and independent check.
@@ -226,10 +240,17 @@ below for the named fixtures only.
 | Roadmap request | Required observation from the installed workflow |
 | --- | --- |
 | Did the edit move? | Use the [12 s drift case](../add-advanced-recording-comparison/design.md#8-verify-with-independent-controls) with a separate pilot at 48 kHz. Recover +0.5 frame and +50 ppm within 0.05 frame and 0.5 ppm. At 1, 5 and 10 s require ≤0.1 frame map error. At 10 s expect +24.5 frames total. Request correction. Require unaffected interior residual RMS ≤0.05 × A RMS. A frame 470000 predicts B 470024. Trace B 470048 as +24 B frames within 0.1 frame. Check native A and B displacements against the actual map with its uncertainty. Reserve exact equality for the separate conversion check. With the 8-frame pilot jump or the conflicting periodic passage require no correction or dependent PNG. |
-| Do these channels stay in phase? | With 64 distinct 100 ms windows at 48 kHz and B = −0.5 A, require excited-bin coherence within 1e−10 of unity and phase within 0.1° of a half turn. Check a selected bin from detail through both verification routes. For a 12-frame delay at 1 kHz require −90° ± 0.1° and the opposite on reversal. With independent seeds 37 and 91 require median coherence below 0.05 over 1–8 kHz, withholding phase below the gate. With one window withhold both. In the separate 64-window reversal case, verify the near-zero average, coherence about 0.93848 and half-turn departure in window 41 survive selection and reporting. Withhold a stability claim. |
-| Were 10 ms muted or removed? | On a fresh [48 kHz pair](../add-hypothesis-verification/design.md#6-verify-with-known-outcomes) record both predictions first. With an unchanged marker at 12000 and intervention on [48000, 48480), require the later marker at 72000 or 71520 exactly. Distinguish the 11 ms association search from zero prediction tolerance. A two-frame lead shift invalidates the dependent trial. An absent reference leaves validity unresolved. Reopen both assessments and verify neither permits a directional conclusion. |
+| Do these channels stay in phase? | With 64 distinct 100 ms windows at 48 kHz and B = −0.5 A, require coherence within 1e−10 of unity and phase within 0.1° of a half turn in independently qualified bins. Check a selected bin from detail through both verification routes. For a 12-frame delay at 1 kHz require −90° ± 0.1° and the opposite on reversal. With independent seeds 37 and 91 require median coherence below 0.05 over supported bins in 1–8 kHz, withholding phase below the gate. With one window withhold both. In the separate 64-window reversal case, verify the near-zero average, coherence about 0.93848 and half-turn departure in window 41 survive selection and reporting. Withhold a stability claim. |
+| Were 10 ms muted or removed? | On a fresh [48 kHz pair](../add-hypothesis-verification/design.md#6-verify-with-known-outcomes) record both predictions first. With an unchanged marker at 12000 and intervention on [48000, 48480), require the later marker at 72000 or 71520 exactly. Distinguish the 11 ms association search from zero prediction tolerance. A two-frame lead shift invalidates both dependent uses. An absent reference leaves validity unresolved. In each case reopen after assessing only mute and verify neither prediction permits a directional conclusion. |
 | Can I reproduce the experiment? | Use the cross-interface walkthrough and [independent stimulus checks](../add-offline-experiment-design/design.md#6-check-against-independent-expectations). Verify levels, seed replay, channel markers, bounds and untouched samples. On distinct material repeat the same 480 frames by insertion and overwrite. Expect the later marker at 72480 and 72000 respectively. Retain a contradiction and reject a replaced input at the same path. |
 | Did a longer mute fix the click? | Use the [240 and 480 frame mutes](../add-hypothesis-verification/design.md#6-verify-with-known-outcomes) on fresh material with an unchanged lead and active control. The peak over [48240, 48288) drops from 0.75 FS to 0 FS against a 0.125 FS ceiling. Zeros in [48288, 48480) rise from 0 to 192 against a requirement of zero. Report 4 ms of programme loss. Repeat with presentation disabled. Leave hearing and the original cause open where unsupported. |
+
+Also carry the [nine-window case](../add-advanced-recording-comparison/design.md#8-verify-with-independent-controls)
+through a record and a planned coherence control. Expect the concentration
+reason and unresolved validity despite diagnostic coherence above 0.99.
+For preparation reuse, substitute a different control and manifest that
+yield identical muted bytes. Require rejection on the later update,
+preserving the earlier account and independent level check.
 
 Use the [four release gates](../../../docs/listening-evaluation.md#decide-release-readiness)
 on the candidate revision. Retain the eight baseline requests and their

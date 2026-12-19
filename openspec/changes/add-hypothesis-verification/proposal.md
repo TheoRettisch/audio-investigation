@@ -17,12 +17,15 @@ the result establishes about mitigation, audibility and cause.
 - Evaluate the declared criteria and controls in Python and the CLI.
   Distinguish a valid contradiction from an invalid trial, missing
   coverage or uncertainty that straddles a limit. Keep independent
-  results available and preserve conflicting findings. Carry trial
-  validity and required controls into cited record assessments.
+  results available and preserve conflicting findings. When citing one
+  row, preserve the dependencies and validity of every prediction
+  tested on that observation in the same trial.
 - Trace each result to the evidence actually used. Support later
   observations without changing the saved prediction. Keep the first
   result when a method changes and distinguish reanalysis from a fresh
-  check of the revision.
+  check of the revision. Preserve one-sided event results as gaps in
+  displacement. Recheck prepared interventions on citation and reuse
+  with the supplied manifest, control and variant.
 - Leave qualitative interpretation, confidence and causal conclusions
   with the analyst. Guide the skill to seek direct evidence or a
   controlled intervention on the relevant target when warranted, to

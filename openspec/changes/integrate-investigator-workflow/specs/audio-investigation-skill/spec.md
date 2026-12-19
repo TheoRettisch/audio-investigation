@@ -80,8 +80,14 @@ outputs and dependencies of unfinished work.
 #### Scenario: The earlier marker depended on a failed lead
 
 - **WHEN** the user reopens a record without the original verification report and asks whether the stored marker proves deletion
-- **THEN** the skill explains the failed lead and its consequence for that trial and retains the measured displacement as historical
+- **THEN** the skill explains the failed lead and retains the measured displacement as historical even if only the competing mute prediction was assessed
 - **AND** an unresolved control is distinguished from a failed one and neither permits a directional claim
+
+#### Scenario: A saved intervention needs its control
+
+- **WHEN** a user supplies a record and muted variant but the manifest or original control needed to check the intervention is missing
+- **THEN** the skill identifies the missing input and attributes the earlier programme loss to the saved account
+- **AND** it may measure the available file independently without inferring which material was removed
 
 ### Requirement: Protect listening across an investigation
 

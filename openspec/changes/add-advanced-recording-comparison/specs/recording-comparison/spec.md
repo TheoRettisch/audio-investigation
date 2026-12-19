@@ -61,6 +61,12 @@ Do not rescan interpolated samples as original evidence.
 - **THEN** that event is truncated and cannot supply a match
 - **AND** the other side distinguishes lack of any eligible placement from an eligible search with no detection
 
+#### Scenario: An anchor has no unique counterpart
+
+- **WHEN** a displayed corrected event is ambiguous, unsupported, unmatched, truncated or outside paired coverage
+- **THEN** the example retains its actual side, scan ID, candidate key, basis, pair and status without requiring a second detection
+- **AND** possible partner keys do not supply a measured displacement
+
 ### Requirement: Distinguish native spectra from paired spectral measurements
 
 The toolkit SHALL preserve requested original spectra on their native
@@ -95,7 +101,7 @@ invert or compensate a channel.
 #### Scenario: Inverted broadband channels
 
 - **WHEN** B is an inverted, attenuated copy of A over many distinct broadband windows
-- **THEN** excited bins show a half-cycle phase difference modulo one turn and coherence near one
+- **THEN** bins with sufficient excitation and distributed support show a half-cycle phase difference modulo one turn and coherence near one
 - **AND** those results alone establish neither the wiring nor a causal explanation
 
 ### Requirement: Withhold unsupported spectral conclusions
@@ -103,7 +109,7 @@ invert or compensate a channel.
 The toolkit SHALL report the admissible band, excitation and replication
 criteria, contributing counts and exclusion reasons. Withhold coherence
 and phase without sufficient distinct observations or energy on both
-sides. Report measured low coherence while withholding unreliable phase.
+sides. Report supported low coherence while withholding unreliable phase.
 Qualify all results by timing uncertainty. A high coherence value alone
 SHALL NOT establish common timing, audibility or probability of a cause.
 
@@ -121,6 +127,28 @@ SHALL NOT establish common timing, audibility or probability of a cause.
 
 - **WHEN** independently generated noise passages provide adequate averaging and excitation but low coherence
 - **THEN** the coherence measurement remains visible, phase is unresolved and no channel is shifted to improve the score
+
+### Requirement: Check which windows support the aggregate
+
+The toolkit SHALL include all complete windows in the aggregate.
+For each bin require jointly excited windows to supply at least 90%
+of each channel's power and of the sum of cross-product magnitudes.
+No single pair of windows, including exact repeats, may supply over
+50% of any jointly excited total. Report limits, shares and reasons.
+On failure withhold both measurements and local departure. Keep
+diagnostic coherence separate from supported values.
+
+#### Scenario: One excluded window determines the angle
+
+- **GIVEN** eight distinct jointly excited windows with cancelling cross-products and a ninth failing excitation but contributing over 99% of both powers
+- **WHEN** the all-window coherence exceeds 0.99
+- **THEN** the result exposes the concentration and diagnostic coherence without granting either quantity measurement support
+
+#### Scenario: One observation dominates even among excited windows
+
+- **WHEN** eight distinct observations qualify but one accounts for more than half of a channel's jointly excited power, alone or through identical repeats
+- **THEN** the bin fails the distribution check even if the coherence calculation gives unity
+- **AND** eight distinct equally weighted observations can pass the same check
 
 ### Requirement: Expose variation hidden by aggregate phase
 

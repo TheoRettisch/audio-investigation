@@ -10,7 +10,7 @@ failure. Focus new coverage on record behavior and caller bindings.
 - [ ] 1.1 Implement the [versioned record](design.md#1-use-a-versioned-snapshot-with-ordered-additions) in the toolkit, separate from individual results and listening runs. Document the v1 entries and show that a question with competing predictions can precede any evidence and preserve a later explanation's prior knowledge.
 - [ ] 1.2 Validate strict JSON, revision order, entry types, IDs, references and parent identity on load and update. Check that a forward reference, a foreign prediction and a different parent of the same length each fail without accepting earlier entries in the rejected update.
 - [ ] 1.3 Add attributed reports, historical listening citations, evidence gaps and reasoned links to predictions. Check that one observation can support one prediction and contradict another.
-- [ ] 1.4 Bind [controlled trials](design.md#preserve-controls-when-assessing-an-observation) to assessment links. Round-trip a failed lead and an unresolved indirect control. Reject a bare or relabeled marker citation and inconsistent validity. Verify independent uses remain eligible and document the link format.
+- [ ] 1.4 Bind [controlled trials](design.md#preserve-controls-when-assessing-an-observation) as complete sets. Round-trip a failed lead and unresolved indirect control with only mute assessed. Reject missing membership, inconsistent validity and bare or relabeled support for deletion. Verify independent uses remain eligible and document the link format.
 - [ ] 1.5 Implement supersession, requested and achieved depth, scoped conclusions and pending review. Verify that a changed reference preserves the old links, a later contradiction remains visible until addressed and a control alone cannot establish cause for another target. Document how to read an unresolved assessment.
 
 ## 2. Capture selected findings
@@ -18,7 +18,8 @@ failure. Focus new coverage on record behavior and caller bindings.
 - [ ] 2.1 Implement [selection from supplied results](design.md#2-capture-selected-results-and-attributed-observations) with method, settings, selector, fingerprint, support and limitations. Use real analysis and spectrum summaries to check a cropped silent channel in order [2, 0], the missing logarithmic value and the actual spectral band and units. Reject unsupported method revisions.
 - [ ] 2.2 Resolve event candidates by scan identity and key. Check that a changed scan or omitted candidate cannot select a different event by rank and that a valid citation keeps the native anchor, evidence and coverage limits.
 - [ ] 2.3 Resolve comparison timing, residuals and event associations against the requested pair and basis. Check asymmetric crops, both source maps and an explicitly unavailable fit recorded as a gap. Reject the same residual selector on an estimate-only result. Confirm no fallback to another view and retain model details for supported corrected views.
-- [ ] 2.4 Document the supported selectors and limitations in `toolkit/README.md`. Check the examples against completed results and their JSON summaries, including the distinction between an unavailable measurement and an invalid selector.
+- [ ] 2.4 Extend the selector checks using existing competing-impulse and short-scan cases. Bind one-sided A and B statuses to gaps. Reject an invented partner, wrong scan, omitted association without a declared gap and incomplete matched identity. Verify either starting side preserves the same signed match.
+- [ ] 2.5 Document the supported selectors and limitations in `toolkit/README.md`. Check the examples against completed results and their JSON summaries, including the distinction between an unavailable measurement and an invalid selector.
 
 ## 3. Recheck evidence and expose the Python API
 
@@ -26,6 +27,7 @@ failure. Focus new coverage on record behavior and caller bindings.
 - [ ] 3.2 Follow [direct and indirect citations](design.md#3-separate-reading-history-from-reusing-evidence) through required controls before accepting an assessment or conclusion. Replace B at the same path and verify a conclusion using an earlier A/B assessment fails, a separate A-only update succeeds and an unrelated note needs no recordings.
 - [ ] 3.3 Expose `InvestigationRecord` creation, loading, extension, summary and full snapshots. Check that inspection with inaccessible originals preserves prior limits, reports checks outstanding and follows no embedded paths. Confirm caller mutations cannot change saved history or an earlier snapshot.
 - [ ] 3.4 Add explicit local export using staged publication. Exercise a failed source close and a destination claimed during export. Check no partial record, overwrite or success result escapes. Run the existing detail publication checks and verify a documented Python round trip in `toolkit/README.md`.
+- [ ] 3.5 Define the optional v1 [preparation links](design.md#recheck-an-intervention-cited-by-a-trial) for target and control uses. Reject unvalidated relationship claims while preserving ordinary file observations. The verification increment supplies manifest validation and reuse checks.
 
 ## 4. Support the same workflow through the CLI
 

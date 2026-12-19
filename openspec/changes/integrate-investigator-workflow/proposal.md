@@ -18,12 +18,14 @@ through a reproducible prediction check and a conclusion with clear limits.
   exports explicit and causal judgment with the analyst.
 - Make the same steps composable across installed Python and CLI calls.
   Preserve the prediction as originally recorded, both source timelines,
-  the displacement clock, contrary findings and each trial's control
-  dependencies and validity through later record assessments.
+  the displacement clock, one-sided event gaps, contrary findings,
+  preparation history and each prediction's controls through later
+  assessments, including when only one result was cited.
 - Connect selected phase and coherence bins to investigation records and
   numerical checks. Compare phase across the angle wrap, retain the
   comparison's support limits and distinguish omitted from unavailable
-  evidence. Check for local departures before describing phase stability.
+  evidence. Check how much each window contributes and report local
+  departures before describing phase stability.
 - Extend the [installed release review](../../../docs/listening-evaluation.md#decide-release-readiness)
   with the five [investigator requests](../../../docs/roadmap.md#proposed-release-checks-for-02).
   Check real listening, unavailable presentation and recovery separately.

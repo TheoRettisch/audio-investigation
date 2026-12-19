@@ -14,8 +14,9 @@ and a later timing marker.
   stays fixed, controls, measurements, expected outcomes, invalid trials
   and stopping rules. Allow explicit links to saved investigation predictions.
 - Give each numerical prediction its own limits on a named measurement.
-  Preserve required controls, units, coverage and prior knowledge in a
-  form the verifier can use directly. Allow qualitative checks as well.
+  Preserve every prediction's control dependencies on a shared check,
+  units, coverage and prior knowledge in a form the verifier can use
+  directly. Allow qualitative checks as well.
 - Offer reproducible tones, sweeps, noise, bursts, impulses and channel
   markers through the installed Python toolkit and thin CLI. A caller
   can request a stimulus on its own or prepare materials for a saved plan.
@@ -26,6 +27,8 @@ and a later timing marker.
 - Preserve the control and original. Record the recipe, versions, seeds,
   levels, channel order, frame maps and known intervention positions.
   Verify the exported samples including material outside each edit.
+  Identify the prepared relationship separately from the variant bytes
+  so later checks can distinguish edits with identical outputs.
 - Guide the personal skill to prefer a sufficient check on existing
   evidence. Keep predictions, injected changes, observed results and
   conclusions distinct.

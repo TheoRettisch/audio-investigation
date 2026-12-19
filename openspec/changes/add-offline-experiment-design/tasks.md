@@ -9,7 +9,7 @@ behavior. Keep study material and the detector evaluator out of this work.
 
 - [ ] 1.1 Add the [plan and recipe contracts](design.md#1-separate-a-prospective-plan-from-a-reusable-recipe) with strict versioned JSON, stable identities and ordered checks. Check that a plan can describe missing material, a missing invalidation rule fails and a changed tolerance changes the fingerprint.
 - [ ] 1.2 Validate references to predictions, conditions, control and variant IDs and the declared observation bounds. Check two mute durations on one control and reject a measurement beyond a shortened variant. Verify that a plan without a recipe remains inspectable.
-- [ ] 1.3 Define and document the [shared criteria and controls](design.md#share-criteria-and-controls-with-verification). Round-trip the two marker criteria, shared lead, prior knowledge and a qualitative outcome. Check invalid limits, dependencies and missing clock domains. Verify changing a domain changes the plan identity.
+- [ ] 1.3 Define and document the [shared criteria and controls](design.md#share-criteria-and-controls-with-verification). Resolve the marker check after round-trip and verify both criteria, their separate control links, the shared lead, prior knowledge and a qualitative outcome. Check invalid limits, dependencies and missing clock domains. Verify changing a domain changes the plan identity.
 - [ ] 1.4 Expose `ExperimentPlan` creation, inspection and explicit export. Document a standalone Python example in `toolkit/README.md`. Run it without recordings, confirm embedded paths remain unopened and verify a round trip preserves expectations and refuses an occupied output.
 - [ ] 1.5 Use the preceding investigation increment's public reader for optional prediction import and rechecking. Verify prior knowledge survives, an equal-length divergent history fails association and inspection without the record reports the historical link. Document that dependency and confirm both files remain unchanged.
 
@@ -32,6 +32,7 @@ behavior. Keep study material and the detector evaluator out of this work.
 - [ ] 4.1 Reopen and verify all staged variants against the verified control. Check a stray changed sample outside an edit and an incorrect repeated block both prevent publication. Verify staged control and input closure errors propagate to the caller.
 - [ ] 4.2 Build the [manifest and compact summary](design.md#5-verify-the-files-before-reporting-success) from actual exports. Recompute file digests, levels and support independently, check plan and recipe identities and replay a saved recipe to a fresh destination. Document what the manifest establishes.
 - [ ] 4.3 Expose `generate_stimuli` and publish the group with exclusive destinations and rollback. Check a late manifest collision preserves a competing file and removes only owned members. Run existing rendering publication checks if sharing helpers. Run the documented standalone impulse and planned repeat examples through Python.
+- [ ] 4.4 Provide the [manifest fingerprint and reader](design.md#identify-a-prepared-intervention) for later reuse. Check identical muted samples from distinct controls retain different bindings, relocation preserves identity and a conflicting map is rejected. Verify inspection follows no embedded paths. Document the identity fields and limitations.
 
 ## 5. Expose the installed workflow
 

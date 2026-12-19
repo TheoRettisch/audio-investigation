@@ -14,9 +14,16 @@ planned checks without a project, Codex or a running service.
 #### Scenario: Check an earlier plan with later evidence
 
 - **GIVEN** a Python record with distinguishing marker predictions and a CLI plan citing it
-- **WHEN** a caller generates variants, measures them separately, appends selected observations in Python and checks the plan against the extended record through the CLI
+- **WHEN** a caller generates variants, measures matched lead and marker displacements with `compare`, appends selected observations in Python and checks the plan against the extended record through the CLI
 - **THEN** the report binds the original predictions to the later observations, actual control and variant identities and measured displacements
 - **AND** Python can inspect the saved report with the same contrary findings and reasons without reopening the audio
+- **AND** one-frame `analyze` results can confirm sample levels but cannot supply an event displacement
+
+#### Scenario: An event search lacks a supported counterpart
+
+- **WHEN** the record cites a one-sided lead association by comparison, basis, pair, side, scan and key
+- **THEN** both verification routes preserve the reported search status, unresolved control and inconclusive marker prediction
+- **AND** a missing preview example alone supplies no such status
 
 #### Scenario: Cross a boundary with the wrong input
 
@@ -24,19 +31,27 @@ planned checks without a project, Codex or a running service.
 - **THEN** the dependent operation fails with the affected input identified, without publishing an update or modifying the existing evidence
 - **AND** a separate direct check using only unchanged evidence remains available
 
+#### Scenario: Reuse the origin of a prepared variant
+
+- **WHEN** a report on a prepared intervention is cited in a record and later used through an assessment without the report
+- **THEN** both interfaces recheck the saved relationship using explicit named manifests and source inputs
+- **AND** a different preparation yielding identical variant bytes cannot substitute for the recorded control or map
+- **AND** inspecting the saved history requires neither manifests nor audio
+
 ### Requirement: Carry the tested conditions into later assessments
 
 Both interfaces SHALL retain the criterion, units, timing domain,
-observation and complete control dependencies of a cited report row
-when updating a record. Retain the trial's validity and reasons across
-export and inspection. Reject directional reassessment of the same
-blocked trial even when the caller omits its control.
+observation and complete control dependencies of every row sharing
+the cited trial and target, including unassessed predictions. Retain
+each use's validity and reasons across export and inspection. Reject
+directional reassessment of a blocked use even when the caller omits
+its control.
 
 #### Scenario: A failed control crosses the interface boundary
 
 - **GIVEN** a planned and a direct check using the same marker criteria and lead control
-- **WHEN** a CLI report with a failed lead and −480-frame marker is cited in Python and the exported record is inspected without the report
-- **THEN** the record retains the marker, failed lead and invalid trial, and an attempt to support deletion from the marker alone fails
+- **WHEN** Python cites only the mute row of a CLI report with a failed lead and −480-frame marker and the exported record is inspected without the report
+- **THEN** deletion has no assessment but retains the failed lead and invalid trial binding, and an attempt to support deletion from the marker alone fails
 - **AND** the direct check agrees on validity while retaining the distinct origin of its limits
 
 #### Scenario: A corrected event is checked on two native clocks
@@ -52,8 +67,8 @@ in degrees and unitless magnitude-squared coherence from an explicitly
 supplied comparison for records and verification. Bind the comparison
 and method, ordered pair, unscaled timing basis, exact bin and grid.
 Retain both original selections and maps, window settings, frequency,
-averaging, excitation, coverage, timing uncertainty, local departures
-and limitations. Recheck both sources before use.
+averaging, excitation, contribution checks, coverage, timing uncertainty,
+local departures and limitations. Recheck both sources before use.
 
 #### Scenario: Order determines the phase sign
 
@@ -117,6 +132,12 @@ independent results.
 - **WHEN** the supported coherence interval is [0.20, 0.25] against a required minimum of 0.80 and the comparison withholds phase
 - **THEN** the coherence criterion is contradicted while a requested phase observation records the stated gap
 - **AND** a phase prediction dependent on that coherence control is inconclusive with the failed control and missing phase both visible
+
+#### Scenario: A diagnostic aggregate exceeds the control threshold
+
+- **WHEN** one excluded window dominates the bin and its diagnostic coherence exceeds 0.99 against a required minimum of 0.80
+- **THEN** both selections preserve the concentration reason as a gap, the coherence control remains unresolved and the phase check stays inconclusive
+- **AND** neither summary nor detail supplies a usable value for that bin
 
 #### Scenario: Only one window is available
 

@@ -101,6 +101,29 @@ NOT stand in for a measurement of the predicted effect.
 - **THEN** the changed identity blocks its association even when the manifest still gives the expected edit bounds
 - **AND** the original report remains readable and a separate check on unchanged material can proceed
 
+### Requirement: Verify prepared relationships on citation and reuse
+
+For each claim relying on a prepared intervention the toolkit SHALL
+validate an explicitly supplied manifest, the clean control, variant
+and applicable source mappings. Preserve the binding for both target
+and control uses in the report and cited trial entries. Recheck it on
+citation and subsequent use, including indirect use. Reject missing
+or incompatible inputs without publishing a dependent result. Keep
+historical inspection and independent file measurements available.
+
+#### Scenario: Another control yields identical muted bytes
+
+- **GIVEN** a report attributes programme loss to a mute of one clean control
+- **WHEN** a caller supplies a manifest and control for another preparation that produced an identical muted file
+- **THEN** the association fails even if the variant ID and edit bounds agree
+- **AND** the correctly bound files may move together without changing the relationship
+
+#### Scenario: An intervention is cited indirectly
+
+- **WHEN** a new conclusion uses a saved assessment whose required control relies on a prepared variant
+- **THEN** the record checks the bound manifest and contributing files even without the original report
+- **AND** a missing manifest blocks that conclusion while the earlier assessment remains readable
+
 ### Requirement: Identify the clock of an event displacement
 
 The toolkit SHALL use signed elapsed A seconds for matched event
@@ -139,18 +162,26 @@ checks. Retain the attribution of qualitative validity judgments.
 
 ### Requirement: Preserve the validity of cited verification rows
 
-The toolkit SHALL bind a report citation in a record update to a
-validated report and specific trial, prediction, criterion, condition
-and observation. Carry all prerequisite controls, evidence links,
-reasons, validity and outcome into the record. Reject incomplete or
-conflicting citations. Invalid or unresolved trials and inconclusive
-results permit only inconclusive links.
+The toolkit SHALL validate the cited report and row. Import all rows
+for its trial and target together, preserving each prediction, condition,
+criterion, prerequisite chain, evidence links, reasons, validity and
+outcome. Reject incomplete or conflicting citations. Write only requested
+assessments. Invalid or unresolved uses and inconclusive results permit
+only inconclusive links.
 
 #### Scenario: The marker agrees but the lead fails
 
 - **WHEN** a caller cites the marker row from a report where the required lead failed and another prerequisite was unresolved
 - **THEN** the trial remains invalid with both reasons and the measured marker after record export and reopening without the report
 - **AND** a fingerprint alone, a missing control binding or an attempt to support deletion from that row fails the update without partial changes
+
+#### Scenario: The analyst cites only the mute row
+
+- **GIVEN** the same −480-frame observation tests mute and deletion in one trial and both criteria require a lead that failed
+- **WHEN** an analyst cites just the mute row and reopens the record without the report
+- **THEN** the unassessed deletion entry retains its own criterion and failed lead, preventing marker-only support or a direct retry omitting that control
+- **AND** an incomplete set of observation or prerequisite bindings rejects the entire citation
+- **AND** another criterion with independent satisfied requirements retains its own validity
 
 ### Requirement: Compare numerical observations against explicit limits
 
@@ -181,6 +212,12 @@ item. A measured zero remains eligible for evaluation.
 - **WHEN** the requested alignment was withheld for ambiguous timing
 - **THEN** the aligned residual yields an inconclusive row with the timing reason, while an independent linear zero can meet an exact criterion despite an undefined logarithmic value
 - **AND** selecting that residual from an estimate-only result fails the request
+
+#### Scenario: The lead is present on only one side
+
+- **WHEN** the lead's reported association is `unsupported` and the caller identifies the originating side, scan and event within the requested comparison, pair and basis
+- **THEN** the control retains the reported reason as a displacement gap, its validity remains unresolved and the dependent prediction is inconclusive
+- **AND** a claimed displacement using a guessed counterpart fails validation
 
 #### Scenario: A shortlist omits a candidate
 

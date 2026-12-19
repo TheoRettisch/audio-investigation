@@ -128,6 +128,23 @@ Keep generated facts separate from detector results and listening claims.
 - **WHEN** a decoded sample beyond the declared intervention differs from its mapped control value
 - **THEN** the operation fails verification and releases no successful result
 
+### Requirement: Identify a prepared intervention for reuse
+
+The manifest SHALL have a reproducible fingerprint independent of local
+locators. Bind its version, generator, effective recipe, optional plan,
+clean control, variants, edits and maps. Permit a caller to validate
+the document and extract a specific relationship without following
+embedded paths. Include the control and variant file identities, grid,
+channel and interval mappings and any recorded parent interpretation.
+Identifying an intervention SHALL NOT establish its measured effect.
+
+#### Scenario: The same muted bytes have two possible origins
+
+- **GIVEN** two clean controls differing only in a muted interval and byte-identical muted outputs
+- **WHEN** a caller resolves the same variant ID in both manifests
+- **THEN** the two bindings retain different control identities and manifest fingerprints
+- **AND** relocating an intact set preserves its binding while changing a map without updating the fingerprint fails validation
+
 ### Requirement: Prepare from either installed interface
 
 Python and the thin CLI SHALL accept the same standalone recipe or

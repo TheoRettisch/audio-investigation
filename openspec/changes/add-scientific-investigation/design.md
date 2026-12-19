@@ -50,8 +50,8 @@ No automatic merges.
 | Hypothesis | An explanation, mechanism if known, conditions and alternatives. Include measurement or playback artifacts when plausible. |
 | Prediction | One hypothesis ID, observable outcome, comparison conditions, what would count against it and prior knowledge (`before_check`, `after_result` or `unknown`). Identify prior clues. |
 | Observation | A selected toolkit finding, attributed report, sighted listening citation or evidence gap with provenance and conditions. Preserve known limits or the reason a check is unusable. |
-| Trial | A prediction's use of a target observation for a particular check, condition and criterion. Retain the required controls, their evidence, validity and any verification citation. |
-| Assessment | One hypothesis and its prediction links. For each give the observation ID, applicable trial ID, `supports`, `contradicts` or `inconclusive`, and why. Include the analyst's current reading and remaining uncertainty. |
+| Trial | A prediction's use of a target observation for a particular check, condition and criterion. Retain its controls, evidence, validity, any preparation links and verification citation. Group all uses of the same target in the trial. |
+| Assessment | One hypothesis and its prediction links. For each give the observation ID, applicable trial entry ID, `supports`, `contradicts` or `inconclusive`, and why. Include the analyst's current reading and remaining uncertainty. |
 | Conclusion | Relevant assessment IDs, achieved depth, scope, decision, alternative explanations, unresolved questions, stop reason and useful next check where applicable. |
 
 Use unique IDs within the record. References point to earlier entries
@@ -65,24 +65,31 @@ missing evidence.
 
 #### Preserve controls when assessing an observation
 
-For a controlled check, append a trial entry before the assessment.
-Use one entry per assessed prediction and criterion. Link it to the
-target observation, check and condition. Keep the required control IDs
-on the criterion. For each retain the ID, prerequisite IDs, linked
-observation or explicit gap, criterion, attributed outcome and reason.
-Require an acyclic set of dependencies and reject missing links,
-conflicting duplicates and self-controls. Reserve the optional report
-fingerprint and original trial and row IDs for validated citations
-from the later verifier. Manual assessments need no report. Cite a
-simple observation directly when no control applies and explain why.
+Before assessing controlled evidence, append the complete set of trial
+entries for that target in one revision. Keep a shared trial ID and
+target observation, with a unique entry ID per check, condition,
+prediction and criterion. Declare the expected combinations of those
+four IDs, avoiding forward references to later entries. Validate the
+complete set on update and load. Include uses awaiting assessment.
+Preserve each criterion's own controls or rationale for none. For each
+control retain its ID, prerequisites, observation or explicit gap, criterion,
+attributed outcome and reason. Reject cycles, missing links, conflicting
+duplicates and self-controls. Assess only the entries explicitly chosen.
 
-Derive validity across all prerequisites on entry, load and reuse.
-Any failed control makes the trial `invalid`. Otherwise any unresolved
+For manual trials the analyst declares the uses. For a [report
+citation](../add-hypothesis-verification/design.md#cite-a-verified-trial-in-a-record)
+the verifier supplies the complete membership, report fingerprint and
+original trial and row IDs. Reuse an identical set on a later citation.
+A simple observation with no applicable trial can be cited directly
+with a reason.
+
+Derive validity separately for each entry on update, load and reuse.
+Any failed prerequisite makes that use `invalid`. Otherwise an unresolved
 control or control gap makes it `unresolved`. If all required controls
-pass, the trial is `valid`. Retain all reasons. Allow only inconclusive
-links for invalid or unresolved trials, target gaps and inconclusive
-verification rows. Apply the same restriction
-to conclusions relying on the link. Never accept a bare observation,
+pass, the use is `valid`. Retain all reasons. Allow only inconclusive
+links for invalid or unresolved uses, target gaps and inconclusive
+verification rows. Apply the same restriction to conclusions relying on
+the link. Check unassessed entries too. Never accept a bare observation,
 a renamed copy or a fingerprint in place of its recorded trial for the
 same prediction and conditions. Match the underlying source, scope,
 method, result selector and condition independently of local labels.
@@ -124,7 +131,22 @@ to a number could detach it from its channel, reference or units.
 | `analyze` | Select a channel by `source_index` and its level or zero count. Use actual selection, units and method conventions. Preserve linear zero and missing logarithmic values with reasons. |
 | `events` | Select a candidate by scan ID and key from the supplied candidates. Validate channel, bounds, anchor and parent settings. Preserve category, evidence, coverage and omissions. A rank alone cannot identify a candidate. |
 | `spectrum` | Select channel band power or strongest bin. Carry actual band, window, resolution, source support, units and limitations. |
-| `compare` | Select timing, a named view and ordered pair's residual or a reported event association by basis and both candidate keys. Preserve both inputs, comparison ID, original context, reference, operations, maps, support and fit limitations. |
+| `compare` | Select timing, a named view and ordered pair's residual or a reported event association. Preserve both inputs, comparison ID, original context, reference, operations, maps, support and fit limitations. |
+
+For [event associations](../../../toolkit/src/audio_investigation/_comparison_events.py)
+bind the comparison ID, basis, ordered pair, originating side (`a` or
+`b`), scan ID and candidate key. Resolve exactly one displayed association
+on that side, checking the scan against the corresponding input. For
+`matched` require the other scan ID and key too. Validate both anchors
+and the exact signed delta. Normalize either starting side to the same
+ordered A/B match for reuse.
+
+For `ambiguous`, `unsupported`, `unmatched`, `truncated` or
+`out_of_overlap` require only the originating event. Capture a
+displacement gap with the status as its reason, the anchor, support,
+any further explanation and available alternatives. Reject a supplied
+counterpart on such a row. Partner examples, scan candidates and counts
+cannot fill an omitted association. Apply the preview rule below.
 
 Validate the result before extracting the selected value. Derive fields
 from the actual summary, including parameter values and software versions.
@@ -201,6 +223,21 @@ recording under a new label.
    an independent update proceed separately. Show check results for
    this operation only. Reopening never inherits a current match.
 
+#### Recheck an intervention cited by a trial
+
+Reserve optional preparation links in v1 for the [verifier's manifest
+checks](../add-hypothesis-verification/design.md#bind-prepared-material).
+Attach a link to each target or control use that depends on a variant
+relationship. Preserve the [manifest binding](../add-offline-experiment-design/design.md#identify-a-prepared-intervention)
+and record source labels, even if the original observation describes
+only the variant WAV. A later assessment or conclusion using the
+relationship requires the matching manifest and its contributing
+sources again. A missing or conflicting input blocks the update.
+Inspection and independent file facts need no preparation evidence.
+Never drop a saved link by relabeling a dependent use as a file fact.
+Until the verifier supplies this validation, reject claims requiring
+these links. The initial record workflow needs no generator.
+
 ### 4. Share a small interface across Python and the CLI
 
 Use the [record contract](specs/investigation-record/spec.md). Keep
@@ -214,6 +251,7 @@ encode nested links or supply one switch per evidence field.
 | `InvestigationRecord.load(path)` and `record.summary()` | `show RECORD.json` |
 | `record.to_dict()` | `--full` on create, show or extend |
 | `record.extend(update, results=..., sources=...)` | `extend RECORD.json UPDATE.json` with repeated `--result NAME JSON`, `--source ID PATH` and `--raw ID RATE CHANNELS FORMAT LAYOUT` as needed |
+| With verification, `record.extend(..., manifests=...)` | Add repeated `--manifest NAME FILE` for claims relying on prepared interventions |
 | `record.save(path)` | Optional `--output NEW.json` on create or extend |
 
 For example, given an existing prediction about a mute, the following

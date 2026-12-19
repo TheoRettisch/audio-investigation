@@ -216,6 +216,9 @@ Follow the [comparison](specs/recording-comparison/spec.md) and
   differ even at equal nominal rates when r differs from one. Keep
   association tolerance in A seconds regardless of the reporting unit.
   Keep native frame extents and never detect on the interpolated copy.
+  Preserve the existing one-sided examples for non-matches on the
+  corrected basis too. Keep the side, scan ID, key, status and available
+  reasons. Only a mutual unique match carries both events and a delta.
 - **Spectra.** Preserve original `--spectrum` results. A fractional shift
   can leave no simultaneous native boundaries. Drift changes native
   elapsed durations. Report unavailable corrected native deltas where
@@ -271,18 +274,46 @@ modulo a turn. Inversion is half a turn, including at the wrap boundary.
 Compare angles by circular distance. Never unwrap to infer absolute delay.
 
 For this revision exclude DC, Nyquist and centers beyond the common
-usable passband. Require eight complete windows with energy in the bin
-on both sides. Count excitation when bin power exceeds 1e−8 times that
+usable passband. Count excitation when bin power exceeds 1e−8 times that
 side's strongest positive in-band power for the window and is nonzero.
 Use the whole usable passband for this screen, even for narrow queries.
 Include all complete windows in P, Q and C so disagreement cannot be
-selected away. Give per-bin counts and reasons. A repeated identical
-window can supply only one distinct observation for the minimum count.
-Keep at most eight distinct paired-window fingerprints per bin for this
-check. Disclose that distinct nonoverlapping windows can still be
-statistically dependent. Require coherence of at least 0.80 to report
-phase. Return measured low coherence with phase unavailable. Never
-convert these provisional screens into a statistical confidence level.
+selected away. Require eight distinct jointly excited pairs per bin.
+Fingerprint the ordered paired sample arrays without their locations.
+An exact repeat counts once toward this minimum. Below eight report
+neither quantity. Distinct windows may still be statistically dependent.
+
+#### Check how much the excited windows contribute
+
+Counting windows alone can qualify a result determined by one loud
+passage. For each bin use three nonnegative weights per window,
+`|X|²`, `|Y|²` and `|X| |Y|`. Summing magnitudes avoids cancellation
+when measuring participation. For each weight require both conditions.
+
+- Jointly excited windows supply **at least 90%** of the all-window
+  total. A zero total gives no support.
+- No single paired-window fingerprint supplies **more than 50%** of
+  the jointly excited total. Add all exact repeats for this test.
+
+These are provisional method limits. Compare before rounding. Report
+each excited share, counts and reasons in the preview and detail.
+Identify any dominant fingerprint's share and first interval on both
+sources. If the count passes but a share fails, retain the all-window
+coherence only as a diagnostic. Mark both measurements unavailable
+and withhold local departure. Never recompute on a favorable subset.
+For supported coherence require at least 0.80 to report phase. Preserve
+lower measurements. None of these screens supplies a statistical
+confidence level.
+
+Keep up to eight distinct fingerprints per bin for the count. For each
+weight track a possible majority among jointly excited windows by
+cancelling equal weight from different fingerprints as windows arrive.
+Verify each candidate's actual share and first location on a bounded
+replay, even if phase would be withheld. The same pass can accumulate
+local departures pending the final decision. Use consistent scales
+across passes and recheck close boundaries before deciding.
+
+#### Report departures on supported bins
 
 An aggregate angle can hide a brief reversal. For bins with supported
 phase, revisit the same paired rows in bounded blocks. Among jointly
@@ -340,9 +371,10 @@ the estimator, interpolator or plotter under test.
 | Ambiguous contradiction | Fit zero fractional delay on matching broadband flanks occupying over two thirds of the windows. Use a short 3 kHz middle passage at 48 kHz with 40 ms interior windows and ±10-frame search. A four-frame shift gives equal magnitude peaks at ±4 and zero correlation at the prediction. Require refusal. With zero shift the peaks at 0 and ±8 admit the fit without contributing support. Keep transition windows separate from these interior checks. |
 | Map and filtering | Check exact rational endpoints, outward bounds and filter footprints at a tile seam and with unequal crop origins at 44.1/48 kHz. Require explicit conversion. With a known map, a 0.5 FS peak 2 kHz probe must retain amplitude within 0.001 FS. To isolate the new filter, use r = 1.001 with B at 48 kHz. A 0.5 FS peak 23990 Hz probe above the B stop edge must leave less than 0.0005 FS RMS in the corrected interior. |
 | Corrected callers | A half-level reference followed by a loud change outside the mapped fit must yield gain 2 within 0.01 on the clean probe. Compare waveform peaks and spectral cell bounds to independently mapped rows, including a final short hop. Require exact native bounds for fixed coefficients. Check the visible scales and exclusions once. |
-| Phase and coherence | Use 64 disjoint 100 ms windows at 48 kHz. For B = −0.5 A on varying broadband noise require coherence within 1e−10 of one and phase within 0.1° of a half turn in excited bins. For a 1 kHz line delayed 12 frames amid varying, separated on-bin tones require −90° ±0.1° and the opposite sign after swapping. |
+| Phase and coherence | Use 64 disjoint 100 ms windows at 48 kHz. Determine qualifying bins independently from the generated samples. For B = −0.5 A on varying broadband noise require coherence within 1e−10 of one and phase within 0.1° of a half turn in those bins. For a 1 kHz line delayed 12 frames amid varying, separated on-bin tones require −90° ±0.1° and the opposite sign after swapping. |
 | Brief reversal | Use 64 distinct equal-power 1 kHz windows with varying starting phase. Copy A to B except for inversion in window 41 (one-based). Require aggregate phase 0° and coherence (62/64)² within the tolerances above, plus a 180° departure within 0.1° at [192000, 196800) on both 48 kHz inputs. The unchanged copy gives no departure above 0.1°. |
-| Weak or missing evidence | With independent noise seeds 37 and 91 require median coherence below 0.05 across 1–8 kHz and absent phase below the gate. Check an empty band, one complete window, exact repeated windows and the seven/eight distinct-window boundary. No fabricated zero, unity or phase estimate. |
+| Concentrated energy | Use float64 WAV at 48 kHz. In eight 100 ms windows set 1 kHz to 10⁻⁶ FS peak on both sides with relative phases 0°, 45°, …, 315°. In window nine set 1 kHz to 4 × 10⁻⁵ FS peak with opposite polarity and add 2 kHz at 0.5 FS peak on both sides. The 1 kHz power ratio 6.4 × 10⁻⁹ fails excitation. Expect excited shares 8/1608 and diagnostic coherence (1600/1608)² within 10⁻¹⁰. Withhold both measurements and local departure. Remove the 2 kHz line to exercise dominance among excited windows instead. |
+| Weak or missing evidence | With independent noise seeds 37 and 91 require median coherence below 0.05 across supported bins in 1–8 kHz and absent phase below the gate. Check an empty band, one complete window, exact repeated windows and the seven/eight distinct-window boundary with balanced weights. No fabricated zero, unity or phase estimate. |
 
 Use an untouched copy alongside the edited case. Inspect all reported
 limits and any lost coverage before comparing residuals. Use an

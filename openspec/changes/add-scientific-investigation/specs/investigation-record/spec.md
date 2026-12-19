@@ -72,6 +72,27 @@ inferring measurement failure or absence from omission.
 - **THEN** the caller cannot cite a different candidate at the same rank or record absence of the defect from that omission
 - **AND** an explicit gap may describe the missing detail without asserting that the scan found nothing
 
+### Requirement: Cite the reported event even without a match
+
+The toolkit SHALL resolve an event association by comparison, basis,
+ordered pair, originating side, scan ID and candidate key. Require
+both bound candidates for a measured displacement. Retain a reported
+one-sided status, event, support and reason as a displacement gap.
+Reject conflicting bindings. A possible partner or a missing preview
+entry SHALL NOT establish an association.
+
+#### Scenario: The other scan lacks context
+
+- **WHEN** the caller selects the reported `unsupported` A impulse at frame 32 by its own scan and key
+- **THEN** the record preserves that anchor, the search limitation and the missing displacement without requiring a B key
+- **AND** an omitted example or a key from the wrong scan cannot establish that status
+
+#### Scenario: Two counterparts are plausible
+
+- **WHEN** a reported B event is `ambiguous` and lists possible partners
+- **THEN** the record can cite its ambiguity without choosing a partner
+- **AND** supplying a possible A key as a match fails, as does supplying only one identity for a measured match
+
 ### Requirement: Separate reports, observations and interpretations
 
 The record SHALL distinguish imported measurements, attributed reports,
@@ -113,12 +134,12 @@ probabilities or infer confirmation from link counts.
 
 ### Requirement: Preserve trial validity across assessments
 
-For controlled evidence the toolkit SHALL bind each assessed use to
-its trial, prediction, condition, criterion, target observation and
-required controls, including indirect dependencies, outcomes, evidence
-and reasons. Retain and validate these bindings on export, load and
-reuse. Failed or unresolved controls SHALL prevent directional use in
-dependent assessments and conclusions. Keep independent uses available.
+For each trial and target observation the toolkit SHALL retain all
+prediction, condition and criterion bindings, including unassessed uses.
+Validate the complete set on update, export, load and reuse. Derive
+validity per use from direct and indirect controls, evidence, outcomes
+and reasons. Failed or unresolved controls SHALL block directional use
+in dependent assessments and conclusions. Keep independent uses available.
 
 #### Scenario: A failed control disappears from a proposed reassessment
 
@@ -126,6 +147,13 @@ dependent assessments and conclusions. Keep independent uses available.
 - **WHEN** an exported record is reopened and an assessment cites only the marker to support deletion under the same conditions
 - **THEN** the update fails even if the observation was relabeled, and the original invalid trial and control remain visible
 - **AND** an inconclusive link retaining the trial and an independent zero count are still allowed
+
+#### Scenario: Only one of two predictions has been assessed
+
+- **GIVEN** mute and deletion use the same marker and both require a failed lead
+- **WHEN** only mute is assessed and the record is saved and reopened
+- **THEN** deletion remains unassessed with its own invalid trial binding and cannot gain support from the marker alone
+- **AND** dropping a declared binding fails validation while a use with independent, satisfied requirements remains eligible
 
 #### Scenario: A required control has no observation
 
@@ -207,6 +235,21 @@ NOT assert that an imported result was reproduced.
 - **WHEN** the same raw bytes are explicitly supplied at 44100 Hz for a finding recorded at 48000 Hz
 - **THEN** reuse fails for an interpretation conflict even if all frame numbers still fit
 - **AND** an identical recording explicitly relocated with the original interpretation can pass the check
+
+### Requirement: Preserve the origin of a prepared variant
+
+When a trial relies on a prepared intervention the record SHALL retain
+the manifest and recipe identities, applicable plan, control and variant
+identities, edit and relevant maps for targets and controls. Recheck
+these relationships against explicit inputs before relying on them
+again, including through an earlier assessment. Allow historical
+inspection without those inputs.
+
+#### Scenario: An assessment relies on what a mute removed
+
+- **WHEN** an analyst reopens a record with the muted file but lacks its required manifest or clean control
+- **THEN** inspection shows the saved relationship as historical and a new conclusion relying on that intervention fails
+- **AND** a separately checked measurement of the muted file alone remains usable
 
 ### Requirement: Reject inconsistent changes and protect saved records
 

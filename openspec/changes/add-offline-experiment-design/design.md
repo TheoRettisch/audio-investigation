@@ -120,6 +120,10 @@ for checks named `late` and `lead` in the same document.
 ```
 
 Planning validates these declarations without running either check.
+Resolving `late` returns the complete list of prediction and criterion
+IDs, each with its own prerequisites. Share the `common_lead` definition
+without merging the criteria. The verifier can thus recover every
+dependent use even when the analyst assesses just one prediction.
 
 ### 2. Use one Python implementation from both entry points
 
@@ -283,6 +287,36 @@ comparison with no per-copy gain or quantization.
 - For optional plan export use the same fresh-path safeguards with a
   single JSON object. No sidecars or automatic archives. Keep private
   material in the caller's chosen workspace.
+
+#### Identify a prepared intervention
+
+Give each manifest a `manifest_fingerprint` using the document rules
+in section 1. Hash the whole validated manifest except that field and
+local locators. Include the effective recipe and its fingerprint,
+applicable plan fingerprint, generator revision, verified file identities
+and maps. The plan predates generation and never embeds the resulting
+manifest fingerprint. Return it in the generation summary.
+
+Share one reader with the [verifier](../add-hypothesis-verification/design.md#bind-prepared-material).
+Recompute the manifest and recipe fingerprints. Validate the version,
+member identities and consistency of edits, lengths and maps with the
+effective recipe. Retain any plan fingerprint for comparison with a
+supplied plan. Resolve the requested variant ID exactly once. Return
+this binding for later use.
+
+- Manifest version and fingerprint, generator revision, recipe
+  fingerprint, plan fingerprint when present and variant ID.
+- Clean control and variant SHA-256 digests, byte sizes, encoding,
+  rates, channel order and frame counts.
+- Exact intervention and affected channels, output-to-control spans
+  needed for the claim, including dropped, changed or repeated ranges
+  and joins. For a recorded control include the parent identity,
+  interpretation and original crop and channel mapping.
+
+Read only the supplied document. Matching a binding to the actual WAVs
+requires explicit sources in the consuming operation. A mute can erase
+the only sample distinguishing two controls, so even identical variant
+bytes and edit bounds cannot establish which control was used.
 
 ### 6. Check against independent expectations
 

@@ -65,7 +65,7 @@ circular references and a target serving as its own independent control.
 #### Scenario: Two outcomes depend on one timing control
 
 - **WHEN** both marker criteria require an earlier lead with zero displacement
-- **THEN** both reference the same control and preserve its separate measurement scope and exact limit across export and inspection
+- **THEN** resolving the check returns both prediction and criterion IDs with their own dependencies and the shared control's distinct scope and exact limit across export and inspection
 - **AND** an unavailable lead can be a declared prerequisite, while a dangling control ID or inverted acceptance range prevents issuing the plan
 
 ### Requirement: Keep the plan prospective and portable
@@ -123,6 +123,12 @@ without a recipe. Preparation alone SHALL NOT count as a completed trial.
 - **WHEN** a plan specifies two mute variants of 240 and 480 frames starting at the same position
 - **THEN** preparation binds each to the named condition and the same control, preserving the planned durations
 - **AND** using a third duration requires a distinct recipe and cannot be reported as preparation of the unchanged plan
+
+#### Scenario: The variant alone cannot identify the plan
+
+- **WHEN** two plans mute the same frames of controls differing only within those frames
+- **THEN** preparation identifies each plan, recipe, control and variant even if the resulting muted files are identical
+- **AND** a later caller can resolve the planned condition to the correct manifest member without using its path as identity
 
 #### Scenario: No synthetic test is needed
 
