@@ -8,6 +8,7 @@ from numbers import Real
 
 import numpy as np
 
+from ._correction import TimingMap
 from ._formats import AudioError
 from ._processing import LOWPASS_ATTENUATION_DB, lowpass_fir
 from ._selection import Selection, block_frames
@@ -43,26 +44,39 @@ class NativeInterval:
     stop: Fraction
     delay: Fraction
     timing: str
+    ratio: Fraction = Fraction(1)
 
     def summary(self):
         return {
             "timing": self.timing, "lag_seconds_ratio": self.delay.as_integer_ratio(),
+            **({"b_rate_ratio": self.ratio.as_integer_ratio()} if self.corrected else {}),
             "a_start_seconds_ratio": self.start.as_integer_ratio(),
             "a_stop_seconds_ratio": self.stop.as_integer_ratio(),
         }
 
+    @property
+    def corrected(self):
+        return self.timing in ("fractional", "drift")
+
     def shared_frames(self, a, b):
         """Round inward to simultaneous native boundaries without stepping a grid."""
         fa, fb = a.metadata.rate_hz, b.metadata.rate_hz
-        # The delay is integral on the lower clock. On the higher clock
-        # the elapsed position must be a multiple of 1/gcd(Fa, Fb).
+        # Native A boundary i also lands on B iff (i/Fa + delay) * Fb
+        # is integral. Solve the congruence once, then step by 1/gcd.
+        if self.ratio != 1:
+            return None
         frequency = math.gcd(fa, fb)
-        offset = self.delay if fb > fa else 0
-        first = math.ceil((self.start + offset) * frequency)
-        end = math.floor((self.stop + offset) * frequency)
+        shift = self.delay * fa * fb / frequency
+        if shift.denominator != 1:
+            return None
+        period = fa // frequency
+        residue = (-int(shift) * pow(fb // frequency, -1, period)) % period
+        origin = Fraction(residue, fa)
+        first = math.ceil((self.start - origin) * frequency)
+        end = math.floor((self.stop - origin) * frequency)
         if first >= end:
             return None
-        times = [Fraction(k, frequency) - offset for k in (first, end)]
+        times = [origin + Fraction(k, frequency) for k in (first, end)]
         return {
             "a": [a.start_frame + int(t * fa) for t in times],
             "b": [b.start_frame + int((t + self.delay) * fb) for t in times],
@@ -77,6 +91,10 @@ def paired_interval(support, timing):
         return NativeInterval(Fraction(0), duration, Fraction(0), timing)
     first, stop = support["a"]["paired_grid_frames"]
     rate = support["grid_rate_hz"]
+    if "model" in support:
+        clock = TimingMap.from_summary(support["model"])
+        return NativeInterval(Fraction(first, rate), Fraction(stop, rate), clock.offset / rate,
+                              support["model"]["kind"], clock.ratio)
     return NativeInterval(
         Fraction(first, rate), Fraction(stop, rate), Fraction(support["lag_frames"], rate), timing,
     )
@@ -88,6 +106,9 @@ def native_intervals(views):
     aligned = views.get("aligned")
     if aligned and aligned["pairs"]:
         yield "aligned", paired_interval(aligned["support"], aligned["operations"][0]["basis"])
+    corrected = views.get("corrected")
+    if corrected and corrected["pairs"]:
+        yield "corrected", paired_interval(corrected["support"], corrected["support"]["model"]["kind"])
 
 
 class Grid:

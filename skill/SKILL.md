@@ -57,9 +57,10 @@ feasible. Disclose prior clues and label prompted passes.
   [event candidates](references/artifacts.md). Check the original samples.
 - For a whine, harmonics, background density or possible aliasing, use
   [spectra](references/spectra.md).
-- For differences between two recordings, alignment, mapped views or
-  matched copies, use [sighted comparison](references/comparison.md).
-  Preserve the original comparison alongside any adjustments.
+- For differences between recordings, timing drift, alignment, phase or
+  coherence between channels, mapped views or matched copies, use
+  [sighted comparison](references/comparison.md). Preserve the original
+  comparison alongside any adjustments.
 
 ## Stop and report
 

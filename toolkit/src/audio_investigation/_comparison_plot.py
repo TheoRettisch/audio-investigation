@@ -9,6 +9,7 @@ from . import _plot as plot
 from ._comparison_export import checked_view
 from ._comparison_grid import Grid, on_side, paired_interval
 from ._comparison_spectrum import spectral_settings
+from ._correction import TimingMap, corrected_grid
 from ._details import LocalOutput
 from ._formats import AudioError
 from ._results import Investigation, memory_guard, strict_json
@@ -25,6 +26,7 @@ class _Track:
         rate = support.get("grid_rate_hz", solo.metadata.rate_hz)
         ops = export["basis_operations"]
         filtered = any(op["op"] == "resample" for op in ops)
+        self.filtered = filtered
         self.grid = Grid(solo, rate, filtered=filtered)
         self.rate = rate
         self.gain = 1.0
@@ -33,6 +35,14 @@ class _Track:
             self.zero = -interval.delay
             self.gain = next((op["factor"] for op in ops if op["op"] == "scale_b"), 1.0)
         self.end = self.zero + Fraction(solo.frame_count, solo.metadata.rate_hz)
+        self.file_start = self.zero
+        self.corrected = interval.corrected
+        if self.corrected:
+            self.grid = corrected_grid(self.grid, side, TimingMap.from_summary(support["model"]))
+            ratio = self.grid.clock.ratio
+            self.file_start /= ratio
+            self.end /= ratio
+            self.zero = Fraction(0)
         if export["basis"] == "original":
             self.start_frame, self.stop_frame = self.grid.valid
         else:
@@ -70,12 +80,19 @@ class _Track:
             "displayed_grid_frames": [self.start_frame, self.stop_frame],
             "displayed_source": self.grid.interval(self.start_frame, self.stop_frame),
             "gain_linear": self.gain,
+            **({
+                "source_frame_at_zero_ratio": self.grid.position(0).as_integer_ratio(),
+                "file_start_elapsed_seconds_ratio": self.file_start.as_integer_ratio(),
+                "file_stop_elapsed_seconds_ratio": self.end.as_integer_ratio(),
+                "base_trim_grid_frames": self.grid.base.trim,
+                "base_step_ratio": self.grid.base.step.as_integer_ratio(),
+            } if self.corrected else {}),
         }
 
 
 def _shade(axis, track, interval, bounds, *, density):
     # Spectrograms hide the axes frame, including its background.
-    for first, stop in ((bounds[0], track.zero), (track.end, bounds[1])):
+    for first, stop in ((bounds[0], track.file_start), (track.end, bounds[1])):
         if first < stop:
             axis.axvspan(float(first), float(stop), color="#e0e6ea", lw=0, zorder=-2)
     lo, hi = map(track.elapsed, track.grid.valid)
@@ -86,7 +103,7 @@ def _shade(axis, track, interval, bounds, *, density):
                 # Mark unmatched native data without tinting its density scale.
                 axis.axvspan(first, stop, ymin=1, ymax=1.015, color="#e79a28", lw=0, clip_on=False)
             axis.axvline(stop if first == lo else first, color="#b46c0b", lw=1, ls="--")
-    for first, stop in ((float(track.zero), lo), (hi, float(track.end))):
+    for first, stop in ((float(track.file_start), lo), (hi, float(track.end))):
         if first < stop:
             axis.axvspan(first, stop, color="#aa97cf", lw=1, zorder=2)
 
@@ -97,7 +114,7 @@ def _canvas(export, tracks, interval, bounds, caption):
         grid = track.grid
         info = grid.selection.metadata
         rate = f"{info.rate_hz} Hz"
-        if grid.kernel is not None:
+        if track.filtered:
             rate += f" → {grid.rate} Hz filtered"
         labels.append(
             f"{side.upper()}   /   Channel {track.channels[0]}   /   "
@@ -107,6 +124,15 @@ def _canvas(export, tracks, interval, bounds, caption):
     basis = export["basis"].replace("_", " ")
     timing = export["timing"].replace("_", " ")
     description = f"{basis}    /    {timing}    /    B delay {float(interval.delay) * 1000:+.6g} ms"
+    if interval.corrected:
+        support = export["support"]
+        model = support["model"]
+        start, stop = support["a"]["paired_grid_frames"]
+        description = (
+            f"{basis}   /   {timing}   /   B {model['offset_frames']:+.5g} frames"
+            f"   /   {model['drift_ppm']:+.6g} ppm   /   A rows [{start}, {stop})"
+            f"   /   Passband to {support['usable_passband_max_hz']:.6g} Hz"
+        )
     canvas, panels = plot._panel_canvas(export["settings"]["kind"], caption, description, labels)
     for axis, track in zip(panels, tracks.values()):
         axis.set_xlim(*map(float, bounds))
@@ -117,6 +143,10 @@ def _canvas(export, tracks, interval, bounds, caption):
         "Grey = unavailable     /     Purple = filter exclusion"
     )
     return canvas, panels
+
+
+def _mapped(tracks, start, stop):
+    return {side: track.grid.interval(start, stop) for side, track in tracks.items()}
 
 
 def _waveform(export, tracks, interval, bounds):
@@ -142,6 +172,8 @@ def _waveform(export, tracks, interval, bounds):
                 "column": int(edges.searchsorted(row - track.start_frame, side="right")) - 1,
                 **track.grid.interval(row, row + 1),
             }
+        if interval.corrected and row is not None:
+            panel["peak"]["paired_sources"] = _mapped(tracks, row, row + 1)
     limit = (max(abs(track.peak) for track in tracks.values()) or 1.0) * 1.08
     if not math.isfinite(2 * limit):
         raise ArithmeticError("waveform amplitude span exceeds binary64 range")
@@ -186,6 +218,15 @@ def _spectrogram(export, tracks, interval, bounds):
         if peak:
             start, stop = peak.pop("start_frame"), peak.pop("stop_frame")
             peak.update(grid_frames=[start, stop], **track.grid.interval(start, stop))
+            if interval.corrected:
+                peak["paired_sources"] = _mapped(tracks, start, stop)
+        if interval.corrected:
+            last = track.stop_frame
+            first_slice = int(columns[-2])
+            start = min(track.start_frame + first_slice * grid.hop, last - grid.length)
+            finding["last_column"] = {
+                "grid_frames": [start, last], "paired_sources": _mapped(tracks, start, last),
+            }
         export["panels"][side].update(
             **finding, column_slice_edges=columns.tolist(), row_bin_edges=rows.tolist(),
         )
@@ -241,12 +282,31 @@ def plot_comparison(
                 side: _Track(view, channel, side, export, interval)
                 for side, view, channel in zip(("a", "b"), (a, b), export["view_pair"])
             }
-            bounds = (min(t.zero for t in tracks.values()), max(t.end for t in tracks.values()))
+            bounds = (min(t.file_start for t in tracks.values()), max(t.end for t in tracks.values()))
             export.update(
                 panels={side: track.summary() for side, track in tracks.items()},
                 elapsed_seconds=list(map(float, bounds)), paired_interval=interval.summary(),
                 limitations=["Timing assumes stable nominal clocks. Filtered peaks can move."],
             )
+            if interval.corrected:
+                export["limitations"] = [
+                    *export["timing_limitations"],
+                    "Corrected views use elapsed A time. Interpret only the common passband. "
+                    "Filtered peaks and reduced cell maxima cannot establish exact onsets.",
+                ]
+                settings["source_map"] = (
+                    "For both panels use source_frame_at_zero_ratio + k * source_frames_per_grid_frame. "
+                    "Round nominal endpoints outward. For taps take ceil(first base position) - radius "
+                    "through floor(last base position) + radius inclusive, then expand by base_trim_grid_frames "
+                    "and round inward to native sample centers."
+                )
+                if kind == "spectrogram":
+                    low, high = settings["band_hz"]
+                    upper = min(high, export["support"]["usable_passband_max_hz"])
+                    if low >= upper:
+                        return Investigation(strict_json({**export, "status": "unavailable",
+                                                          "reason": "outside_passband"}))
+                    settings.update(requested_band_hz=[low, high], band_hz=[low, upper])
             draw = _waveform if kind == "waveform" else _spectrogram
             canvas = draw(export, tracks, interval, bounds)
         if canvas is None:

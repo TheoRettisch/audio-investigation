@@ -45,7 +45,7 @@ and an authorized unaffected lead-in, append
 
 The reference triples are channel, absolute first frame and exclusive
 stop. Search relative to the **target** starts. Positive delay D pairs
-A row k with B row k+D. Use one fixed delay for all pairs. Fitting the
+A row k with B row k+D. By default use one fixed delay for all pairs. Fitting the
 cut itself can hide the move. Label a requested target fit exploratory.
 
 | Timing request | What to use |
@@ -79,6 +79,78 @@ targets. Here 47880 frames pair, leaving B [96000, 96120) and A
 lead-in can accompany weak target similarity. Keep the move conditional
 on the markers corresponding. Neither offset establishes device latency.
 
+## Did the edit move, did the timing drift, or both?
+
+Use a distinctive independent pilot spanning the target. For a 12 s
+48 kHz pair with a pilot on 0, unchanged control on 1 and marker on 2,
+check the original positions and run the installed command.
+
+```bash
+~/.venvs/audio-investigation/bin/audio-investigation compare a.wav b.wav \
+  --a-channels 1,2 --b-channels 1,2 --pair 1 1 --pair 2 2 \
+  --align --timing-model drift --max-drift-ppm 100 --max-lag-frames 64 \
+  --reference 0 0 576000 0 0 576000 --events
+```
+
+Choose the model explicitly. A steady sub-frame delay uses
+`--timing-model fractional` without a drift bound. A constant can
+transfer from a separate lead-in if stability is credible. Drift requires
+a positive bound below one million ppm. Use `--estimate` for evidence
+alone. Keep the original and zero-shift conversion visible. Describe
+the pilot channels, target overlap, reuse and transfer to other channels.
+
+Inspect local signed scores, competing peaks, resolution, coverage by
+third, scatter and sensitivity to omitting thirds. The provisional
+1/64-frame search needs distinctive support in every third. Weak or
+ambiguous windows add no support. A strong incompatible ambiguity, an
+edge maximum, a timing jump, too little span or an unresolved or excessive
+trend can defeat correction. Keep the reasons and local observations.
+Use `--details NEW.json` for omitted windows or frequency bins. Do not
+silently retry another model or fit channels independently.
+
+Check `timing.applied_model` before using `views.corrected`. Compare
+each target on like coverage and bandwidth. Report trimmed margins,
+interpolations across gaps and unresolved intervals. Drift correction
+cannot extend beyond the first and last supported centers. A weaker
+residual after trimming can simply reflect lost coverage.
+
+With d = +0.5 grid frame and p = +50 ppm, B row = d + 1.00005 × A row.
+A frame 470000 predicts B 470024. A B marker at 470048 retains +24 native
+B frames or 24/1.00005 A frames. Compare both anchors and the independent
+control. Use A seconds for event tolerance. Keep correspondence conditional
+on the shared pilot timing. A trend alone identifies neither the clock at
+fault nor the physical cause. Without presentation both selections remain
+unheard. Continue independent measurements with no listening credit.
+
+## Do the channels stay in phase?
+
+For simultaneous channels use the same file and crop on each side.
+
+```bash
+~/.venvs/audio-investigation/bin/audio-investigation compare stereo.wav stereo.wav \
+  --pair 0 1 --phase-coherence --band-hz 999 1001 --window-ms 100
+```
+
+Name the pair, timing basis, usable band and actual bin. Phase is B
+relative to A. A delay rotates phase negatively modulo a turn. Inversion
+gives a half turn. One frame at 48 kHz changes 1 kHz phase by 7.5°.
+Compare the original or common-rate basis with any applied timing
+separately. Check transfer assumptions and timing uncertainty.
+
+Read joint excitation, distinct count, energy shares and reasons before
+using a bin. Require eight distinct excited pairs, at least 90% joint
+participation and no fingerprint over 50% of the joint total for either
+power or summed cross magnitudes. Repeats count together. A diagnostic
+value supplies no measurement. Coherence below 0.80 withholds phase.
+These provisional checks establish neither independence nor shared timing.
+
+Check `maximum_departure` before describing stability. A zero average can
+hide a half-turn reversal. Report the largest circular difference, both
+source intervals, window duration, examined and excluded counts and tail.
+For example, window 41 at 100 ms spans [192000, 196800) at 48 kHz when
+both start at zero. Limit agreement to checked windows and tolerance.
+Finer changes and continuous stability remain unresolved.
+
 ## Choose further checks
 
 - For level or polarity, retain unscaled, uninverted evidence. Interpret
@@ -105,7 +177,9 @@ Even without audio delivery, append one requested export to `compare`.
 Use fresh paths and give `--view-pair I J` for multiple pairs. Choose
 `--basis original` (default) for the selection starts, `common_rate` for
 conversion at zero shift or `aligned` for the applied delay. Only plots
-support `gain_matched`, on the numerical fit's timing basis.
+support `corrected` for applied fractional or drift timing and
+`gain_matched` on the numerical fit's timing basis. Listening copies
+remain limited to original, common-rate or integer-aligned timing.
 
 - For a PNG add `--plot waveform --output NEW.png` or use `spectrogram`.
 - For two PCM16 solos add `--excerpts NEW_A.wav NEW_B.wav --excerpt-frames FIRST STOP`.
@@ -120,7 +194,9 @@ of `unavailable`. Report `export.reason` and the missing output. Never
 substitute an unshifted plot, zero delay or another pair.
 
 For a plot inspect both `export.panels`. Original panels include unmatched
-ends. Derived panels show paired rows. Map each panel's grid frame k to
+ends. Derived panels show paired rows. For corrected timing use
+`source_frame_at_zero_ratio` plus k times the reported native step and
+check both filter footprints. For other views map each panel's grid frame k to
 `grid_origin_frame + k × source_frames_per_grid_frame` using the returned
 ratios. Check reductions and actual source support. The aligned peaks at
 250 and 250.5 ms can occupy the same image column. Use the peak records

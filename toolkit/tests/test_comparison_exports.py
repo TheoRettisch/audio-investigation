@@ -1,3 +1,5 @@
+from fractions import Fraction
+import json
 import math
 from pathlib import Path
 import tempfile
@@ -200,3 +202,82 @@ class ComparisonExports(unittest.TestCase):
             self.assertEqual(view.summary()["reason"], reason)
             self.assertNotIn("output", view.summary())
             self.assertEqual(set(self.root.iterdir()), {self.left, self.right})
+
+    def test_comparison_detail_survives_reopen_but_waits_for_both_closes(self):
+        for path in (self.left, self.right):
+            sf.write(path, np.random.default_rng(42).normal(size=48000), 48000, subtype="DOUBLE")
+        options = dict(timing="estimate", timing_model="fractional", max_lag_frames=8,
+                       phase_coherence=True, band_hz=(1000, 1300))
+        path = self.root / "detail.json"
+        with local_output(path) as output, open_audio(self.left) as a, open_audio(self.right) as b:
+            result = compare(a.select(), b.select(), details=output, **options)
+            self.assertFalse(path.exists())
+        detail = json.loads(path.read_text())
+        self.assertEqual(detail["summary"], result.summary())
+        windows = [r for r in detail["records"] if r["type"] == "timing_window"]
+        bins = [r for r in detail["records"] if r["type"] == "phase_bin"]
+        self.assertEqual([w["index"] for w in windows], list(range(24)))
+        self.assertEqual([b["bin"] for b in bins], list(range(100, 131)))
+        with local_output(self.root / "plot.png") as out, open_audio(self.left) as a, open_audio(self.right) as b:
+            plain = compare(a.select(), b.select(), **options).summary()
+            self.assertEqual(result.summary(), {**plain, "details": str(path)})
+            plot_comparison(a.select(), b.select(), result, kind="waveform", output=out)
+        failed = self.root / "failed.json"
+        with (self.assertRaises(AudioError) as error, local_output(failed) as output,
+              open_audio(self.left) as a, open_audio(self.right) as b):
+            compare(a.select(), b.select(), details=output, **options)
+            sf.write(self.root / "replacement.wav", [0.5], 48000)
+            (self.root / "replacement.wav").replace(self.right)
+        self.assertEqual(error.exception.code, "io_error")
+        self.assertFalse(failed.exists())
+
+    def test_corrected_plots_reuse_timing_and_map_the_last_short_hop(self):
+        k = np.arange(12000)
+        for path, delay, marker, gain in ((self.left, 0, 9000, 1), (self.right, .5, 9025, .5)):
+            rng = np.random.default_rng(42)
+            pilot = sum(np.sin((k - delay) * f) for f in rng.uniform(.15, 2, 32)) / 64
+            target = np.full(len(k), .125)
+            target[marker] = .9
+            sf.write(path, np.column_stack((pilot, gain * target)), 48000, subtype="DOUBLE")
+        options = dict(timing_model="fractional", max_lag_frames=8,
+                       reference=((0, 0, 12000), (0, 0, 12000)))
+        with open_audio(self.left) as a, open_audio(self.right) as b:
+            x, y = a.select(channels=[1]), b.select(channels=[1])
+            result = compare(x, y, timing="align", match_gain=(1, 1, 500, 3000), **options)
+            estimate = compare(x, y, timing="estimate", **options)
+
+        def plot(parent, kind, basis="corrected"):
+            with (local_output(self.root / f"{kind}.png") as out,
+                  open_audio(self.left) as a, open_audio(self.right) as b):
+                return plot_comparison(a.select(channels=[1]), b.select(channels=[1]), parent,
+                                       kind=kind, basis=basis, output=out).summary()
+
+        with paired_output(*self.paths) as output, open_audio(self.left) as a, open_audio(self.right) as b:
+            with self.assertRaisesRegex(AudioError, "corrected") as error:
+                render_comparison(a.select(channels=[1]), b.select(channels=[1]), result, basis="corrected",
+                                  outputs=output, excerpt_frames=(500, 3000))
+            self.assertEqual(error.exception.code, "invalid_analysis")
+        self.assertFalse(any(path.exists() for path in self.paths))
+        self.assertEqual(plot(estimate, "waveform")["status"], "unavailable")
+        self.assertFalse((self.root / "waveform.png").exists())
+        changed = result.summary()
+        changed["views"]["corrected"]["support"]["b"]["paired_frames"][1] -= 1
+        with self.assertRaisesRegex(AudioError, "Inconsistent corrected"):
+            plot(type(result)(json.dumps(changed)), "waveform")
+        panels = plot(result, "waveform", "gain_matched")["panels"]
+        self.assertEqual(panels["a"]["peak"]["grid_frame"], 9000)
+        self.assertIn(panels["b"]["peak"]["grid_frame"], (9024, 9025))
+        self.assertAlmostEqual(panels["b"]["gain_linear"], 2)
+        report = plot(result, "spectrogram")
+        self.assertEqual(report["settings"]["band_hz"][1], 20400)
+        last = report["panels"]["b"]["last_column"]
+        self.assertEqual(last["paired_sources"]["a"]["frames"], [7136, 11936])
+        right = last["paired_sources"]["b"]
+        self.assertEqual(Fraction(*right["stop_frame_ratio"]), Fraction("11936.5"))
+        self.assertEqual(right["filter_frames"], [7073, 12000])
+        self.assertEqual(report["panels"]["b"]["grid_support"]["final_hop_frames"], 2272)
+        (self.root / "waveform.png").unlink()
+        sf.write(self.right, np.zeros((12000, 2)), 48000)
+        with self.assertRaisesRegex(AudioError, "B:"):
+            plot(result, "waveform")
+        self.assertFalse((self.root / "waveform.png").exists())

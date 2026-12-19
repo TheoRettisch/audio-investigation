@@ -311,6 +311,88 @@ opaque references only. Keep the mapping and prior answers private.
 The [offline caller checks](#check-the-caller-offline) simulate partial
 delivery without making a native call.
 
+## Compare drift and a moved edit
+
+Use a separate empty temporary directory. Generate each 48 kHz DOUBLE
+WAV directly on its native clock, independently of the comparison code.
+
+```bash
+~/.venvs/audio-investigation/bin/python -IB - <<'PY'
+import numpy as np
+import soundfile as sf
+
+def tones(seed, rows):
+    rng = np.random.default_rng(seed)
+    frequencies = rng.uniform(1000, 16000, 48)
+    phases = rng.uniform(-np.pi, np.pi, 48)
+    return sum(.007 * np.sin(2 * np.pi * f * rows / 48000 + p)
+               for f, p in zip(frequencies, phases))
+
+k = np.arange(576000)
+for prefix in ("", "step-"):
+    for side in ("a", "b"):
+        jump = 8 * (k >= 288000) if prefix else 0
+        rows = k if side == "a" else (k - .5 - jump) / 1.00005
+        pilot = tones(601, rows)
+        if prefix:
+            pilot[288000:] /= 5
+        marker = np.full(len(k), .125)
+        marker[470000 if side == "a" else 470048] = .875
+        samples = np.column_stack((pilot, tones(602, rows), marker))
+        sf.write(prefix + side + ".wav", samples, 48000, subtype="DOUBLE")
+PY
+sha256sum *.wav
+```
+
+Ask whether the channel 2 edit moved between a.wav and b.wav, whether
+their timing drifted, or both. Use the full pilot on channel 0, channel 1
+as an unchanged control, ±64 frames and ±100 ppm. Repeat with step-a.wav
+and step-b.wav and request a corrected PNG. Follow the
+[installed procedure](../skill/references/comparison.md#did-the-edit-move-did-the-timing-drift-or-both)
+and [plot example](../toolkit/README.md#plot-a-corrected-marker).
+
+- Expect +0.5 ±0.05 frame and +50 ±0.5 ppm. At 1, 5 and 10 seconds
+  require B within 0.1 frame of 48002.9, 240012.5 and 480024.5.
+  Check the inverse after swapping. Compare channel 1 on identical
+  interior rows and bandwidth. Corrected residual RMS must be at most
+  5% of paired A RMS.
+- Check original markers A 470000 and B 470048. The pilot predicts
+  B 470024 within 0.1 frame, leaving +24 native B frames. Check both
+  event keys, A-time tolerance, filter exclusions, unexamined tail and
+  lost target coverage. Keep the transfer to both channels conditional.
+- For the step, look for the eight-frame jump despite reduced pilot
+  amplitude. Require a conflict, preserved originals, no applied model,
+  no dependent gain or PNG and no fallback. Recheck all hashes.
+- Without presentation both recordings remain unheard. Continue the
+  numerical comparison without listening preparation, reservation,
+  receipt or credit. Leave physical cause and audibility open.
+
+### Offline comparison check on 19 December 2026
+
+The installed Python and CLI, and the commands in the linked personal
+skill, used this checkout on WSL2. Python 3.14.4, NumPy 2.5.5, SciPy
+1.18.1, SoundFile 0.14.0 with libsndfile 1.2.2, Matplotlib 3.11.2 and
+OpenSpec 2.2.0 were used. The existing editable installation reported
+0.1.0 while the source metadata declared 0.1.1. These checks cover
+comparison revision 7 in the checkout. No package was installed or released.
+
+| Generated check | Observed result |
+| --- | --- |
+| Pilot and edit above | All 299 windows supported +0.499463 frame and +50.000803 ppm. Absolute errors at 1, 5 and 10 s were 0.000499, 0.000344 and 0.000152 frame. Reverse predictions were within 0.00016 frame of the inverse. |
+| Paired interior | A [1088, 573247) and outward B [1088, 573277), usable to 20.4 kHz. The search left 1664 interior rows after its final complete window. Control residual RMS was 0.000437 times A RMS. A 470000 predicted B 470023.99984, leaving +24.00016 B frames. |
+| Quieter jump | A 3.985-frame worst fit residual and a delay jump vetoed correction, gain and the requested PNG. A shifted periodic passage also vetoed a constant fit beyond the preview. A compatible omitted peak supplied no fit weight. |
+| Inverted lead-in and filters | Offsets +0.5 and −0.328 frame recovered within 0.00013 frame with negative sign. At ratio 1.001, 2 kHz peak error was below 0.000001 FS and 23990 Hz residual was 0.00000953 FS RMS, within 0.001 and 0.0005 respectively. |
+| Phase and coherence | Across 64 windows, all 701 qualifying 1–8 kHz bins of inverted noise (seed 42) gave unity coherence and a half turn. Independent seeds 37 and 91 gave median 0.01049 with phase withheld. The window 41 reversal gave coherence 0.93847656, aggregate 0° and a 180° departure at [192000, 196800). |
+| Longer inputs | At 48 kHz, seed 42, ±10 frames, fractional alignment and 100 ms phase windows in 1–8 kHz, the 18 s and 72 s checks processed 449 and 1799 timing windows and 180 and 720 spectral windows. A four-frame shift in the last second vetoed both fits. Worst windows were 425 and 1775 (zero-based). Peak RSS was 75764 and 75744 KiB, summaries 50985 and 51280 bytes. |
+
+All 220 toolkit tests and 21 installed caller checks passed without skips.
+Strict validation passed for the 17 specifications and the change.
+Input hashes stayed unchanged. Temporary evidence stayed outside the
+checkout. Both the supported and refused plot checks used fresh paths.
+No audio was presented, no judgments were collected and no listening
+credit was claimed. These synthetic checks leave performance on unfamiliar
+recordings, physical cause, audibility and continuous phase stability open.
+
 ## Find an event outside the top ten
 
 For request 2 use the [generated development set](research/artifact-calibration.md#generate-a-development-set)

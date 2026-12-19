@@ -144,7 +144,8 @@ def compare_spectra(a, b, views, settings):
         basis = bases[name] = interval.summary()
         bounds = interval.shared_frames(a, b)
         if bounds is None:
-            basis.update(_missing("pairs", "no_shared_frame_interval"))
+            reason = "unequal_native_durations" if interval.ratio != 1 else "no_shared_frame_interval"
+            basis.update(_missing("pairs", reason))
             continue
         basis["rounded_inward"] = bounds["rounded_inward"]
         scans = {}

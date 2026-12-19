@@ -73,6 +73,8 @@ def _comparison_options(command):
     timing = command.add_argument_group("timing and numerical gain")
     timing.add_argument("--estimate", action="store_true", help="Search without shifting")
     timing.add_argument("--align", action="store_true", help="Apply a supported estimate")
+    timing.add_argument("--timing-model", default="integer", help="integer (default), fractional or drift")
+    timing.add_argument("--max-drift-ppm", type=float, help="Positive bound for drift searches")
     timing.add_argument("--max-lag-frames", type=int, help="Search radius in comparison frames")
     timing.add_argument("--reference", type=int, nargs=6, metavar=("I", "A0", "A1", "J", "B0", "B1"),
                         help="Reference channels and absolute half-open source intervals")
@@ -80,15 +82,18 @@ def _comparison_options(command):
     timing.add_argument("--resample", action="store_true", help="Compare at the lower rate if different")
     timing.add_argument("--match-gain", type=int, nargs=4, metavar=("I", "J", "FIRST", "STOP"),
                         help="Fit B on one mapped pair and absolute A interval")
-    evidence = command.add_argument_group("native spectra and event candidates")
+    evidence = command.add_argument_group("spectra and event candidates")
     evidence.add_argument("--spectrum", action="store_true")
+    evidence.add_argument("--phase-coherence", action="store_true", help="B relative to A on paired grids")
     evidence.add_argument("--band-hz", type=float, nargs=2, metavar=("LOW", "HIGH"))
     evidence.add_argument("--window-ms", type=float, help="Spectrum or spectrogram aperture")
     evidence.add_argument("--events", action="store_true")
     evidence.add_argument("--event-tolerance-ms", type=float)
     evidence.add_argument("--limit", type=int, help="Event example count")
     export = command.add_argument_group("one optional export")
-    export.add_argument("--basis", help="original (default), common_rate, aligned or gain_matched (plot only)")
+    export.add_argument("--details", metavar="NEW.json", help="All advanced timing windows or phase bins")
+    export.add_argument("--basis", help="original (default), common_rate, aligned, corrected or gain_matched "
+                                        "(last two for plots only)")
     export.add_argument("--view-pair", nargs=2, type=int, metavar=("I", "J"))
     export.add_argument("--plot", metavar="waveform|spectrogram")
     export.add_argument("--output", metavar="NEW.png")
@@ -101,8 +106,8 @@ def _comparison_options(command):
 
 
 def _comparison_output(args):
-    if args.plot is not None and args.excerpts is not None:
-        raise AudioError("invalid_analysis", "Choose either --plot or --excerpts")
+    if sum(v is not None for v in (args.plot, args.excerpts, args.details)) > 1:
+        raise AudioError("invalid_analysis", "Choose one of --plot, --excerpts or --details")
     if (args.plot is None) != (args.output is None):
         raise AudioError("invalid_analysis", "Supply --plot and --output together")
     if args.excerpts is not None:
@@ -114,7 +119,9 @@ def _comparison_output(args):
     if args.plot is not None:
         return local_output(args.output)
     if args.basis is not None or args.view_pair is not None:
-        raise AudioError("invalid_analysis", "--basis and --view-pair require an export")
+        raise AudioError("invalid_analysis", "--basis and --view-pair require --plot or --excerpts")
+    if args.details is not None:
+        return local_output(args.details)
     return nullcontext()
 
 
@@ -128,11 +135,13 @@ def _comparison(args):
         result = compare(
             a, b, pairs=args.pair, timing=timing, max_lag_frames=args.max_lag_frames,
             reference=(ref[:3], ref[3:]) if ref else None, lag_frames=args.lag_frames,
+            timing_model=args.timing_model, max_drift_ppm=args.max_drift_ppm,
+            phase_coherence=args.phase_coherence, details=output if args.details is not None else None,
             resample=args.resample, match_gain=args.match_gain, spectrum=args.spectrum,
             events=args.events, event_tolerance_ms=args.event_tolerance_ms, limit=args.limit,
-            **(spectral if args.spectrum or args.plot != "spectrogram" else {}),
+            **(spectral if args.spectrum or args.phase_coherence or args.plot != "spectrogram" else {}),
         )
-        if output is None:
+        if output is None or args.details is not None:
             return result.payload
         view = dict(basis="original" if args.basis is None else args.basis, view_pair=args.view_pair)
         if args.plot is not None:
@@ -227,7 +236,7 @@ def main(argv=None):
     nonfinite = ("-inf", "-infinity", "-nan")
     numeric = ("--quiet-dbfs", "--fundamental-hz", "--test-alias-hz", "--transient-db", "--drop-db")
     if argv and argv[0] == "compare":
-        numeric = ("--window-ms", "--event-tolerance-ms", "--gain", "--cue-hz")
+        numeric = ("--window-ms", "--event-tolerance-ms", "--gain", "--cue-hz", "--max-drift-ppm")
     for i in range(len(argv) - 2, 0, -1):
         if argv[i] in numeric:
             if argv[i + 1].lower() in nonfinite:

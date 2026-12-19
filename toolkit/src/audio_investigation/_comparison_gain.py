@@ -35,7 +35,7 @@ def _levels(a, b, columns, lag, intervals):
 def fit_gain(a, b, support, request):
     i, j, start, end = request
     columns = a.selection.channels.index(i), b.selection.channels.index(j)
-    lag = support["lag_frames"]
+    lag = support.get("lag_frames", 0)
     begin = (start - a.origin) / a.step
     finish = (end - a.origin) / a.step
     first, stop = math.ceil(begin), math.floor(finish)
@@ -49,7 +49,7 @@ def fit_gain(a, b, support, request):
 
     # Keep the parent's phase and lag, but exclude any row whose filter
     # reads outside the requested passage on either original.
-    if a.kernel is not None:
+    if "model" in support or a.kernel is not None:
         first, stop = lagged_intersection(
             a.within(begin, finish), b.within(begin + lag, finish + lag), lag,
         )

@@ -237,6 +237,27 @@ class Presentation(unittest.TestCase):
         with self.assertRaisesRegex(AudioError, "changed"):
             listen.main("resume", dict(handle=self.handle, ledger=self.ledger.ledger_id))
 
+    def test_corrected_analysis_cannot_add_matched_listening_work(self):
+        rng = np.random.default_rng(42)
+        rng.integers(-16000, 16000, (12000, 2), dtype="<i2").tofile(self.path)
+        self.prepare()
+        settings = dict(timing="align", timing_model="fractional", max_lag_frames=8)
+        with open_audio(self.path, raw=RawPCM(**self.source["raw"])) as source:
+            view = source.select(channels=[0])
+            result = compare(view, view, **settings).summary()
+        self.assertTrue(result["timing"]["applied_model"])
+        balance = self.ledger.balance()
+        files = set(self.base.rglob("*.wav"))
+        solo = dict(**self.source, channels=[0])
+        with self.assertRaisesRegex(AudioError, "corrected") as error:
+            listen.matched(solo, solo, comparison_id=result["comparison_id"], handle=self.handle,
+                           comparison=settings, basis="corrected", excerpt_frames=[500, 3000])
+        self.assertEqual(error.exception.code, "invalid_analysis")
+        self.assertEqual(self.ledger.balance(), balance)
+        self.assertEqual(set(self.base.rglob("*.wav")), files)
+        with Run.open(self.handle) as run:
+            self.assertEqual(run.handoff()["items"], self.items)
+
     def test_matched_split_keeps_shared_gain_and_distinct_same_source_coverage(self):
         data = np.zeros((12000, 2), dtype="<i2")
         data[11000, 0] = 30000

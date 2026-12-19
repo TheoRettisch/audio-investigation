@@ -709,9 +709,23 @@ class RecordingComparison(unittest.TestCase):
         with open_audio(self.a) as left, open_audio(self.b, raw=raw) as right:
             x, y = left.select(7), right.select(13)
             parent = detect_events(y, limit=1).summary()
-            limited = compare(x, y, events=True, limit=1).summary()["events"]
-            more = compare(x, y, events=True, limit=50).summary()["events"]
+            small = compare(x, y, events=True, limit=1).summary()
+            large = compare(x, y, events=True, limit=50).summary()
+            self.assertNotEqual(small["comparison_id"], large["comparison_id"])
+            limited, more = small["events"], large["events"]
             exact = compare(x, y, events=True, event_tolerance_ms=0).summary()["events"]
+            options = dict(events=True, timing="align", timing_model="fractional",
+                           max_lag_frames=8, event_tolerance_ms=11)
+            extended = compare(x, y, **options, limit=10).summary()
+            wider = compare(x, y, **options, limit=20).summary()
+            changed = compare(x, y, **{**options, "event_tolerance_ms": 10}).summary()
+            self.assertEqual(extended["comparison_id"], wider["comparison_id"])
+            self.assertNotEqual(extended["comparison_id"], changed["comparison_id"])
+            def preview(result):
+                return result["events"]["bases"]["original"]["pairs"][0]
+            self.assertEqual(preview(extended)["counts"], preview(wider)["counts"])
+            self.assertEqual(preview(extended)["examples"], preview(wider)["examples"][:10])
+            self.assertGreater(preview(extended)["omitted"], preview(wider)["omitted"])
         self.assertEqual(limited["scans"]["b"], parent)
         self.assertEqual(parent["findings"]["candidates"][0]["category"], "gap")
         first, = limited["bases"]["original"]["pairs"]

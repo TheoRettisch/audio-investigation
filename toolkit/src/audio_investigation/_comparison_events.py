@@ -80,6 +80,11 @@ class _Track:
         self.settings = scan["settings"]
         delay = interval.delay if side == "b" else 0
         self.origin = view.start_frame + delay * self.rate
+        # Frequencies of native anchors per elapsed A second. The B
+        # intercept above is always in the original nominal B clock.
+        self.corrected = interval.corrected
+        if side == "b":
+            self.rate *= interval.ratio
         self.first = self.origin + interval.start * self.rate
         self.stop = self.origin + interval.stop * self.rate
 
@@ -195,8 +200,17 @@ def _classify(track, other, hit, clipped, time, tolerance):
             if track.side == "b":
                 return "matched", {}  # The A endpoint supplies the shared example.
             difference = peer_time - time
+            displacement = {}
+            if track.corrected:
+                prediction = other.origin + time * other.rate
+                displacement = {
+                    "predicted_b_frame_ratio": prediction.as_integer_ratio(),
+                    "observed_b_frame": anchor,
+                    "difference_a_frames_ratio": (difference * track.rate).as_integer_ratio(),
+                    "difference_b_frames_ratio": (difference * other.rate).as_integer_ratio(),
+                }
             return "matched", {
-                "b": json.loads(record), "difference_seconds": float(difference),
+                **displacement, "b": json.loads(record), "difference_seconds": float(difference),
                 "difference_seconds_ratio": difference.as_integer_ratio(),
             }
     return "ambiguous", {"partner_key_examples": [key for _, key, _ in peers]}

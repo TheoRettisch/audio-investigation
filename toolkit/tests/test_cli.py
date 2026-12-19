@@ -60,6 +60,68 @@ class RecordingCommands(unittest.TestCase):
         self.assertEqual(summary, expected.summary())
         self.assertEqual(set(left.parent.iterdir()), {left, self.path})
 
+    def test_compare_drift_binds_reference_and_reordered_raw_pair_before_parity(self):
+        left = self.path.with_suffix(".wav")
+        rows = np.arange(12000)
+        def channels(k):
+            rng = np.random.default_rng(42)
+            pilot = sum(np.sin(f * k) for f in rng.uniform(.2, 2, 32)) * 500
+            return np.column_stack((pilot, 8000 * np.sin(k * np.pi / 4), 5000 * np.cos(k))).astype("<i2")
+
+        a, b = channels(rows), channels((rows - 1.5) / 1.00005)
+        sf.write(left, np.pad(a[:, [2, 0, 1]], ((101, 2), (0, 0))), 8000)
+        np.pad(b[:, [1, 2, 0]], ((73, 4), (0, 0))).tofile(self.path)
+        args = [
+            "compare", str(left), str(self.path), "--a-channels", "2,0", "--b-channels", "1,0",
+            "--a-start-frame", "101", "--a-stop-frame", "12101",
+            "--b-start-frame", "73", "--b-stop-frame", "12073",
+            "--b-raw-rate-hz", "8000", "--b-raw-channels", "3",
+            "--b-raw-format", "s16le", "--b-raw-layout", "interleaved",
+            "--pair", "2", "0", "--pair", "0", "1", "--align", "--timing-model", "drift",
+            "--max-lag-frames", "6", "--max-drift-ppm", "100",
+            "--reference", "1", "121", "12081", "2", "83", "12043",
+            "--phase-coherence", "--band-hz", "999", "1001", "--window-ms", "80",
+        ]
+        detail = self.path.with_suffix(".json")
+        self.assertEqual(main([*args, "--details", str(detail)]), 0, self.stderr.getvalue())
+        s = json.loads(self.stdout.getvalue())
+        for side, start, order in (("a", 101, [2, 0]), ("b", 73, [1, 0])):
+            selection = s["inputs"][side]["input"]["selection"]
+            self.assertEqual(selection["channels"], order)
+            self.assertEqual([selection["start_frame"], selection["stop_frame"]], [start, start + 12000])
+        self.assertEqual(s["settings"]["reference"], [[1, 121, 12081], [2, 83, 12043]])
+        self.assertAlmostEqual(s["timing"]["applied_model"]["drift_ppm"], 50, delta=.5)
+        self.assertAlmostEqual(s["timing"]["applied_model"]["offset_frames"], 1.5, delta=.05)
+        basis = s["phase_coherence"]["bases"]["corrected"]
+        self.assertEqual(basis["timing"], "drift")
+        self.assertEqual(basis["support"]["window_frames"], 640)
+        self.assertEqual([p["source_indices"] for p in basis["pairs"]], [[2, 0], [0, 1]])
+        self.assertAlmostEqual(basis["pairs"][0]["bins"][0]["phase_degrees"], 0, delta=.1)
+        self.assertEqual(json.loads(detail.read_text())["summary"], s)
+        raw = RawPCM(8000, 3, "s16le", "interleaved")
+        with open_audio(left) as x, open_audio(self.path, raw=raw) as y:
+            expected = compare(x.select(101, 12101, [2, 0]), y.select(73, 12073, [1, 0]),
+                               pairs=[(2, 0), (0, 1)], timing="align", timing_model="drift",
+                               max_lag_frames=6, max_drift_ppm=100,
+                               reference=((1, 121, 12081), (2, 83, 12043)),
+                               phase_coherence=True, band_hz=(999, 1001), window_ms=80)
+        self.assertEqual(s, {**expected.summary(), "details": str(detail)})
+
+    def test_compare_invalid_detail_and_export_requests_publish_nothing(self):
+        sf.write(self.path, np.zeros(4800), 48000, format="WAV")
+        detail = self.path.with_suffix(".json")
+        output = self.path.with_suffix(".png")
+        for options in ([], ["--align", "--timing-model", "drift", "--max-lag-frames", "10"],
+                        ["--phase-coherence", "--plot", "waveform", "--output", str(output)],
+                        ["--phase-coherence", "--excerpts", "a.wav", "b.wav", "--excerpt-frames", "0", "100"]):
+            self.stderr.seek(0)
+            self.stderr.truncate()
+            self.assertEqual(main(["compare", str(self.path), str(self.path),
+                                   "--details", str(detail), *options]), 1)
+            self.assertEqual(self.stdout.getvalue(), "")
+            self.assertEqual(json.loads(self.stderr.getvalue())["code"], "invalid_analysis")
+            self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
     def test_compare_uses_independent_reference_for_events_and_matched_export(self):
         a = np.zeros((6000, 3), dtype="<i2")
         b = np.zeros((8020, 2), dtype="<i2")

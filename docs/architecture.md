@@ -78,7 +78,20 @@ at the model and a matching saved answer.
   integer delay on the comparison grid. Keep rate conversion, alignment
   and gain matching explicit and traceable. Estimate corrections on
   independent material where possible. Report ambiguous alignment and its
-  consequences. Drift correction and transfer-function compensation come later.
+  consequences. Transfer-function compensation remains separate.
+- The [advanced comparison](../toolkit/README.md#separate-drift-from-a-moved-edit)
+  extends that default on request. Estimate one fractional offset or a
+  bounded affine trend using independent local observations. Test all
+  informative windows before limiting previews. Preserve estimated and
+  applied models separately. Drift never extrapolates beyond supported
+  centers. Use one rational map, anti-alias filters and paired reader for
+  numerical levels, gain, phase, coherence and plots. Relate native event
+  scans through the inverse map in A seconds. Keep native spectra separate.
+- Phase and coherence use disjoint windows and provisional excitation,
+  replication and contribution screens. Report circular departures and
+  gaps. Bound memory with private timing replay and a second spectral
+  pass. Publish requested detail only after source checks. Corrected
+  timing and numerical gain stay outside matched listening copies.
 - Choose a reference that preserves what is being tested. An independent
   lead-in can establish timing for a cut. Independently shifting driver
   responses can erase the relative delay at a crossover.

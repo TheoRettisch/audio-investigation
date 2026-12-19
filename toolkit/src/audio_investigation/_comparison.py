@@ -6,16 +6,21 @@ from fractions import Fraction
 import hashlib
 from itertools import zip_longest
 import json
+from numbers import Real
 
 import numpy as np
 
 from ._alignment import MIN_STRENGTH, estimate, paired_correlation
+from ._coherence import phase_comparison, phase_criteria
 from ._comparison_events import compare_events, event_settings
 from ._comparison_gain import fit_gain
 from ._comparison_grid import Grid, on_side, overlap, paired_blocks
 from ._comparison_spectrum import compare_spectra, spectrum_settings
+from ._correction import TimingMap, corrected_grids, corrected_support, correction_operations
+from ._details import LocalOutput
 from ._formats import AudioError
 from ._levels import Power, _level, _missing
+from ._local_timing import estimate_local, timing_criteria
 from ._processing import MAX_RATE_FACTOR
 from ._results import (
     Investigation, input_fields, integer_setting, memory_guard, method_versions, strict_json,
@@ -98,6 +103,21 @@ def _timing_settings(a, b, pairs, timing, limit, reference, lag):
     }
 
 
+def _model_settings(timing, model, bound):
+    if not isinstance(model, str) or model not in ("integer", "fractional", "drift"):
+        raise AudioError("invalid_analysis", "Choose integer, fractional or drift timing_model")
+    if model != "integer" and timing == "none":
+        raise AudioError("invalid_analysis", f"{model} timing_model requires estimate or align")
+    if model == "drift":
+        if (not isinstance(bound, Real) or isinstance(bound, bool)
+                or not 0 < bound < 1_000_000 or not 0 < float(bound) < 1_000_000):
+            raise AudioError("invalid_analysis", "Drift requires 0 < max_drift_ppm < 1000000")
+        return {"timing_model": model, "max_drift_ppm": float(bound)}
+    if bound is not None:
+        raise AudioError("invalid_analysis", "max_drift_ppm requires drift timing_model")
+    return {} if model == "integer" else {"timing_model": model}
+
+
 def _gain_settings(a, pairs, request):
     if request is None:
         return _missing("match_gain", "not_requested")
@@ -171,7 +191,7 @@ class _PairedSamples:
                 row = support[side]["paired_grid_frames"][0] + self.peak_row
                 span = grid.interval(row, row + 1)
                 extremum[f"{side}_frames"] = span.pop("frames")
-                if grid.kernel is not None:
+                if "model" in support or grid.kernel is not None:
                     extremum[f"{side}_map"] = {"grid_frame": row, **span}
             residual["extremum"] = extremum
         return {
@@ -266,12 +286,13 @@ def _original(a, b, mapping, grids):
     }
 
 
-def _derived(a, b, mapping, lag, parent, operations, *, basis=None, gain=1.0):
-    support = overlap(a, b, lag)
+def _derived(a, b, mapping, lag, parent, operations, *, basis=None, gain=1.0, support=None):
+    if support is None:
+        support = overlap(a, b, lag)
     view = {"parent": parent, "operations": operations, "support": support}
     if not support["pair_count"]:
         empty = any(first == stop for first, stop in (a.valid, b.valid))
-        reason = "insufficient_filter_support" if empty else "no_overlap"
+        reason = support.get("reason", "insufficient_filter_support" if empty else "no_overlap")
         return {**view, **_missing("pairs", reason)}
 
     pairs = list(_reducers(a.selection, b.selection, mapping))
@@ -279,7 +300,8 @@ def _derived(a, b, mapping, lag, parent, operations, *, basis=None, gain=1.0):
     for x, y in paired_blocks(a, b, first, stop, lag):
         for i, j, samples in pairs:
             samples.update(x[:, i], y[:, j] if gain == 1 else y[:, j] * gain)
-    operations.append({"op": "pair_samples", "rate_hz": a.rate, "lag_frames": lag})
+    pairing = {"model": support["model"]} if "model" in support else {"lag_frames": lag}
+    operations.append({"op": "pair_samples", "rate_hz": a.rate, **pairing})
     view["pairs"] = [
         samples.summary(pair["source_indices"], support, (a, b), basis)
         for (_, _, samples), pair in zip(pairs, mapping, strict=True)
@@ -303,7 +325,7 @@ def _base_views(a, b, settings):
     return views, grids, "common_rate"
 
 
-def _fit_timing(grids, settings):
+def _fit_timing(grids, settings, details=None):
     references = []
     relation = {"explicit": settings["explicit_reference"]}
     for side, grid, (index, start, stop) in zip(("a", "b"), grids, settings["reference"]):
@@ -320,12 +342,21 @@ def _fit_timing(grids, settings):
             "reuses_target_samples": first < end and index in target.channels,
             "interval_changed": (start, stop) != (target.start_frame, target.stop_frame),
         }
-    evidence = estimate(*references, settings["max_lag_frames"])
+    if settings.get("timing_model") in ("drift", "fractional"):
+        evidence = estimate_local(*references, settings, details)
+    else:
+        evidence = estimate(*references, settings["max_lag_frames"])
     evidence["reference"] = relation
-    evidence["limitations"].append(
-        "Transfer assumes stable nominal clocks and a shared offset across intervals and "
-        "channels. A shared pilot cannot establish common content or isolate a defect."
-    )
+    if "estimated_model" in evidence:
+        evidence["limitations"].append(
+            "Transfer assumes one stable timing relation across channels and the reported "
+            "interval, including any gaps. A pilot alone cannot establish shared content."
+        )
+    else:
+        evidence["limitations"].append(
+            "Transfer assumes stable nominal clocks and a shared offset across intervals and "
+            "channels. A shared pilot cannot establish common content or isolate a defect."
+        )
     if any(relation[side]["reuses_target_samples"] for side in ("a", "b")):
         evidence["limitations"].append(
             "Exploratory fit reuses target samples. Alignment may conceal a timing change there."
@@ -410,19 +441,56 @@ def _timing(views, grids, parent, settings):
     return evidence
 
 
+def _advanced_timing(views, grids, parent, settings, details):
+    if grids is None:
+        reason = views.get("common_rate_reason", "rate_mismatch")
+        evidence = {"status": "impossible", "reasons": [reason], **_missing("estimated_model", reason)}
+    else:
+        evidence = _fit_timing(grids, settings, details)
+    model = evidence["estimated_model"]
+    if settings["timing"] == "estimate":
+        return {**evidence, **_missing("applied_model", "not_requested")}
+    if model is None:
+        reason = evidence["estimated_model_reason"]
+        views.update(_missing("corrected", reason))
+        return {**evidence, **_missing("applied_model", reason)}
+
+    corrected = corrected_grids(grids, TimingMap.from_summary(model))
+    support = corrected_support(corrected, model)
+    ops = correction_operations(corrected, model)
+    view = views["corrected"] = _derived(
+        *corrected, settings["pairs"], 0, parent, ops, basis="estimated", support=support,
+    )
+    if not view["pairs"]:
+        return {**evidence, **_missing("applied_model", view["pairs_reason"])}
+    ref = evidence["reference"]
+    channels = [ref[s]["source_index"] for s in ("a", "b")]
+    evidence["targets"] = [{
+        "source_indices": pair["source_indices"],
+        "channel_changed": pair["source_indices"] != channels,
+        "interval_changed": any(ref[s]["interval_changed"] for s in ("a", "b")),
+        "transfers_outside_centers": support["transfers_outside_centers"],
+        "pair_count": pair["pair_count"], "similarity": pair["similarity"],
+        "correlation": pair["correlation"],
+    } for pair in view["pairs"]]
+    return {**evidence, "applied_model": model}
+
+
 def _match_gain(views, grids, parent, settings):
     request = settings["match_gain"]
     if request is None:
         return {"status": "not_requested"}
     basis = None
     if settings["timing"] in ("align", "supplied"):
-        parent = "aligned"
+        parent = "corrected" if settings.get("timing_model") in ("fractional", "drift") else "aligned"
         basis = "estimated" if settings["timing"] == "align" else "supplied"
     view = views.get(parent)
     if not view or not view["pairs"]:
         reason = view["pairs_reason"] if view else views[f"{parent}_reason"]
         fit = _missing("factor", reason)
     else:
+        if parent == "corrected":
+            grids = corrected_grids(grids, TimingMap.from_summary(view["support"]["model"]))
         fit = fit_gain(*grids, view["support"], request)
     fit["parent"] = parent
     if fit["factor"] is None:
@@ -432,8 +500,9 @@ def _match_gain(views, grids, parent, settings):
         fit["status"] = "applied"
         operation = {"op": "scale_b", "factor": fit["factor"], "gain_db": fit["gain_db"]}
         views["gain_matched"] = _derived(
-            *grids, settings["pairs"], view["support"]["lag_frames"], parent,
+            *grids, settings["pairs"], view["support"].get("lag_frames", 0), parent,
             [operation], basis=basis, gain=fit["factor"],
+            support=view["support"] if parent == "corrected" else None,
         )
     return fit
 
@@ -454,7 +523,21 @@ def selection_binding(fields):
     return [source_identity(view["source"]), view["selection"]]
 
 
+def comparison_method(settings):
+    model = settings.get("timing_model", "integer")
+    phase = settings.get("phase_coherence", False)
+    revision = 7 if model != "integer" or phase else 6
+    method = {"name": "compare", **method_versions(revision), "minimum_strong_correlation": MIN_STRENGTH}
+    if model != "integer":
+        method["local_timing"] = {"revision": 1, **timing_criteria(model, settings.get("max_drift_ppm", 0))}
+    if phase:
+        method["phase_coherence"] = {"revision": 1, **phase_criteria()}
+    return method
+
+
 def comparison_id(inputs, settings, method):
+    if method["revision"] >= 7:
+        settings = {k: v for k, v in settings.items() if k != "limit"}
     binding = [method, settings, selection_binding(inputs["a"]), selection_binding(inputs["b"])]
     encoded = json.dumps(binding, sort_keys=True, allow_nan=False).encode()
     return hashlib.sha256(encoded).hexdigest()
@@ -469,6 +552,7 @@ class Comparison(Investigation):
 def compare(
     a: Selection, b: Selection, *, pairs=None, timing="none", max_lag_frames=None,
     reference=None, lag_frames=None, resample=False, match_gain=None,
+    timing_model="integer", max_drift_ppm=None, phase_coherence=False, details=None,
     spectrum=False, band_hz=None, window_ms=None, events=False, event_tolerance_ms=None, limit=None,
 ) -> Comparison:
     """Compare open selections using ordered (A, B) source channel indices.
@@ -476,52 +560,77 @@ def compare(
     Only two solo selections imply a correspondence. A supplied positive
     lag pairs A with later B samples, relative to their selection starts.
     To search instead, set timing="estimate" or "align" and max_lag_frames.
+    Choose timing_model="fractional" for constant sub-frame timing or
+    "drift" with a positive max_drift_ppm for one common linear trend.
     Each reference is (source channel, absolute start, exclusive stop).
     Set resample=True to compare unlike rates on the lower nominal clock.
     match_gain=(i, j, first, stop) fits one positive B multiplier on that
     mapped pair and absolute A interval for a separate numerical view.
     Set spectrum=True for native spectra in a common band_hz with a
     physical window_ms (default 100 ms).
+    Set phase_coherence=True to measure B relative to A on unscaled grids.
+    Supply an open local_output as details for full timing windows or bins.
     Set events=True to associate native detections within event_tolerance_ms
     (default 1 ms). The display limit never restricts the search.
     """
     inputs = comparison_inputs(a, b)
     if not isinstance(resample, bool):
         raise AudioError("invalid_analysis", "resample must be a boolean")
+    if not isinstance(phase_coherence, bool) or not isinstance(spectrum, bool):
+        raise AudioError("invalid_analysis", "spectrum and phase_coherence must be boolean")
     mapping = _correspondence(a, b, pairs)
     settings = {
         **mapping,
         **_timing_settings(a, b, mapping["pairs"], timing, max_lag_frames, reference, lag_frames),
+        **_model_settings(timing, timing_model, max_drift_ppm),
         "resample": resample,
         **_gain_settings(a, mapping["pairs"], match_gain),
-        **spectrum_settings(a, b, spectrum, band_hz, window_ms),
+        **spectrum_settings(a, b, spectrum or phase_coherence, band_hz, window_ms),
         **event_settings(events, event_tolerance_ms, limit),
     }
-    method = {"name": "compare", **method_versions(6), "minimum_strong_correlation": MIN_STRENGTH}
+    advanced = timing_model != "integer"
+    if phase_coherence:
+        settings.update(phase_coherence=True, spectrum=spectrum, timing_model=timing_model)
+    if details is not None:
+        if not (advanced or phase_coherence) or not isinstance(details, LocalOutput):
+            raise AudioError("invalid_analysis", "details needs local_output and advanced timing or phase_coherence")
+        details._require("empty")
+    method = comparison_method(settings)
     try:
         with np.errstate(over="raise", invalid="raise", divide="raise", under="ignore"):
             views, grids, parent = _base_views(a, b, settings)
-            timing_result = _timing(views, grids, parent, settings)
+            if advanced:
+                timing_result = _advanced_timing(views, grids, parent, settings, details)
+            else:
+                timing_result = _timing(views, grids, parent, settings)
             gain_result = _match_gain(views, grids, parent, settings)
             spectral_result = compare_spectra(a, b, views, settings)
             event_result = compare_events(a, b, views, settings)
+            if phase_coherence:
+                phase = phase_comparison(grids, parent, views, settings, timing_result, details)
     except ArithmeticError as exc:
         raise AudioError("analysis_failed", f"Cannot represent A/B measurements: {exc}") from exc
     limitations = []
+    if advanced:
+        limitations.append(
+            "Corrected rows use A time. Coverage and usable bandwidth can shrink. Compare "
+            "residuals on equivalent support before attributing a reduction to timing."
+        )
     if views.get("common_rate"):
         limitations.append(
             "Nominal positions round outward for frame coverage. Filter footprints are wider. "
             "A filtered peak cannot establish an exact onset. Filter mismatch, sub-frame "
             "timing and clock error can contribute to residuals. Compare levels on like support."
         )
-    return Comparison(strict_json({
+    summary = {
         "comparison_id": comparison_id(inputs, settings, method),
         "inputs": inputs,
         "method": method,
         "settings": settings,
         "units": {
             "frames": "absolute half-open source intervals",
-            "grid_frames": "half-open from each selection start, B row = A row + lag_frames",
+            "grid_frames": ("Corrected row k on A maps to B offset_frames + rate_ratio * k"
+                            if advanced else "half-open from each selection start, B row = A row + lag_frames"),
             "ratios": "[numerator, denominator]",
             "amplitude": "linear FS, absolute sample peak, RMS including DC, signed mean",
             "level": "20 log10(amplitude / 1 FS) dBFS",
@@ -532,6 +641,7 @@ def compare(
         "gain": gain_result,
         "spectrum": spectral_result,
         "events": event_result,
+        **({"phase_coherence": phase} if phase_coherence else {}),
         "views": views,
         "limitations": [
             "Selection starts define elapsed zero. Synchrony and common content are unverified.",
@@ -542,4 +652,7 @@ def compare(
             "bit identity, audibility or cause.",
             *limitations,
         ],
-    }))
+    }
+    if details is not None:
+        return Comparison(details.finish(summary).payload)
+    return Comparison(strict_json(summary))

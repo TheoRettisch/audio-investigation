@@ -103,9 +103,9 @@ def _verify(solos, renders, settings):
 def matched_passage(a, b, result, *, excerpt_frames, basis="original", view_pair=None,
                     rate_hz=None, gain=1, cue_hz=None):
     """Resolve both solos once, before any listening window subdivision."""
+    if isinstance(basis, str) and basis in ("corrected", "gain_matched"):
+        raise AudioError("invalid_analysis", f"{basis} is a numerical basis only")
     export = checked_view(a, b, result, basis, view_pair, method="render_comparison")
-    if basis == "gain_matched":
-        raise AudioError("invalid_analysis", "gain_matched is a numerical basis only")
     export["settings"] = _settings(a, b, excerpt_frames, rate_hz, gain, cue_hz)
     if export.get("status") == "unavailable":
         return export, None

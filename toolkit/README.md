@@ -569,10 +569,47 @@ Append at most one export to the example. With multiple pairs also give
   and `--cue-hz` apply to both copies.
 
 The default basis is `original`. Other choices are `common_rate`, `aligned`
-and, for plots only, `gain_matched`. The comparison gains an `export`
+and, for plots only, `corrected` and `gain_matched`. The comparison gains an `export`
 field with the corresponding Python export summary. Check its `status`.
 An unavailable view gives a reason and no file. An invalid request or
 failed publication exits 1 with JSON on stderr and empty stdout.
+
+### Request advanced timing or phase
+
+The default timing model is `integer`. To separate a steady timing trend
+from a moved marker, use a pilot spanning both targets. For the
+[12-second fixture](../docs/listening-evaluation.md#compare-drift-and-a-moved-edit)
+keep the control and edited channels separate.
+
+```bash
+audio-investigation compare a.wav b.wav --a-channels 1,2 --b-channels 1,2 \
+  --pair 1 1 --pair 2 2 --align --timing-model drift --max-drift-ppm 100 \
+  --max-lag-frames 64 --reference 0 0 576000 0 0 576000 --events \
+  --plot waveform --view-pair 2 2 --basis corrected --output corrected.png
+```
+
+For a constant sub-frame shift choose `--timing-model fractional` and
+omit the drift bound. Both models require `--estimate` or `--align` and a
+positive integer search radius. A drift bound must be finite, positive
+and below 1,000,000 ppm. For all local timing or paired spectral records
+replace the plot and its options with `--details NEW.json`.
+
+Compare simultaneous channels with no fit, or compare the first channel
+with a different-rate solo. For example, take a 48 kHz stereo WAV and
+a 44.1 kHz mono WAV.
+
+```bash
+audio-investigation compare stereo.wav stereo.wav --pair 0 1 \
+  --phase-coherence --band-hz 999 1001 --window-ms 100
+audio-investigation compare stereo.wav low.wav --pair 0 0 --phase-coherence
+audio-investigation compare stereo.wav low.wav --pair 0 0 --phase-coherence --resample
+```
+
+Expect `rate_mismatch` on the second request. The last uses a separate
+44.1 kHz grid. Check the passband and support before interpreting a bin.
+`--spectrum`, `--phase-coherence` and spectrograms share band and window
+settings. Native spectral deltas are unavailable when drift gives unequal
+native durations or a fractional shift leaves no shared native boundaries.
 
 ## Compare two recordings in Python
 
@@ -790,6 +827,67 @@ available. Correlation scores carry no probability interpretation.
 One frame is the search resolution. A narrow search can hide another
 period, and clock drift or an echo can still bias a supported result.
 
+### Separate drift from a moved edit
+
+For a 12-second 48 kHz pair with a shared pilot on channel 0, an unchanged
+control on 1 and a marker on 2, inspect the originals first. Suppose the
+markers are at A 470000 and B 470048. Fit only the pilot.
+
+```python
+from fractions import Fraction
+from audio_investigation import compare, open_audio
+
+with open_audio("a.wav") as left, open_audio("b.wav") as right:
+    a, b = left.select(channels=[1, 2]), right.select(channels=[1, 2])
+    result = compare(a, b, pairs=[(1, 1), (2, 2)], timing="align",
+                     timing_model="drift", max_lag_frames=64, max_drift_ppm=100,
+                     reference=((0, 0, 576000), (0, 0, 576000)))
+summary = result.summary()
+timing = summary["timing"]
+print(timing["status"], timing["reasons"])
+if timing["applied_model"]:
+    model = timing["applied_model"]
+    prediction = Fraction(*model["offset_frames_ratio"]) + 470000 * Fraction(*model["rate_ratio"])
+    print(470000, float(prediction), float(470048 - prediction))
+    print(summary["views"]["corrected"]["pairs"][0]["residual"]["rms_fs"])
+```
+
+With a half-frame initial delay and +50 ppm, A 470000 predicts B 470024.
+The marker retains +24 native B frames if the pilot timing transfers to
+both targets. At A 480000 the prediction is B 480024.5. For other crops
+subtract the A origin, convert to grid rows, then add the B origin after
+mapping back to native B frames. Check `support` for the actual paired
+range and both filter footprints. A residual peak locates a difference.
+Check the corresponding marker on the original recordings.
+
+Use `timing="estimate"` to inspect `estimated_model` without changing
+pairing. Use `timing_model="fractional"` without a drift bound for a
+constant shift. Only a constant can transfer from a separate lead-in
+under an explicit stability assumption. Drift stops at the outermost
+supported window centers. No correction follows a refusal. Retain the
+native and any common-rate baseline and compare changes on like support
+and bandwidth. An offset or trend alone cannot identify a physical cause.
+
+The provisional method searches signed correlation at 1/64-frame
+spacing on adjacent 40 ms windows. Drift shortens each window to bound
+within-window change to 0.25 frame. Require 128 rows, a unique interior
+peak of magnitude at least 0.80 and no competitor within 0.05 or plateau
+wider than a frame. Require two thirds of complete windows, support in
+every third and at least three windows for a constant or six spanning
+one second for drift. Inspect the first conflict, worst residual, polarity
+and sensitivity when leaving out each third.
+
+All supported windows must agree to 0.15 frame and share a sign.
+Check consecutive jumps against allowed rate change plus that scatter.
+A competitive strong boundary peak or a strong ambiguity with no plausible
+same-sign placement within 0.15 frame vetoes correction. Ambiguities
+cannot extend support. Withhold drift if the rate exceeds the bound or
+the excursion is smaller than the greater of 0.25 frame and four times
+RMS scatter. The 64-row-radius centered Kaiser sinc on each base grid
+trims unsupported edges. It passes up to 85% of the lower effective
+Nyquist frequency. Inspect the mapped native filter footprints before
+using a gain reference.
+
 ### Fit one gain and inspect what remains
 
 `match_gain=(i, j, first, stop)` uses a mapped pair and an absolute A
@@ -863,6 +961,53 @@ lines can also leave correspondence unresolved.
 Leakage can bias both frequency and level. These measurements cannot
 establish that a component is absent or identify a transfer function.
 
+### Measure phase and coherence
+
+Use corresponding times for simultaneous channels. To compare channels
+0 and 1 of one file in a narrow band, read the unscaled original basis.
+
+```python
+from audio_investigation import compare, open_audio
+
+with open_audio("stereo.wav") as source:
+    s = compare(source.select(), source.select(), pairs=[(0, 1)],
+                phase_coherence=True, band_hz=(999, 1001), window_ms=100).summary()
+pair = s["phase_coherence"]["bases"]["original"]["pairs"][0]
+print(pair["bins"])
+```
+
+B relative to A uses the angle of summed conjugate-A times B in
+(−180°, 180°]. A 12-frame delay at 48 kHz is −90° at 1 kHz. A timing
+error of one grid frame there rotates the angle by 7.5°. Compare the
+uncorrected basis and any unscaled applied basis separately. Never infer
+absolute delay by unwrapping phase. Check nominal conversion, clock
+assumptions, pilot reuse and fit uncertainty before interpreting phase.
+
+Complete disjoint periodic Hann windows start at the first paired row.
+Remove each mean and use the natural FFT. Divide squared summed cross
+magnitude by the product of the summed powers. Exclude DC, Nyquist and
+centers above the common usable passband. On each side excitation must
+exceed 10⁻⁸ of the strongest usable positive-bin power in that window,
+even for a narrow query. Require eight distinct jointly excited paired
+windows. Exact sample repeats count once toward this minimum.
+
+All complete windows remain in the aggregate. Jointly excited windows
+must supply at least 90% of A power, B power and summed cross magnitudes.
+One paired fingerprint including repeats may supply at most 50% of each
+joint total. A bounded second pass checks possible majorities and local
+angles. A failed share after eight distinct pairs permits only
+`diagnostic_coherence`. Supported coherence below 0.80 remains measurable
+with phase withheld. These provisional screens confer no confidence level.
+
+Use `maximum_departure` for the largest circular difference from supported
+aggregate phase and the earliest contributing window. Inspect excluded
+counts and tails. A quiet average can hide a brief reversal. For full
+records pass `details=out` with `local_output("evidence.json")` entered
+before opening either source. Its `summary` matches the returned comparison
+and `records` holds every `timing_window` and `phase_bin`, including
+refusals. Summaries preview at most ten per series. Temporary timing
+storage grows with window count and search scope.
+
 ### Relate original event candidates
 
 Set `events=True` to run the [event detector](#choose-sensitivity-and-check-support)
@@ -931,6 +1076,30 @@ Cropping to the event changes detector context and the scan ID.
 Comparison uses a private temporary SQLite index whose disk usage
 grows with detections. An index failure stops the comparison.
 
+On a corrected basis the search uses inclusive tolerance in A seconds
+in both directions. For a unique match, `difference_b_frames_ratio` is
+observed B minus predicted B. Divide by the B rate and the fitted rate
+ratio for A seconds. Multiply those seconds by the A rate for
+`difference_a_frames_ratio`. A one-sided example retains its actual
+side, scan ID, key and status without a measured displacement.
+
+#### Recognize a measurement across previews
+
+Validate each parent result and selector under its own revision first.
+Keep the parent ID and result fingerprint for provenance. Revision 6
+includes the event limit in the comparison ID. Revision 7 (advanced
+timing or paired spectral evidence) ignores that display setting.
+Neither limit changes the association search.
+
+Compare the ordered path-independent source identities, selections,
+pair, basis, applicable reference, transforms, maps, support, method
+revision, effective measurement settings and quantity. Include event
+tolerance, detector settings and the ordered scan IDs and keys for a
+match, or the actual side, scan ID and key for a one-sided result.
+Ignore destinations, ranks, preview counts and both scan and comparison
+display limits. Reject conflicting values or statuses for the same
+measurement. An omitted example supplies no association to compare.
+
 ### Plot a mapped pair
 
 Use the [48 kHz lead-in example](#estimate-a-delay-without-fitting-away-the-change)
@@ -973,7 +1142,7 @@ explicit conversion at zero shift, `aligned` for an applied delay or
 `gain_matched` for the numerical B multiplier on its fitted timing basis.
 An unavailable view or insufficient window support leaves no PNG.
 
-Each panel maps grid row `k` to `grid_origin_frame + k * source_frames_per_grid_frame`.
+For these integer and original views each panel maps grid row `k` to `grid_origin_frame + k * source_frames_per_grid_frame`.
 Divide that position by `source_rate_hz` for file seconds. Elapsed time is
 `elapsed_origin_seconds_ratio + k / grid_rate_hz`. Read ratios as
 `[numerator, denominator]`. Waveform column bounds follow
@@ -984,6 +1153,36 @@ for a cell's half-open slice and bin ranges. The last slice ends at
 the displayed stop, even after a shorter hop. Set `window_ms` and
 `band_hz` on the spectrogram call to change the default 100 ms Hann
 and common Nyquist band. A 100 ms window cannot locate a 0.5 ms move.
+
+#### Plot a corrected marker
+
+Use the [drift fixture](#separate-drift-from-a-moved-edit) and repeat it
+with a quieter eight-frame pilot jump halfway through (`step-` files).
+Zoom around the markers while keeping the entire pilot as reference.
+
+```python
+from audio_investigation import compare, local_output, open_audio, plot_comparison
+
+for prefix in ("", "step-"):
+    with (local_output(prefix + "marker.png") as out,
+          open_audio(prefix + "a.wav") as left, open_audio(prefix + "b.wav") as right):
+        a = left.select(469600, 470400, [2])
+        b = right.select(469600, 470400, [2])
+        result = compare(a, b, timing="align", timing_model="drift",
+                         max_lag_frames=64, max_drift_ppm=100,
+                         reference=((0, 0, 576000), (0, 0, 576000)))
+        view = plot_comparison(a, b, result, basis="corrected", kind="waveform", output=out)
+    print(view.summary()["status"], view.summary().get("reason"))
+```
+
+Expect a corrected PNG for the smooth pilot and an unavailable result
+with no second file for the jump. Both panels count rows in A time.
+The zoom moves row zero to 469600, where delay is about +23.98 frames.
+Check both peaks and the excluded edges. For any column or spectral
+window apply `settings.source_map` to **both** panels. Use the actual
+short final hop. Spectrograms stay inside the usable passband. The
+`gain_matched` plot keeps its unscaled parent's timing. Neither this
+numerical gain nor `corrected` timing can be rendered for listening.
 
 ### Prepare matched listening copies
 
