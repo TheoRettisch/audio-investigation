@@ -1793,6 +1793,216 @@ publication proceed. An unused context publishes nothing. Reusing the
 context or calling `stage()` again raises `invalid_render`. Neither
 interface locks the originals against changes after a check.
 
+## Keep an investigation record
+
+Use `InvestigationRecord` for one question and the decision it informs.
+Version 1 is strict UTF-8 JSON. Supply `record_id`, `question`, `decision`,
+optional `requested_depth` (default `mechanism_identification`) and optional
+ordered `entries`. Each entry has a unique nonempty string `id` and a
+`kind`. References use earlier IDs in file order, including within a
+revision. Revision 1 may be empty. Every subsequent revision appends
+entries and binds the previous snapshot by SHA-256 of sorted compact
+UTF-8 JSON with unescaped Unicode. This distinguishes branches without
+establishing authorship or when a prediction was made.
+
+- A `hypothesis` states `explanation` and `conditions`, optionally
+  `mechanism` and `alternatives`.
+- A `prediction` names its `hypothesis`, `outcome`, `conditions`, evidence
+  `against` it and `prior_knowledge` (`before_check`, `after_result` or
+  `unknown`). Identify prior `clues` whenever known, required after a result.
+- A `report` gives the `observer`, their `account` and `conditions`, plus
+  `interval` and `limitations` where known. A historical `listening`
+  citation gives the saved `item` and `attempt` IDs, actual `view`,
+  `conditions`, selected `account` and optional `limitations` as strings.
+  Cite only after matching receipt and answer in private sighted review.
+  No record reader checks a checkpoint or establishes hearing.
+- A `gap` states what is `missing`, the `reason`, `conditions` and optional
+  `provenance`. Use one for missing presentation. Keep keys, continuation
+  handles, accounting and concealed material outside all entries.
+- An `assessment` gives one `hypothesis`, its `reading`, `uncertainty`
+  and a list of `links`. Each gives a `prediction` belonging to that
+  hypothesis, an `observation` ID, a `direction` (`supports`, `contradicts`
+  or `inconclusive`) and a `reason`. A gap permits only `inconclusive`.
+
+### Bind controlled uses
+
+Before assessment append a complete set of `trial` entries for the same
+`trial` ID and `target` observation in one revision. Each has a unique
+entry ID and four strings `check`, `condition`, `prediction` (an earlier ID)
+and `criterion`. Repeat the full list of those four-field objects as
+`expected` on every member, including predictions awaiting assessment.
+All `controls` are required. Each gives a local `id`, a list of prerequisite
+IDs in `prerequisites`, an `observation` (possibly a gap), `criterion`,
+`observer`, `outcome` and `reason`. With an empty list give a `no_controls`
+rationale. State `validity` for each use. A `failed` control anywhere
+makes it `invalid`, otherwise any `unresolved` control (including a gap)
+makes it `unresolved`. All `passed` or no required controls means `valid`.
+The reader recomputes this even for unassessed predictions.
+
+For example, one assessment link can be
+`{"prediction":"delete-p","observation":"marker","trial":"use-delete-p","direction":"inconclusive","reason":"Lead shifted too"}`.
+Name the trial **entry**. Omit it only for an independent observation
+without an applicable trial. An invalid or unresolved use supplies no
+direction. A new label or another citation adds no independent support.
+To revisit a blocked use, cite its entry in `supersedes`, state a
+`change_reason` and declare the new trial with new control evidence or
+changed conditions. Keep the prior failure in view.
+
+### Review a decision
+
+A `conclusion` names `assessments` (IDs), `achieved_depth`, `scope`
+(including conditions), `decision`, `alternatives`, `open_questions`,
+`stop_reason` and where useful `next_check`. Requested and achieved
+depths are `localization`, `mechanism_identification` and
+`causal_verification`. Achieved depth also allows `unresolved`. Give
+`missing` with an empty assessment list. For causal verification add
+`cause` with `target` source label, distinguishing `prediction`, supporting
+measurement `observation` and `basis` (`direct` or a trial-backed
+`intervention`). These are analyst judgments, scoped to the tested inputs.
+
+Correct an entry with a fresh ID, `supersedes` naming its current
+predecessor and `change_reason`. A changed question starts a new record.
+Read `unassessed` and `pending_review` alongside the last conclusion and
+its revision. A later assessment can clear an observation from the first
+list while leaving the conclusion pending. Follow the exact historical
+links in the full record. Inconclusive evidence leaves the prediction
+open even when other observations support a different explanation.
+
+For measured uses give each trial entry a list of role names in `roles`.
+Give the target and each measured control an `inputs` list in measurement
+order, e.g. `["reference","affected"]` for A/B or `["baseline"]` for a
+separate solo. The record derives `assignments` from these observations
+and checks each role across the trial. A lead and later marker can use
+different crops. Their own selections, channels and time origins remain
+attached. An explicit gap can leave an input unobserved.
+
+### Select imported evidence
+
+A `measurement` entry names an `operation`, a supplied `result`, the
+`source` label (ordered pair of labels for comparison), `conditions`
+and a `select` object. Use a completed Python result or its JSON summary.
+Supply the actual recording for every contributing label. For raw data
+use `(path, RawPCM(48000, 3, "s16le", "interleaved"))` with the actual
+description. Recheck originals on every dependent update, including
+earlier assessments and their controls. Paths inside documents are data.
+Relocation is fine with identical bytes and interpretation. The result
+fingerprint identifies the supplied account. Checking source bindings
+does not reproduce its measurements.
+
+| Operation and revision | Fields in `select` |
+| --- | --- |
+| `analyze` 5 | `source_index` (stored channel) and `metric` of `rms_fs`, `peak_fs`, `dc_fs` or `zero_count` |
+| `spectrum` 3 | `source_index` and `metric` of `band_power_fs2` or `strongest_bin` |
+| `events` 2 | `scan_id` and candidate `key` from the supplied shortlist |
+| `compare` 6 or 7 | `comparison_id`, ordered `pair` such as `[2,0]`, `basis` and `metric` as below |
+
+For comparison select `timing` on the base grid (`original` or
+`common_rate`), or `residual_rms_fs` or `residual_peak_fs` on an actual
+view (`original`, `common_rate`, `aligned`, `corrected` or `gain_matched`).
+Timing retains the supplied lag, estimate or fitted model. The selection
+stores the actual maps, support and fit context. An ambiguous requested
+alignment can give a residual gap. Asking for an aligned residual after
+estimate alone fails. No other view fills it.
+
+For `event` on `original`, `aligned` or `corrected`, also give `side`
+(`a` or `b`), `scan_id` and `key` from one displayed association. Include
+`other_scan_id` and `other_key` only for matches. Either starting side
+gives the same B minus A displacement in exact seconds as a ratio.
+A one-sided status records a displacement gap, retaining possible
+partners as alternatives. Changing the preview limit preserves trial
+dependencies. Omitted candidates or associations require a fuller
+summary or an independently declared gap. Never use rank as identity.
+
+Findings keep linear zeros, logarithmic limitations, actual spectral
+bins, original absolute frames and decoded timeline caveats. Missing
+fields, unknown revisions or conflicting bindings fail the update.
+Inspection shows historical judgments and source checks outstanding.
+Summary lists show up to ten recent items with omitted counts. Use
+`to_dict()` to trace older evidence and exact revision order.
+
+### Round trip in Python
+
+In a temporary workspace use a readable `affected.wav` with at least
+480 frames on channel 0 and fresh destination names. This example
+explicitly keeps two snapshots. Omit `save` for in-memory work.
+
+```python
+from audio_investigation import InvestigationRecord, analyze, open_audio
+
+case = InvestigationRecord.create({
+    "record_id": "edit", "question": "Mute or deletion?",
+    "decision": "Restore the original duration?",
+})
+case.save("question.json")
+with open_audio("affected.wav") as audio:
+    levels = analyze(audio.select(0, 480, [0]))
+entry = {"id": "o1", "kind": "measurement", "operation": "analyze",
+         "result": "levels", "source": "affected", "conditions": "Opening frames",
+         "select": {"source_index": 0, "metric": "rms_fs"}}
+update = {**case.parent(), "entries": [entry]}
+observed = case.extend(update, results={"levels": levels}, sources={"affected": "affected.wav"})
+observed.save("observed.json")
+history = InvestigationRecord.load("observed.json")
+assert history.to_dict() == observed.to_dict()
+assert history.summary()["unassessed"] == ["o1"]
+```
+
+### Exchange the same JSON on the command line
+
+Run from a fresh workspace with the installed environment on PATH. With
+the same input as above, this example creates a question, saves an
+extension to another file and inspects it offline. In a separate
+directory you can inspect `second.json` alone. The final command prints
+the full extension without saving another file.
+
+```bash
+printf '%s\n' '{"record_id":"edit","question":"Mute or deletion?","decision":"Restore duration?"}' > request.json
+audio-investigation investigation create request.json --output first.json > parent.json
+audio-investigation analyze affected.wav --start-frame 0 --stop-frame 480 --channels 0 > levels.json
+python - <<'PY'
+import json
+from pathlib import Path
+p = json.loads(Path("parent.json").read_text())
+update = {"record_id": p["record_id"], "parent_revision": p["revision"],
+          "parent_fingerprint": p["fingerprint"], "entries": [
+              {"id": "o1", "kind": "measurement", "operation": "analyze",
+               "result": "levels", "source": "affected", "conditions": "Opening frames",
+               "select": {"source_index": 0, "metric": "rms_fs"}}]}
+Path("update.json").write_text(json.dumps(update))
+PY
+audio-investigation investigation extend first.json update.json \
+  --source affected affected.wav --result levels levels.json --output second.json
+audio-investigation investigation show second.json
+audio-investigation investigation extend first.json update.json \
+  --source affected affected.wav --result levels levels.json --full
+```
+
+Repeat `--result NAME JSON`, `--source ID PATH` and where applicable
+`--raw ID RATE CHANNELS FORMAT LAYOUT`. Use `--full` on any of the three
+operations. Check for revision 2 and `o1`. Reopening leaves `affected`
+outstanding. Stale parents and invalid inputs give stderr JSON and
+exit 1 without publishing. Syntax errors give usage and exit 2.
+
+### Inspect preparation history
+
+A trial or one of its controls can carry a historical `preparation`
+object. Keep `manifest_version` (1), `manifest_fingerprint`,
+`generator_revision`, `recipe_fingerprint`, any `plan_fingerprint` and
+`variant_id`. Each of `control` and `variant` gives the `source` label,
+`sha256`, `size_bytes`, `encoding`, `rate_hz`, channel order in `channels`
+and `frame_count`. The `edit` gives `operation`, affected `channels`,
+control `frames` and optional `parameters`. Each item of `maps` gives
+`kind`, `control` and `output` frame spans, including joins or dropped
+ranges. For a recorded control include `parent` with its earlier
+`source`, `frames` and `channels`. Spans are absolute half-open pairs.
+
+These links survive inspection and export. A saved `validated` flag
+cannot validate a manifest now. New assessments or conclusions depending
+on a preparation are unavailable. Independent measurements of the file
+itself remain usable. A historical trial `verification` can retain a
+`report_fingerprint`, original `trial_id`, `row_id` and `outcome`.
+An inconclusive row cannot support or contradict a prediction.
+
 ## Plan listening work offline
 
 The [provisional policy](../docs/research/native-listening.md#plan-a-conversation-budget)
@@ -2056,7 +2266,8 @@ later export. Use its `code` for program logic and `message` for details.
 | `unsupported_format` | Check the container and sample encoding. Supply a description for headerless PCM. |
 | `invalid_raw` | Check each raw field and omit `raw` for a recognized container. |
 | `invalid_data` | Check for empty or truncated audio, inconsistent headers, decoding failures or non-finite samples. |
-| `invalid_selection` | Check for a nonempty frame interval within the recording and at least one distinct, in-range channel. Use integer indices. |
+| `invalid_selection` | Check for a nonempty frame interval within the recording and at least one distinct, in-range channel. Use integer indices. For record entries check the result, selector, source labels, recording descriptions and trial dependencies. |
+| `invalid_investigation` | Check strict UTF-8 JSON, schema version, IDs, earlier references and the parent revision and fingerprint. Read the intended snapshot before proposing a correction. |
 | `invalid_analysis` | Check the settings and choose a new output path. Existing files and links, including source aliases, are refused. For statistics, check the finite `quiet_dbfs` threshold and source-indexed loudness weights. Use 0, 1 or 1.41, without duplicates, missing channels or role conflicts. Booleans and strings are invalid even on short inputs. |
 | `analysis_failed` | Check measurement ranges, strict JSON values and image encoder output. Non-finite numbers cannot be exported. |
 | `resource_exhausted` | Free memory or reduce the requested work. Recoverable allocation failures stop the operation without publishing partial results. |

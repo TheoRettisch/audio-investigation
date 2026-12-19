@@ -150,6 +150,17 @@ Follow each project's existing evidence workflow. There is no central
 evidence archive, skill-wide retention policy or automatic publication to
 CarmillaKnowledge.
 
+**Investigation records.** The analyst owns the question, predictions,
+judgments and decisions in a [versioned record](../toolkit/README.md#keep-an-investigation-record).
+The toolkit binds selected results and trial controls, checks the
+contributing recordings on reuse and preserves revision order. It reads
+only the supplied document for historical inspection. Each explicit
+export creates a new local snapshot in the caller's workspace. The
+default lifetime is in memory. An operation summary remains independent.
+Only the listening checkpoint owns receipts and answers. A sighted
+citation cannot resume a run or confer listening coverage. Keep the
+record outside concealed handoffs, accounting and private memory.
+
 **Temporary listening state in WSL.** The toolkit keeps ledgers and
 checkpoints in separate private SQLite databases outside the repository
 and installation. Temporary storage can disappear.

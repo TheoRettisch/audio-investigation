@@ -417,6 +417,65 @@ All 222 toolkit tests and 21 offline caller checks passed without skips.
 Strict validation passed for all 17 specifications and the change.
 No audio was presented.
 
+## Trace a mute and a deletion through an investigation
+
+Use the installed environment and a private temporary directory outside
+the checkout. Generate a small lossless 48 kHz recording locally with
+NumPy and SoundFile. Put a distinctive unaffected lead before frame
+48000, 480 nonzero frames in [48000, 48480) and a single nonzero marker
+at 72000 with at least 960 zero frames on either side. Use different
+stored channels for the control and affected signal. Replace the active
+interval with zeros in one copy and excise it in another. No stimulus
+tool, hardware or listening session is needed.
+
+1. Before examining the copies, use the [record API](../toolkit/README.md#round-trip-in-python)
+   to record both predictions, their common start and no-compensation
+   assumption, and the alternative of unequal crop origins. Export to
+   a fresh file. Retain hashes of the originals and prior export.
+2. From another working directory inspect the snapshot with the installed
+   CLI. Use real analysis summaries over [71520, 71521) and [72000, 72001)
+   on each native grid. Check the exact stored channel, bounds and linear
+   FS value. The control and mute have only the late marker. The deletion
+   has only the early one. A zero count alone cannot identify removal.
+3. Extend with named inputs and summaries, export to a new path and
+   reopen in Python. Check revision numbers, entry order, contrary links,
+   uncertainty and the decision. Preserve an earlier interpretation
+   from unequal origins when the common unaffected lead corrects it.
+   Repeat with a periodic or otherwise ambiguous reference. Require
+   a timing gap and retain both alternatives without crediting silence
+   as timing evidence.
+4. Replace only B and separately change a raw rate. Each dependent
+   claim must fail with its label. An independent A check should still
+   work. Check hashes, prior export and unrelated listening state. A
+   concealed continuation must exclude this record, prior answers and
+   predictions. With prior exposure withhold a blind claim. A missing
+   presentation leaves the file checks intact and sound unresolved.
+
+### Record check on 19 December 2026
+
+The installed Python → CLI → Python check reached seven revisions and
+27 entries in a temporary workspace outside the checkout. The measured
+one-frame RMS values at 71520 and 72000 were 0 and 0.5 linear FS for
+the control (channel 2) and mute (channel 0), and 0.5 and 0 for deletion
+(channel 1). A fit from unequal crop origins was unreliable. The common
+lead gave zero lag and the periodic reference gave competing peaks and
+an explicit gap. Both alternatives, the original interpretation and
+contrary links survived reopening.
+
+Replacing only B blocked reuse with B and the affected entry identified.
+A-only work succeeded. Changing the raw clock to 44100 Hz failed. Original
+hashes after restoration and earlier snapshot hashes matched. Listening
+store directory timestamps and the unrelated workspace control stayed
+unchanged. No presentation, judgment, physical cause or human audibility
+was tested. Manifest validation remains outside this check.
+
+WSL used Python 3.14.4, NumPy 2.5.5, SciPy 1.18.1, SoundFile 0.14.0,
+libsndfile 1.2.2, Node 24.18.0 and OpenSpec 2.2.0. The editable install
+reported 0.1.0 while this checkout declared 0.1.1. This exercised the
+installed entry point against the working tree. No release was built.
+All 241 toolkit tests and 21 installed offline caller checks passed.
+Strict validation passed for all 17 specifications and the change.
+
 ## Find an event outside the top ten
 
 For request 2 use the [generated development set](research/artifact-calibration.md#generate-a-development-set)

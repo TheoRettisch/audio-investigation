@@ -16,6 +16,7 @@ files or diagnostic examples. Clarify an unknown role without requesting
 a key.
 
 - For concealed clips or pairs, start with [concealed listening](references/pairs.md).
+  Keep investigation records and diagnostic history outside the pass.
   Only the coordinator opens the trial preparation and review guide. A listener
   uses the neutral prompt and opaque references, even after a failure.
 - For any continuation, interruption or budget hold, follow
@@ -53,6 +54,10 @@ feasible. Disclose prior clues and label prompted passes.
   `~/.venvs/audio-investigation/bin/audio-investigation inspect PATH`.
   See [signal analysis](references/signal-analysis.md) for raw options,
   levels, silence counts, channel statistics or loudness.
+- For a substantial causal question or an explicit record request, use
+  [investigation](references/investigation.md). Open saved history only
+  for an explicitly requested sighted review. Keep direct measurements,
+  plots and short impressions on their own routes.
 - For clicks, gaps, ringing or possible repeats, use
   [event candidates](references/artifacts.md). Check the original samples.
 - For a whine, harmonics, background density or possible aliasing, use

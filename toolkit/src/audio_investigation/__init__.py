@@ -8,13 +8,15 @@ from ._details import local_output
 from ._events import candidate_binding, candidate_selection, detect_events
 from ._formats import AudioError, RawPCM
 from ._input import open_audio
+from .investigation import InvestigationRecord
 from ._mapping import map_interval, map_position
 from ._plot import plot
 from ._render import paired_output, render, render_group, render_output
 from ._spectrum import spectrum
 
 __all__ = [
-    "AudioError", "RawPCM", "open_audio", "analyze", "compare", "detect_events", "candidate_binding",
+    "AudioError", "RawPCM", "InvestigationRecord", "open_audio", "analyze", "compare",
+    "detect_events", "candidate_binding",
     "candidate_selection", "spectrum", "plot", "local_output", "render", "render_group",
     "render_output", "plot_comparison", "paired_output", "render_comparison",
     "map_interval", "map_position",

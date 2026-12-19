@@ -592,3 +592,76 @@ class RecordingCommands(unittest.TestCase):
         self.assertEqual(self.stdout.getvalue(), "")
         self.assertIn("usage:", self.stderr.getvalue())
         self.assertIn("--channels", self.stderr.getvalue())
+
+    def test_investigation_forwards_named_raw_inputs_and_publishes_only_on_success(self):
+        from audio_investigation import InvestigationRecord
+
+        folder = self.path.parent
+        request, prior, update, output = [folder / p for p in ("question", "prior", "update", "new")]
+        request.write_text(json.dumps(dict(record_id="gaps", question="Which side?", decision="cut")))
+        self.assertEqual(main(["investigation", "create", str(request), "--output", str(prior)]), 0)
+        base = InvestigationRecord.load(prior)
+        self.assertEqual(json.loads(self.stdout.getvalue())["fingerprint"], base.parent()["parent_fingerprint"])
+        args = ["investigation", "extend", str(prior), str(update), "--full", "--output", str(output)]
+        sources, results, entries = {}, {}, []
+        for label, rate, count, fmt, channel, value in (("right", 48000, 3, "s16le", 2, 8192),
+                                                       ("pilot", 44100, 2, "s16be", 0, 16384)):
+            path = folder / label
+            samples = np.zeros((10, count), dtype="<i2" if label == "right" else ">i2")
+            samples[2:6, channel] = value
+            path.write_bytes(samples.tobytes())
+            raw = RawPCM(rate, count, fmt, "interleaved")
+            sources[label] = (path, raw)
+            name = label + "-levels"
+            with open_audio(path, raw=raw) as src:
+                results[name] = analyze(src.select(2, 6, [channel, 1]))
+            result = folder / name
+            result.write_text(json.dumps(results[name].summary()))
+            args.extend(["--source", label, str(path), "--result", name, str(result),
+                         "--raw", label, str(rate), str(count), fmt, "interleaved"])
+            entries.append(dict(id=name, kind="measurement", operation="analyze", source=label,
+                                result=name, conditions="native", select=dict(source_index=channel, metric="rms_fs")))
+        patch_data = {**base.parent(), "entries": entries}
+
+        def rejects(code, message):
+            self.stdout.truncate(0)
+            self.stdout.seek(0)
+            self.stderr.truncate(0)
+            self.stderr.seek(0)
+            self.assertEqual(main(args), 1)
+            error = json.loads(self.stderr.getvalue())
+            self.assertEqual(error["code"], code)
+            self.assertIn(message, error["message"])
+            self.assertEqual(self.stdout.getvalue(), "")
+            self.assertFalse(output.exists())
+
+        update.write_text(json.dumps({**patch_data, "parent_revision": 9}))
+        rejects("invalid_investigation", "parent")
+        update.write_text(json.dumps(patch_data))
+        wrong = args.index("44100")
+        args[wrong] = "48000"
+        rejects("invalid_selection", "pilot")
+        args[wrong] = "44100"
+        from contextlib import contextmanager
+        @contextmanager
+        def failed_close(*values, **options):
+            with open_audio(*values, **options) as source:
+                yield source
+            raise AudioError("io_error", "failed closing check")
+        with patch("audio_investigation._findings.open_audio", failed_close):
+            rejects("io_error", "failed closing check")
+        self.stderr.truncate(0)
+        self.stderr.seek(0)
+        self.assertEqual(main(args), 0, self.stderr.getvalue())
+        data = json.loads(self.stdout.getvalue())
+        selected = data["revisions"][1]["entries"]
+        self.assertEqual([(e["select"]["source_index"], e["finding"]["value"]) for e in selected],
+                         [(2, .25), (0, .5)])
+        self.assertEqual(data, base.extend(patch_data, sources=sources, results=results).to_dict())
+        self.assertEqual(data, InvestigationRecord.load(output).to_dict())
+
+    def test_investigation_incomplete_source_is_usage_error(self):
+        with self.assertRaises(SystemExit) as caught:
+            main(["investigation", "extend", "case", "update", "--source", "A"])
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("--source", self.stderr.getvalue())

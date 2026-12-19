@@ -736,8 +736,9 @@ class RecordingComparison(unittest.TestCase):
         sf.write(self.a, samples, 48000)
         with open_audio(self.a) as source:
             a = source.select(channels=[0])
-            events = compare(a, source.select(0, 4800, [1]), events=True).summary()["events"]
-            short = compare(a, source.select(0, 80, [1]), events=True).summary()["events"]
+            full = compare(a, source.select(0, 4800, [1]), events=True).summary()
+            small = compare(a, source.select(0, 80, [1]), events=True).summary()
+            events, short = full["events"], small["events"]
         pair, = events["bases"]["original"]["pairs"]
         # A cropped scan of the overlap would lose the return at 4801.
         self.assertEqual([(e["status"], (e.get("a") or e["b"])["anchor_frame"])
@@ -752,6 +753,35 @@ class RecordingComparison(unittest.TestCase):
         self.assertEqual(limited["examples"][0]["status"], "unsupported")
         self.assertEqual(limited["examples"][0]["a"]["anchor_frame"], 32)
         self.assertEqual(limited["counts"]["a"]["unmatched"], 0)
+
+        from audio_investigation import InvestigationRecord
+
+        record = InvestigationRecord.create(dict(record_id="events", question="Moved?", decision="cut"))
+        def cite(summary, side, hit, **extra):
+            selector = dict(metric="event", basis="original", pair=[0, 1], side=side,
+                            comparison_id=summary["comparison_id"], scan_id=hit["scan_id"], key=hit["key"])
+            selector.update(extra)
+            entry = dict(kind="measurement", operation="compare", id="event", result="scan",
+                         source=["A", "B"], conditions="same start", select=selector)
+            updated = record.extend({**record.parent(), "entries": [entry]},
+                                    results={"scan": summary}, sources={"A": self.a, "B": self.a})
+            return updated.to_dict()["revisions"][-1]["entries"][0]["finding"]
+
+        match, competing, other = pair["examples"][:3]
+        self.assertEqual(cite(small, "a", limited["examples"][0]["a"])["gap"], "unsupported")
+        gap = cite(full, "b", competing["b"])
+        self.assertEqual(gap["gap"], "ambiguous")
+        self.assertIn(other["a"]["key"], gap["association"]["partner_key_examples"])
+        with self.assertRaisesRegex(AudioError, "partner"):
+            cite(full, "b", competing["b"], other_key=other["a"]["key"])
+        with self.assertRaisesRegex(AudioError, "both matched"):
+            cite(full, "a", match["a"])
+        with self.assertRaisesRegex(AudioError, "scan"):
+            cite(full, "b", competing["b"], scan_id=match["a"]["scan_id"])
+        pair["examples"].remove(competing)
+        pair["omitted"] += 1
+        with self.assertRaisesRegex(AudioError, "fuller"):
+            cite(full, "b", competing["b"])
 
     def test_zero_run_needs_an_observable_recovery_to_search_for_a_match(self):
         samples = np.full(144, 0.25)

@@ -6,10 +6,11 @@ import json
 import sys
 
 from . import (
-    AudioError, RawPCM, analyze, compare, detect_events, local_output, open_audio,
+    AudioError, InvestigationRecord, RawPCM, analyze, compare, detect_events, local_output, open_audio,
     paired_output, plot, plot_comparison, render_comparison, spectrum,
 )
 from ._comparison_grid import on_side
+from ._record_json import read_json, require
 from ._render import staged_group
 from ._results import memory_guard, strict_json
 
@@ -166,6 +167,54 @@ def _spectral_options(command):
     command.add_argument("--band-hz", type=float, nargs=2, metavar=("LOW", "HIGH"))
 
 
+def _record_options(commands):
+    group = commands.add_parser("investigation", help="Keep a local investigation record", allow_abbrev=False)
+    actions = group.add_subparsers(dest="action", required=True)
+    for action in ("create", "show", "extend"):
+        cmd = actions.add_parser(action, allow_abbrev=False)
+        if action != "create":
+            cmd.add_argument("record", metavar="RECORD.json")
+        if action != "show":
+            cmd.add_argument("request", metavar="REQUEST.json" if action == "create" else "UPDATE.json")
+            cmd.add_argument("--output", metavar="NEW.json")
+        cmd.add_argument("--full", action="store_true", help="Print the full snapshot")
+        if action == "extend":
+            cmd.add_argument("--result", nargs=2, action="append", metavar=("NAME", "JSON"))
+            cmd.add_argument("--source", nargs=2, action="append", metavar=("ID", "PATH"))
+            cmd.add_argument("--raw", nargs=5, action="append",
+                             metavar=("ID", "RATE", "CHANNELS", "FORMAT", "LAYOUT"))
+
+
+def _named(items, option):
+    values = {}
+    for key, *args in items or []:
+        require(key.strip() and key not in values, f"Supply a unique name for {option}: {key}")
+        values[key] = args[0] if len(args) == 1 else args
+    return values
+
+
+def _record(args):
+    if args.action == "create":
+        record = InvestigationRecord.create(read_json(args.request))
+    else:
+        record = InvestigationRecord.load(args.record)
+    if args.action == "extend":
+        sources = _named(args.source, "--source")
+        for label, (rate, count, encoding, layout) in _named(args.raw, "--raw").items():
+            require(label in sources, f"Missing --source for --raw {label}")
+            try:
+                raw = RawPCM(int(rate), int(count), encoding, layout)
+            except ValueError as exc:
+                raise AudioError("invalid_raw", f"{label}: raw rate and channel count must be integers") from exc
+            sources[label] = (sources[label], raw)
+        results = {name: read_json(path) for name, path in _named(args.result, "--result").items()}
+        record = record.extend(read_json(args.request), results=results, sources=sources)
+    payload = strict_json(record.to_dict() if args.full else record.summary())
+    if args.action != "show" and args.output is not None:
+        record.save(args.output)
+    return payload
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="audio-investigation")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -230,6 +279,7 @@ def main(argv=None):
         "compare", help="Compare two selections and print JSON", allow_abbrev=False,
     )
     _comparison_options(comparison)
+    _record_options(commands)
     # argparse treats a separate -inf as an option. Keep non-finite values
     # on the same validation path as other numeric arguments.
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -250,7 +300,10 @@ def main(argv=None):
 
     try:
         with memory_guard("recording access"):
-            payload = _comparison(args) if args.command == "compare" else _single(args)
+            if args.command == "investigation":
+                payload = _record(args)
+            else:
+                payload = _comparison(args) if args.command == "compare" else _single(args)
     except AudioError as exc:
         print(json.dumps({"code": exc.code, "message": exc.message}), file=sys.stderr)
         return 1

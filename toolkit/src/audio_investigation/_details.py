@@ -103,6 +103,13 @@ def _staged_output(path, *, mode):
             )
 
 
+def publish_snapshot(path, payload):
+    """Publish a complete UTF-8 snapshot without the measurement detail envelope."""
+    with _staged_output(path, mode="wb") as out:
+        out._stream.write(payload)
+        out._state = "complete"
+
+
 def publish_details(path, summary, windows, blocks, sections):
     try:
         with _staged_output(path, mode="w") as out:

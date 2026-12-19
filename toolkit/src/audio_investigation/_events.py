@@ -206,6 +206,29 @@ def candidate_binding(summary, candidate):
         raise AudioError("invalid_selection", "Supply the parent event scan summary") from exc
 
 
+def check_candidate(view, binding):
+    """Validate a bound candidate after the caller has checked its input view."""
+    method = binding["method"]
+    if (method["name"] != "events" or type(method["revision"]) is not int
+            or method["revision"] != _REVISION):
+        raise AudioError("invalid_selection", "Unsupported candidate scan method or revision")
+    identifier = _scan_id(view, binding["settings"])
+    hit = binding["candidate"]
+    if identifier != binding["scan_id"] or identifier != hit["scan_id"]:
+        raise AudioError("invalid_selection", "Candidate does not match the event scan")
+    index, start, stop = hit["source_index"], hit["start_frame"], hit["stop_frame"]
+    if type(index) is not int or index not in view.channels:
+        raise AudioError("invalid_selection", "Candidate channel was not scanned")
+    if (type(start) is not int or type(stop) is not int
+            or not view.start_frame <= start < stop <= view.stop_frame):
+        raise AudioError("invalid_selection", "Candidate interval must lie within the scan")
+    if (hit["category"] not in _ORDER or hit["key"] != _event_key(hit)
+            or hit["channel_role"] != view.metadata.channel_roles[index]
+            or type(hit["anchor_frame"]) is not int or not start <= hit["anchor_frame"] < stop):
+        raise AudioError("invalid_selection", "Inconsistent candidate key, channel or anchor")
+    return view, hit
+
+
 def _checked_event(source, binding):
     try:
         parent = binding["input"]
@@ -220,25 +243,7 @@ def _checked_event(source, binding):
         if json.dumps(actual, sort_keys=True) != json.dumps(parent, sort_keys=True):
             raise AudioError("invalid_selection", "Recording, interpretation or scan selection changed")
 
-        method = binding["method"]
-        if (method["name"] != "events" or type(method["revision"]) is not int
-                or method["revision"] != _REVISION):
-            raise AudioError("invalid_selection", "Unsupported candidate scan method or revision")
-        identifier = _scan_id(view, binding["settings"])
-        hit = binding["candidate"]
-        if identifier != binding["scan_id"] or identifier != hit["scan_id"]:
-            raise AudioError("invalid_selection", "Candidate does not match the event scan")
-        index, start, stop = hit["source_index"], hit["start_frame"], hit["stop_frame"]
-        if type(index) is not int or index not in view.channels:
-            raise AudioError("invalid_selection", "Candidate channel was not scanned")
-        if (type(start) is not int or type(stop) is not int
-                or not view.start_frame <= start < stop <= view.stop_frame):
-            raise AudioError("invalid_selection", "Candidate interval must lie within the scan")
-        if (hit["category"] not in _ORDER or hit["key"] != _event_key(hit)
-                or hit["channel_role"] != source.metadata.channel_roles[index]
-                or type(hit["anchor_frame"]) is not int or not start <= hit["anchor_frame"] < stop):
-            raise AudioError("invalid_selection", "Inconsistent candidate key, channel or anchor")
-        return view, hit
+        return check_candidate(view, binding)
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise AudioError("invalid_selection", "Supply a complete event scan and candidate binding") from exc
 
