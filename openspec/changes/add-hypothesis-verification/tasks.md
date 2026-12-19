@@ -1,0 +1,44 @@
+# Tasks
+
+Use `~/.venvs/audio-investigation` and small independent fixtures outside
+the checkout. Build on the investigation and experiment readers from the
+preceding increments. Use the [known outcomes](design.md#6-verify-with-known-outcomes)
+and the existing measurement, source and export tests. Add focused checks
+for verification decisions and caller behavior that those tests cannot cover.
+
+## 1. Resolve what is being tested
+
+- [ ] 1.1 Implement the [verification request](design.md#1-bind-the-prediction-before-looking-at-trial-values) for a standalone plan and a direct record prediction. Verify both yield the intended conditions, distinguish a retrospective threshold from a saved one and refuse an override of a planned limit. Document required fields and criterion origin.
+- [ ] 1.2 Bind linked plans to the exact historical record prefix. Check a prediction from revision 2 against revision 3 evidence after revision 4 supersedes the prediction. Verify a divergent prefix with the same IDs fails and neither document changes.
+- [ ] 1.3 Resolve selected checks, trials, conditions and control dependencies before evaluation. Check a cycle, an unknown control and a disguised self-control fail while an explicitly missing observation remains a reportable gap. Document how omitted checks and unavailable trials differ.
+
+## 2. Establish usable evidence
+
+- [ ] 2.1 Reuse the [typed selectors](design.md#2-accept-scoped-evidence-through-existing-selectors) for recorded observations and completed results. Check the original channel and bounds of a reordered selection, an exact linear zero, an omitted candidate and a spectrum with insufficient window support. Verify reports and prose never substitute for measurements.
+- [ ] 2.2 Resolve timing, residual and event association results with both source maps and the requested basis. Verify the signed B minus A event displacement from the exact ratio and refuse an aligned result substituted for the original or a supplied lag presented as an estimate. Document supported metrics, units and sign conventions.
+- [ ] 2.3 Recheck contributing sources, prepared material and indirect controls. Check a replaced variant, changed raw clock and incorrect control identity block reuse. Verify a separate unaffected check still works and a matching manifest alone supplies no observation.
+- [ ] 2.4 Distinguish invalid bindings from limited measurement support. Verify a mismatched channel fails the request, an actual coverage gap of one frame leaves the check inconclusive and a wider aggregate cannot stand in for a smaller target.
+
+## 3. Evaluate numerical predictions and controls
+
+- [ ] 3.1 Implement [inclusive numerical comparisons](design.md#3-check-controls-and-criteria-with-the-same-numerical-rules) with exact counts and ratios, one-sided limits and uncertainty. Check full containment, partial overlap and disjoint intervals at 480 ± 1 frames. Verify display rounding cannot change a decision and missing uncertainty cannot supply an exact estimate.
+- [ ] 3.2 Evaluate required controls before dependent predictions. Check the shifted lead invalidates marker evidence while a missing lead leaves validity unresolved and an unrelated zero count survives. Verify attributed qualitative controls require a reason and unresolved ones grant no pass.
+- [ ] 3.3 Return per-trial results, supporting values, untested scope and reasons. Use a single observation against competing predictions, then a conflicting trial and an unanswered listening question. Confirm the full result preserves all four findings without a causal verdict or score. Document how to interpret each outcome.
+
+## 4. Preserve earlier results and exchange reports
+
+- [ ] 4.1 Implement [revision comparisons](design.md#4-review-contrary-evidence-and-revisions) with prior report identity, check correspondence, rationale and material history. Check a renamed crop, an unknown parent and a reserved pair. Verify a fresh contradiction survives review and informs the history of the next revision.
+- [ ] 4.2 Expose the [Python API and report reader](design.md#5-keep-exchange-explicit-and-offline) with a compact summary, full strict JSON and optional fresh-path export. Verify a historical report opens without its audio or other referenced files, a failed source close prevents export and a late collision preserves the other writer's file.
+- [ ] 4.3 Add and run Python examples in `toolkit/README.md` for direct, planned and revised checks. Verify the plan and investigation remain unchanged, each result traces to its evidence and an analyst can cite the result in a separate assessment.
+
+## 5. Connect the CLI and skill
+
+- [ ] 5.1 Wire `audio-investigation verify check` and `verify show` to the public API with result, source, raw, manifest, previous report and output arguments. Check independent expected marker positions and variant identities before JSON parity. Verify completed contradictions and inconclusive results exit zero while operational and syntax failures leave stdout empty.
+- [ ] 5.2 Add CLI usage and troubleshooting to `toolkit/README.md` and describe report ownership in `docs/architecture.md`. Run the saved-plan and direct examples from an unrelated directory and inspect an exported report with originals offline.
+- [ ] 5.3 Add a short route and on-demand guidance for the [analyst's review](specs/audio-investigation-skill/spec.md). Exercise a shared spectral prediction, a synthetic reproduction and a missing observation point. Verify the response states actual depth, limits, contrary evidence, stop reason and useful next check without claiming equipment access.
+- [ ] 5.4 Document the longer-mute and failed-reference cases in `docs/listening-evaluation.md`. Check the procedure uses an independent baseline, fresh material, explicit bounds and separate expectations for suppression, programme loss and unavailable presentation.
+
+## 6. Check integration
+
+- [ ] 6.1 Run the installed workflows in a temporary directory, including linked history across revisions, direct predictions and a fresh trial after a method change. Confirm the −480-frame displacement, invalid timing control, 4 ms programme loss and unresolved listening question. Check that evidence files and listening state remain untouched.
+- [ ] 6.2 Check the installed import path and package metadata against the checkout and record versions and limitations. Run `python -m unittest discover -s toolkit/tests`, the [offline caller checks](../../../docs/listening-evaluation.md#check-the-caller-offline), `openspec validate --specs --strict` and `openspec validate add-hypothesis-verification --strict`. Resolve failures and identify outstanding integration checks.

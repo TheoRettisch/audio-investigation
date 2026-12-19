@@ -1,0 +1,318 @@
+# Design
+
+## Context
+
+See the [proposal](proposal.md). The [investigation record](../add-scientific-investigation/design.md)
+preserves an analyst's predictions, observations and judgments. The
+[experiment plan](../add-offline-experiment-design/design.md) preserves
+expected outcomes and validity conditions. Both are proposed contracts.
+The installed toolkit currently measures recordings and reports the
+basis and scope of each result. A matching tone, offset or residual can
+fit several explanations.
+
+## Goals / Non-Goals
+
+Make it possible to review the same evidence in Python and the CLI and
+recover exactly why a numerical prediction held, failed or stayed open.
+Retain trial results before and after revision. Scale the work to the
+decision. A direct check can settle a file question without generating
+material or running a planned experiment.
+
+Keep the [analyst responsible for conclusions](specs/audio-investigation-skill/spec.md).
+Exclude automated confidence grades, causal inference from fit scores,
+free-form expression evaluation, experiment execution, new estimators,
+new listening passes and background retrieval. Keep existing document
+formats, thresholds, detectors, checkpoints and accounting intact.
+
+## Decisions
+
+### 1. Bind the prediction before looking at trial values
+
+Use a versioned verification request and a separate immutable report.
+The [verification contract](specs/hypothesis-verification/spec.md)
+covers two entry points. Both resolve to a list of checks before any
+observation is compared. This keeps plan and record histories readable
+by their existing readers. Overwriting an assessment with an automatic
+verdict would lose contrary evidence and the analyst's rationale.
+
+| Input | Resolution |
+| --- | --- |
+| Plan | Resolve named checks, predictions, conditions, control dependencies and criteria from the supplied plan. All checks are in scope by default. List exclusions for an explicit subset. A standalone plan can use new result summaries alone. |
+| Direct | Select the hypothesis and exact prediction entry in a supplied record. Use its conditions and prior knowledge. Name the observation method, target, required support and criteria explicitly where the prediction is descriptive. No plan is required. |
+
+Bind the complete plan fingerprint or record snapshot, selected IDs,
+expected outcome and criterion origin. Preserve `before_check`,
+`after_result` or `unknown` for the prediction separately from prior
+knowledge when selecting the method and numerical limits. A limit
+declared in a saved plan is plan-defined. If a prediction or plan gives
+only prose, allow an explicitly attributed numerical interpretation,
+preserve the text and mark the interpretation as supplied separately.
+If results were known, label it retrospective. Unknown order stays
+unknown. Validate structured constraints and reject overrides. Never
+parse an inequality out of free text. Allow qualitative review alone.
+
+When a plan imports predictions, check the exact record snapshot
+referenced by the plan before combining it with later history. For a
+later record, reconstruct the prefix through that revision using the
+record reader's canonical representation and apply the existing
+`plan.check_record` against that prefix. Require the original ID,
+revision, fingerprint, hypothesis and prediction content. Validate the
+complete later record as well. A newer prediction can supersede an
+earlier one without changing the historical check. Report both IDs.
+A plan read on its own can use its embedded prediction with the link
+marked historical. Claim no current association without a matching
+record. A fingerprint establishes identity alone.
+
+### 2. Accept scoped evidence through existing selectors
+
+A request identifies trials, named observations, controls and applicable
+predictions. Bind observations to record entries or to explicitly supplied
+completed results and the [record's typed selectors](../add-scientific-investigation/design.md#2-capture-selected-results-and-attributed-observations).
+Keep trial and evidence IDs distinct. Resolve repeated references once
+and retain all uses. Avoid arbitrary JSON paths, handwritten numerical
+substitutes, code or command strings.
+
+| Evidence | First numerical checks |
+| --- | --- |
+| [Analysis](../../../toolkit/src/audio_investigation/_statistics.py) | Per-channel peak and RMS in linear FS and exact zero count in frames over the declared selection. |
+| [Event](../../../toolkit/src/audio_investigation/_events.py) | A bound candidate's absolute anchor in source frames. Preserve key, scan, category, ambiguity and edge limitations. |
+| [Spectrum](../../../toolkit/src/audio_investigation/_spectrum.py) | Band power in FS² or strongest bin center in Hz. Retain the actual band, window, resolution and valid slices. |
+| [Comparison](../../../toolkit/src/audio_investigation/_comparison.py) | Residual peak or RMS in FS on the named pair and view, a supported estimated lag in grid frames or a matched [event displacement](../../../toolkit/src/audio_investigation/_comparison_events.py) in seconds. |
+
+For matched events use the exact B minus A elapsed time ratio and
+explicit timing basis. On a common native clock allow displacement in
+frames by multiplying that ratio by the rate. Keep this sign distinct
+from the A minus B sample residual. A caller-supplied correction is no
+measurement of delay. Preserve the unadjusted evidence. Withhold an
+independent timing claim when the target itself determined the fit.
+Do not require advanced comparison or add another alignment method.
+
+Follow the existing [source checks](../../../skill/references/signal-analysis.md#check-the-result-before-combining-it)
+and [record reuse rules](../add-scientific-investigation/design.md#3-separate-reading-history-from-reusing-evidence).
+Recheck each contributing source including indirect controls. Match
+digest, decoder, raw interpretation, rate, channel order, selection,
+view, method revision and settings. For prepared material require the
+supplied manifest for a claimed variant relationship. Bind plan where
+applicable, recipe, variant, control, output digests and maps. Use only
+explicit caller paths. Never use a marked location or a generator's
+verification as the measured effect. Checking identity does not
+reproduce or authenticate an imported measurement.
+
+Distinguish a wrong binding from a valid observation with limited
+support. A wrong source, pair, unit or requested method fails the
+request. A matching result reporting truncated coverage, ambiguity
+or an unavailable metric yields an inconclusive row. A whole-passage
+aggregate cannot measure a smaller interval. Require the exact scope
+for aggregates and complete required support for local checks. A
+shortlist omission gives no evidence of absence. Record declared gaps
+without requiring a nonexistent recording. A missing file needed to
+reuse a claimed measurement is an input failure.
+
+### 3. Check controls and criteria with the same numerical rules
+
+Each check binds a target and condition to a metric, unit, required
+domain and one closed acceptance interval. Support exact values, lower
+or upper bounds, a closed range and a target with an absolute tolerance.
+Use omitted endpoints for one-sided bounds. Reject empty, inverted,
+non-finite or inconsistent limits, negative tolerances, booleans as
+numbers and unrecognized units. Do not select defaults from the data.
+
+For example, the numerical part of a check on an identified event
+association can use the following limits. The enclosing request binds
+the observation, reference, prediction and trial.
+
+```json
+{
+  "metric": "event_displacement",
+  "unit": "frames",
+  "target": -480,
+  "absolute_tolerance": 1,
+  "controls": ["common_lead"]
+}
+```
+
+Record the measured scalar, usable scope, observation interval and
+its basis independently of acceptable error. Exact counts and declared
+digital sample values may use a point for that digital quantity.
+Use applicable method bounds and explicit, justified uncertainty for
+estimates. An analyst can widen known bounds. Never narrow them or
+assume a missing required error bound is zero. Keep a resolution limit
+distinct from a statistical confidence interval. Compare exact counts,
+ratios and bin centers where available. For other finite values use
+the full reported precision with decimal limits, before display rounding.
+
+| Observation relative to allowed values | Result |
+| --- | --- |
+| Entirely inside, including either boundary | `met` |
+| Wholly below or above a required bound | `contradicted` |
+| Spans a limit or lacks required support or uncertainty | `inconclusive` with reason |
+
+These results apply to one necessary numerical prediction under its
+conditions. They do not decide whether a hypothesis is true. Keep
+qualitative outcomes marked for analyst review. Expose measured
+deviation from the target where defined and the actual limits.
+
+Evaluate named controls first. Bind each to its own evidence and
+criterion, independently of the target outcome. Require an explicit
+rationale when no control is applicable. Reject missing control IDs,
+cyclic dependencies and use of the target observation as its own
+independent control. A declared evidence gap is a valid input.
+A numerical contradiction on a control makes dependent trials invalid.
+Inconclusive control evidence leaves validity unresolved. Preserve both
+reasons when present. A qualitative control needs an attributed
+assessment and reason. No branch turns an unknown control into a pass.
+
+Return a row per trial, prediction and criterion. Keep the observation
+visible even when the comparison is withheld. Include all failed or
+unavailable dependencies and an explicit gap for an expected trial
+without results. Preserve evidence shared by alternatives and repeated
+outcomes of opposite sign. No averaging, majority vote or best-trial
+selection. Keep planned checks left out of scope distinguishable from
+completed ones.
+
+### 4. Review contrary evidence and revisions
+
+For a follow-up supply the previous report and explain what changed.
+Retain its fingerprint, relevant prior rows, method, criteria, evidence
+identities and reason for revision alongside the new rows. Identify
+changes in coverage, timing, filtering, normalization, controls or
+exposure. A changed plan gets its own identity with explicit correspondence
+between old and new checks. Carry earlier rows as historical statements.
+Recheck any evidence actually used in the new evaluation. Never silently
+select whichever method favors the explanation.
+
+Use three material classifications for each check of a revised method.
+
+- **Reused.** A known parent, overlapping selection or trial was used
+  to choose the revision. Re-encoding, renaming or changing a measurement
+  on the same passage gives reanalysis. Check available source, session,
+  control, recipe and derivative relationships.
+- **Declared fresh.** Document what was reserved, when the revised
+  method and limits were fixed, the independent material and why it
+  tests the claim. Require no known conflicting lineage. Use at least
+  one eligible fresh trial before reporting an independent check of a
+  revision. Limit the finding to the tested scope.
+- **Unknown.** A new digest or seed alone cannot establish independence.
+  Preserve the observation but withhold independent confirmation.
+
+A new control made from the same programme cannot establish generality
+across recordings. If a fresh result prompts another adjustment, include
+it among the material used to develop that next revision. Preserve a
+valid fresh contradiction even when several older trials agreed.
+
+The skill compares the evidence with the [requested depth](../../../docs/vision.md#investigate-a-cause).
+For causal verification, identify a distinguishing prediction, direct
+evidence or a controlled intervention on the target, usable independent
+controls where required and the conditions excluding relevant alternatives.
+Address unresolved contradictions explicitly. A matching synthetic
+reproduction alone leaves the supplied recording's cause open. Explain
+confidence from the evidence and its limits. Stop at the stated decision
+or when further authorized checks have little value. Name the next useful
+observation. Keep [listening evidence separate](../../../skill/references/signal-analysis.md#keep-listening-evidence-separate)
+and leave concealed work and recovery on their existing paths.
+
+### 5. Keep exchange explicit and offline
+
+Expose `verify_predictions(request, *, plan=None, record=None,
+results=..., sources=..., manifest=None, previous=None)` through the
+[public package](../../../toolkit/src/audio_investigation/__init__.py).
+Require at least one of plan and record. With both, the plan defines
+the checks and the record supplies linked history or observations.
+Use the [thin CLI](../../../toolkit/src/audio_investigation/_cli.py).
+
+| Operation | `audio-investigation verify` |
+| --- | --- |
+| Direct check | `check REQUEST.json --record RECORD.json` |
+| Planned checks | `check REQUEST.json --plan PLAN.json [--record RECORD.json]` |
+| Supply evidence | Repeat `--result NAME JSON`, `--source ID PATH` and `--raw ID RATE CHANNELS FORMAT LAYOUT` as needed. Use `--manifest FILE` for prepared variants and `--previous FILE` for a revision. |
+| Explicit report export | `--output NEW.json` on check, equivalent to `report.save(path)` |
+| Historical inspection | `show REPORT.json`, equivalent to `VerificationReport.load(path).summary()` |
+| Full contents | `--full` on check or show, equivalent to `report.to_dict()` |
+
+Use strict version 1 JSON for requests and reports with unique IDs,
+references and finite values. Reject unsupported revisions, duplicate
+keys and ambiguous bindings. Include method and software versions.
+Default to a compact summary with subject identity, trial and control
+outcomes, contrary evidence, gaps, omitted counts and limitations.
+Keep full ordered rows, values, units, condition and revision details
+in the report. No audio arrays or checkpoint contents. Inspection
+follows no embedded paths and grants no current evidence checks.
+An analyst can cite the original observations and report identity in
+a new record assessment using the existing explicit update procedure.
+
+Prepare the summary before publishing a requested export. Apply the
+[fresh local output safeguards](../../../toolkit/src/audio_investigation/_details.py)
+after all source closes, without a detail envelope. Keep earlier reports
+immutable. No automatic files. Return one JSON object with exit 0 for
+completed checks including contradictions and inconclusive results.
+Use `invalid_verification` for invalid requests, conflicting criteria
+or malformed reports and `invalid_selection` for incompatible evidence.
+Preserve existing input, plan, record, resource and I/O errors. Identify
+the offending check or binding. Operational failure gives the Python
+code and message on stderr with exit 1. Syntax errors give usage and
+exit 2. Leave stdout empty and publish nothing on failure.
+
+### 6. Verify with known outcomes
+
+Use small independent lossless fixtures outside the checkout. Establish
+criteria before viewing results. These limits apply to these checks only.
+
+- **Timing.** Use a 96000-frame 48 kHz mono control at 0.125 FS with
+  0.75 FS impulses at frames 12000 and 72000. With shared origins,
+  mute or delete [48000, 48480). Require the lead shift to
+  be exactly zero. Use original-grid matched events with a search
+  tolerance of 11 ms to observe the change. Verify the actual marker
+  samples independently at 72000 and 71520. The prediction tolerance
+  is zero frames. Mute and deletion give 0 and −480 frames respectively.
+  A two-frame lead displacement invalidates the dependent check.
+  A missing reference leaves it unresolved. The zero count on the
+  original selection remains usable.
+- **Boundaries.** For +480 ± 1 frames check [479, 481], [481, 482]
+  and [482, 482]. Expect containment, partial overlap and contradiction.
+  Reverse sign to test the ordered pair. An aggregate short by one frame
+  cannot establish the full requested result.
+- **Mitigation.** At 48 kHz use an active passage in [48000, 48240),
+  one 0.75 FS sample at 48240, zeros to 48288 and known nonzero
+  programme at ±0.125 FS throughout [48288, 48480). Compare independent
+  240-frame and 480-frame mutes starting at 48000 on the same control.
+  Require the unmuted transient and programme measurements and an
+  unchanged lead-in. Check peak ≤ 0.125 FS over [48240, 48288) and
+  zero count = 0 over the programme interval separately. The short
+  mute gives 0.75 FS and 0 zeros. The long mute gives 0 FS and 192
+  zeros. Report 4 ms of additional programme loss. Repeat with fresh
+  material and presentation unavailable. No claim about hearing or the
+  cause of the initial transient follows from either measurement.
+- **Revision.** Use the [independent timing reference](../../../docs/listening-evaluation.md#compare-two-recordings)
+  after a fit on the disputed edit. Keep both outcomes and rerun with
+  predeclared limits on a reserved pair. Record a valid disagreement
+  and a reused derivative separately. Review the report with the audio
+  absent and confirm no listening state changes.
+
+**Observed during planning.** Independent PCM16 inputs in a temporary
+directory gave the stated timing and mitigation measurements with
+`compare` and `analyze`. Moving the lead alone by two frames preserved
+the −480-frame late displacement. This checks the fixtures and existing
+measurement paths. The proposed verifier still needs implementation.
+The WSL environment used Python 3.14.4, NumPy 2.5.5, SciPy 1.18.1,
+SoundFile 0.14.0 and libsndfile 1.2.2. It imported checkout `201e274`
+with installed package metadata 0.1.0 while
+[pyproject.toml](../../../toolkit/pyproject.toml) declares 0.1.1.
+Check the installed metadata again during integration.
+
+## Risks / Trade-offs
+
+- **Post hoc thresholds** → Show criterion origin, prior knowledge and
+  amendments. A file cannot prove when someone learned a result.
+- **Apparent precision** → Preserve units, measurement support,
+  uncertainty and method limitations through display and export.
+- **Hidden common ancestry** → Require an independence rationale and
+  disclose incomplete lineage. Avoid a claim of statistical independence.
+- **Competing valid explanations** → Keep all relevant outcomes and
+  make the analyst explain any move from agreement to a scoped cause.
+
+## Migration Plan
+
+Add the report reader, verification operation and skill reference
+alongside the two preceding increments. Support existing records and
+plans without rewriting them. Removing these entry points leaves the
+original evidence and self-contained reports in user workspaces.
