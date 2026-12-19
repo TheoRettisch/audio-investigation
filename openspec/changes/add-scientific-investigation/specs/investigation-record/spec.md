@@ -1,0 +1,191 @@
+# Spec Delta
+
+## Purpose
+
+Let an analyst reconstruct what an investigation asked, what each
+explanation predicted, which observations changed the assessment and
+what remains uncertain when the record is used again.
+
+## ADDED Requirements
+
+### Requirement: Preserve the question and competing predictions
+
+The toolkit SHALL support a record with a question, decision to inform,
+requested depth, competing hypotheses and distinguishable predictions.
+Identify each prediction's hypothesis, conditions and observable outcome.
+Allow the question and predictions to be recorded before any observation.
+Preserve the order of entry and whether relevant results were already
+known when a prediction was made.
+
+#### Scenario: Before examining a later marker
+
+- **GIVEN** a 48 kHz recording and a question about a 10 ms interruption
+- **WHEN** an analyst records predictions assuming common timing and no compensating edit
+- **THEN** the record distinguishes a mute leaving a later marker in place from deleting 480 frames advancing it by 480 frames
+- **AND** neither prediction counts as an observation or a conclusion
+
+#### Scenario: An explanation follows the finding
+
+- **WHEN** the analyst proposes a crop error after seeing the marker discrepancy
+- **THEN** the record retains that prior knowledge and does not present the proposal as an independent prediction made before the measurement
+
+### Requirement: Attribute selected findings to their actual scope
+
+The toolkit SHALL accept selected findings from explicitly supplied
+analysis, event, spectrum and comparison results. Derive values, units,
+method and version, settings, source identities and interpretations,
+ordered channels, absolute frame bounds, support and limitations from
+the parent result. Retain the selected view and relevant transforms.
+Reject an inconsistent selector or unavailable view without choosing
+another value.
+
+#### Scenario: Channel order and silence
+
+- **GIVEN** a measurement over [105600, 106080) with stored channels in order [2, 0], zero RMS on channel 2 and nonzero RMS on channel 0
+- **WHEN** the caller selects RMS for source channel 2
+- **THEN** the record carries zero linear FS on channel 2 over those 480 frames and preserves the reason for an absent finite dBFS value
+- **AND** it gives no silence finding for channel 0 or the rest of the recording
+
+#### Scenario: A derived comparison changes the interpretation
+
+- **WHEN** a caller cites an aligned residual for one mapped pair
+- **THEN** the record retains both sources, their selections, the ordered pair, comparison identity, original basis, applied timing and actual paired support
+- **AND** an unavailable alignment cannot supply the residual from the unshifted pair
+
+#### Scenario: A scan omits a candidate
+
+- **WHEN** a candidate key is absent from the supplied shortlist
+- **THEN** the caller cannot cite a different candidate at the same rank or record absence of the defect from that omission
+
+### Requirement: Separate reports, observations and interpretations
+
+The record SHALL distinguish imported measurements, attributed reports,
+listening references, inferences and unresolved evidence gaps. Keep
+conditions and coverage attached to their own observations. Free text,
+a recording path, a prepared excerpt or a saved record alone SHALL NOT
+create a toolkit measurement, listening judgment or verified cause.
+
+#### Scenario: A listener describes a gap
+
+- **WHEN** a user reports “the sound dropped out” and the only measurement is a run of zeros
+- **THEN** the report retains its attribution, zeros remain a signal observation and the proposed playback failure remains an interpretation
+- **AND** no model listening receipt is inferred
+
+#### Scenario: The needed observation is missing
+
+- **WHEN** timing ambiguity prevents locating a corresponding marker
+- **THEN** the gap records what could not be measured and why
+- **AND** it cannot be used as evidence that the marker did not move
+
+### Requirement: Relate evidence to particular predictions
+
+The toolkit SHALL let an analyst link an observation to one or more
+predictions, recording the direction and reason for each assessment.
+Distinguish support, contradiction and inconclusive evidence. Keep
+contrary findings visible when the assessment changes. Do not assign
+probabilities or infer confirmation from link counts.
+
+#### Scenario: One finding bears on two alternatives
+
+- **WHEN** an independently timed marker stays in place and the analyst assesses the mute and deletion predictions
+- **THEN** the same observation can support the mute prediction and contradict simple deletion under their stated conditions
+- **AND** a later conflicting marker remains visible with the earlier links and its own explanation
+
+#### Scenario: An invalid control
+
+- **WHEN** an observation identifies a failed timing control
+- **THEN** the failure can explain an inconclusive assessment but cannot support or contradict a prediction that depends on the invalid timing
+
+### Requirement: Retain revisions and the limits of a conclusion
+
+A revision SHALL preserve prior entries, order and exact references.
+Record what changed and why. Flag new evidence awaiting review. A
+conclusion SHALL distinguish requested and achieved depth, including
+an unresolved result. State the evidence, conditions, alternatives,
+open questions and any useful next check.
+
+#### Scenario: The fit originally used the suspected edit
+
+- **WHEN** a new assessment uses an independent lead-in and supersedes the earlier assessment
+- **THEN** both measurements, assumptions and interpretations remain recoverable with the reason for the change
+- **AND** the original links still point to the earlier fit
+
+#### Scenario: A conclusion predates new information
+
+- **WHEN** an investigation seeking a mechanism locates a symptom and later acquires contrary evidence
+- **THEN** the earlier conclusion remains scoped to localization and its original evidence
+- **AND** the new material is identified as awaiting review until explicitly assessed
+
+### Requirement: Scope a causal claim to the tested target
+
+A claim of causal verification SHALL identify the target, distinguishing
+prediction and direct evidence or controlled intervention testing it
+under the stated conditions. The cited observation SHALL cover the target
+of the claim.
+
+#### Scenario: A reproduction explains only the control
+
+- **WHEN** an analyst reproduces an interruption in a synthetic control but has no direct evidence or controlled test of the suspected cause in the supplied recording
+- **THEN** the analyst can record the demonstrated mechanism for the control
+- **AND** the reproduction alone cannot establish causal verification for the supplied recording
+
+### Requirement: Exchange records explicitly through Python and the CLI
+
+The installed Python API and thin CLI SHALL create, inspect, extend and
+optionally export the same versioned local JSON record offline. Preserve
+IDs, order, relationships and earlier revisions across both interfaces.
+Reading a record SHALL require no original recordings and SHALL NOT
+follow embedded paths, run analyses, retrieve other investigations or
+create listening or persistent state.
+
+#### Scenario: A portable round trip
+
+- **WHEN** Python exports a record and the CLI inspects it from an unrelated directory while the recordings are unavailable
+- **THEN** the same history, evidence limits and outstanding questions remain readable with source checks outstanding
+- **AND** adding a new hypothesis and explicitly exporting to a fresh file preserves the original and allows Python to recover both versions
+
+#### Scenario: An embedded reference points elsewhere
+
+- **WHEN** a supplied record names another file or a listening checkpoint
+- **THEN** inspection treats the reference as data and accesses only the record the caller supplied
+
+### Requirement: Recheck each source before reusing evidence
+
+Before combining prior recording evidence with new findings the toolkit
+SHALL check each contributing source against explicitly supplied local
+inputs. Verify bytes, interpretation, timeline, selection and applicable
+pair or view binding. Identify missing or mismatched inputs and block
+affected associations, including indirect citations. Preserve historical
+entries and permit independent work. A successful identity check SHALL
+NOT assert that an imported result was reproduced.
+
+#### Scenario: The second recording changes
+
+- **WHEN** A still matches but B is replaced at the same path and a new assessment relies on an earlier A/B finding
+- **THEN** the association fails with B identified, even through an earlier assessment that cites the pair
+- **AND** the history and separately checked A-only evidence remain usable
+
+#### Scenario: The bytes match but the clock changes
+
+- **WHEN** the same raw bytes are explicitly supplied at 44100 Hz for a finding recorded at 48000 Hz
+- **THEN** reuse fails for an interpretation conflict even if all frame numbers still fit
+- **AND** an identical recording explicitly relocated with the original interpretation can pass the check
+
+### Requirement: Reject inconsistent changes and protect saved records
+
+The toolkit SHALL validate record versions, unique identities, references,
+types and revision order before accepting a change. Reject invalid or
+partial updates without mutating earlier state. Export only to a fresh
+local destination after all necessary source checks and closes succeed.
+Report actionable failures consistently through Python and the CLI.
+
+#### Scenario: An assessment points to the wrong investigation
+
+- **WHEN** a proposed update uses a stale parent revision or references a prediction outside this record
+- **THEN** the update fails without changing the prior record or publishing any part of the update
+
+#### Scenario: A record cannot be published
+
+- **WHEN** a source fails its closing check or another writer has claimed the requested destination
+- **THEN** the original and any other writer's file remain intact and no unfinished record survives
+- **AND** the CLI exits nonzero with the error on stderr and no success output
