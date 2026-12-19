@@ -546,6 +546,93 @@ offline caller checks passed. Strict validation passed for all 18
 specifications and the change. No release build, listening judgment,
 device behavior or cause in another recording was evaluated.
 
+## Verify an interruption and the cost of a longer mute
+
+Use the installed [verification examples](../toolkit/README.md#verify-predictions)
+in a fresh private directory. Keep file hashes and listening store
+directory timestamps before and after the checks. Fix the criteria first.
+Use mono 48 kHz lossless fixtures, native half-open frame bounds and
+common selection origins. Confirm samples independently of detector
+rank or preparation metadata. Do the numerical work without presentation.
+
+1. Start with 96000 frames at 0.125 FS and 0.75 FS impulses at 12000
+   and 72000. Make separate copies by muting or deleting [48000, 48480).
+   Check samples at 71520 and 72000. Compare [11000, 13000) and
+   [71000, 73000) on the original grid. Use 11 ms to associate events.
+   Require exactly zero lead displacement. Compare the late marker
+   against zero and −480 frames separately. Both predictions share
+   the lead. Expect opposite outcomes on the two copies.
+2. Move only the deletion copy's lead to 12002. Expect the late
+   measurement to remain −480 but the trial to be invalid. A missing
+   reference leaves validity unresolved. Neither licenses a directional
+   claim. Reject a passing lead borrowed from another pair. Retain an
+   independent zero count. Cite only mute, reopen without the report
+   and check that deletion still requires the failed lead even with a
+   larger comparison preview.
+3. Use a separate control with active 0.125 FS samples in [47900, 48240),
+   a single 0.75 FS sample at 48240, zeros in [48241, 48288) and known
+   nonzero ±0.125 FS programme in [48288, 48480). Make independent
+   240-frame and 480-frame mutes starting at 48000 from that same
+   unmodified control. Require an unchanged [47900, 48000) lead, the
+   control transient peak of 0.75 FS and zero exact zeros in the
+   control programme interval. Check peak ≤ 0.125 FS in [48240, 48288)
+   and zero count = 0 in [48288, 48480) separately.
+4. Expect short and long mute peaks of 0.75 and 0 FS, with 0 and 192
+   programme zeros respectively. Repeat on reserved material with a
+   different programme sequence. The longer mute suppresses this
+   transient and costs 4 ms of programme. Preserve the unanswered
+   listening question. Neither audibility nor the cause of the original
+   transient follows. Stop once the digital trade-off is known.
+5. When changing a method, retain the prior report, explain the change
+   and map each check to its predecessor. Recheck a renamed crop and
+   a pair of unknown ancestry. Withhold independent confirmation for
+   both. Check a reserved pair after fixing the new criteria. Preserve
+   a fresh contradiction and include that pair in development if the
+   result informs another revision.
+
+For sighted review, distinguish the requested causal depth from what
+was established. A measured 17 kHz bin at 48 kHz fits both an in-band
+tone and a folded 31 kHz tone. Neither prediction excludes the other.
+Stop at localization to the file and name a simultaneous higher-rate
+upstream observation with sufficient bandwidth. A controlled deletion
+can establish the cause of the marker shift for that intervention only.
+Without an observation before the suspected stage, a similar downstream
+recording cannot settle which stage introduced the edit. State that
+limit and end the branch without operating hardware.
+
+### Verification check on 19 December 2026
+
+The installed Python and CLI examples agreed outside the checkout.
+Inspection worked with the WAVs offline. The linked run preserved the
+revision 2 prediction, revision 3 observation and revision 4 correction.
+Direct and planned checks measured 0 and −480 frames. The +2-frame
+lead invalidated the dependent result while an independent baseline
+remained usable. Two programme sequences gave the short and long mute
+results above. Source hashes and listening store directory timestamps
+stayed unchanged.
+
+On a separate lossless pair, an integer fit over the disputed interval
+gave +4 frames. Moving the fit to an independent lead gave 0 frames
+on the same pair. A reserved pair gave +4 frames on the lead, contradicting
+the revised ±1-frame criterion even with half a frame of uncertainty.
+The history retained all three results. A renamed crop shared a known
+parent. A changed raw parent clock blocked prepared evidence.
+
+On the [drift fixture](#compare-drift-and-a-moved-edit), the fitted
+offset was 0.499463 frame and drift was +50.000803 ppm. Propagating
+±0.05 frame and ±0.5 ppm at the marker gave approximately 23.715 to
+24.285 native B frames. An exact +24-frame prediction stayed inconclusive.
+The separate exact-map calculation gave +24 on B and 24 / 1.00005 on A.
+
+WSL imported the editable checkout with matching 0.1.1 metadata.
+Versions were Python 3.14.4, NumPy 2.5.5, SciPy 1.18.1, SoundFile 0.14.0,
+libsndfile 1.2.2, Node 24.18.0 and OpenSpec 2.2.0. All 283 toolkit tests,
+21 installed offline caller checks, 20 strict specifications and the
+strict change check passed. The review used offline fixtures and a
+simulated presentation boundary. Live receipt, listening judgments,
+equipment behavior and the complete installed investigator release
+review remain separate.
+
 ## Find an event outside the top ten
 
 For request 2 use the [generated development set](research/artifact-calibration.md#generate-a-development-set)

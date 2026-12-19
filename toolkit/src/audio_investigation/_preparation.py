@@ -1,7 +1,12 @@
-"""Structural checks only. A recorded preparation never certifies a new claim."""
+"""Validate historical links separately from present-day preparation checks."""
+
+import os
 
 from ._findings import labels
-from ._record_json import bound, digest, fields, require, sequence, words
+from ._formats import AudioError
+from ._manifest import read_preparation
+from ._record_json import bound, digest, encode, fields, require, sequence, words
+from ._selection import source_identity
 
 
 def _span(value, limit):
@@ -36,7 +41,10 @@ def check_prepared_sources(members, sources):
 
 def check_preparation(link, observation, sources, members):
     fields(link, "manifest_version manifest_fingerprint generator_revision recipe_fingerprint "
-           "variant_id control variant edit maps", "plan_fingerprint parent validated")
+           "variant_id control variant edit maps", "plan_fingerprint parent validated manifest "
+           "parent_map joins markers added_frames removed_frames changed_samples")
+    if "manifest" in link:
+        words(link, "manifest")
     require(type(link["manifest_version"]) is int and link["manifest_version"] == 1
             and type(link["generator_revision"]) is int and link["generator_revision"] > 0,
             "Unsupported preparation version")
@@ -49,8 +57,10 @@ def check_preparation(link, observation, sources, members):
     control, variant = link["control"], link["variant"]
     _member(control, members, observation["id"])
     _member(variant, members, observation["id"])
-    bound(observation["kind"] == "measurement" and variant["source"] in labels(observation),
-          "Preparation must identify the observed variant")
+    bound(observation["kind"] == "measurement" and
+          (variant["source"] in labels(observation) or
+           "manifest" in link and control["source"] in labels(observation)),
+          "Preparation must identify an observed member")
     require(control["source"] != variant["source"], "Use distinct control and variant labels")
     edit = link["edit"]
     fields(edit, "operation channels frames", "parameters")
@@ -65,10 +75,80 @@ def check_preparation(link, observation, sources, members):
         _span(span["output"], variant["frame_count"])
     if "parent" in link:
         parent = link["parent"]
-        fields(parent, "source frames channels")
+        fields(parent, "source frames channels", "input")
         words(parent, "source")
-        require(parent["source"] in sources, "Supply the earlier recorded parent identity")
-        source = sources[parent["source"]]
+        source = sources.get(parent["source"])
+        if "input" in parent:
+            fields(parent["input"], "source selection units operations limitations")
+            saved = parent["input"]["source"]
+            require(isinstance(saved, dict) and type(saved.get("frame_count")) is int
+                    and isinstance(saved.get("channel_indices"), list), "Invalid prepared parent")
+            bound(source is None or source == saved, "Inconsistent parent source")
+            source = saved
+        require(source is not None, "Supply the earlier recorded parent identity")
         _span(parent["frames"], source["frame_count"])
         require(all(type(i) is int and i in source["channel_indices"]
                     for i in sequence(parent["channels"], "parent channels")), "Invalid parent mapping")
+
+
+def prepare_link(request, manifests):
+    fields(request, "manifest variant_id control variant", "parent")
+    words(request, " ".join(request))
+    name = request["manifest"]
+    bound(name in manifests, f"Preparation validation requires manifest {name}")
+    link = read_preparation(manifests[name], request["variant_id"])
+    link["manifest"] = name
+    for side in ("control", "variant"):
+        link[side]["source"] = request[side]
+    bound(("parent" in request) == ("parent" in link), "Supply the applicable recording parent")
+    if "parent" in link:
+        view = link["parent"]
+        crop = view["selection"]
+        link["parent"] = dict(source=request["parent"], input=view,
+                              frames=[crop["start_frame"], crop["stop_frame"]], channels=crop["channels"])
+    return link
+
+
+def recheck_link(link, manifests):
+    """A local alias selects a manifest. Only the complete binding establishes a match."""
+    name = link.get("manifest", link["manifest_fingerprint"])
+    bound(name in manifests, f"Preparation validation requires manifest {name}")
+    request = dict(manifest=name, variant_id=link["variant_id"],
+                   control=link["control"]["source"], variant=link["variant"]["source"])
+    if "parent" in link:
+        request["parent"] = link["parent"]["source"]
+    current = prepare_link(request, manifests)
+    saved = {k: v for k, v in link.items() if k != "validated"}
+    if "manifest" not in saved:  # Older links stored only the required fields.
+        current_copy = {k: current[k] for k in saved if k in current}
+        if "parent" in current_copy:
+            current_copy["parent"] = {k: v for k, v in current["parent"].items() if k != "input"}
+        bound(("parent" in current) == ("parent" in saved)
+              and ("plan_fingerprint" in current) == ("plan_fingerprint" in saved)
+              and encode(saved) == encode(current_copy), "Different historical preparation")
+    else:
+        bound(encode(saved) == encode(current), f"Different preparation for {name}")
+    return current
+
+
+def check_files(link, recording):
+    for side in ("control", "variant"):
+        member = link[side]
+        label = member["source"]
+        source = recording(label, link["variant_id"])
+        info = source.metadata
+        try:
+            size = os.stat(info.path).st_size
+        except OSError as exc:
+            raise AudioError("io_error", f"Cannot check prepared source {label}: {exc}") from exc
+        bound(info.format == "wav" and info.wrapper is None
+              and all(getattr(info, k) == member[k] for k in ("sha256", "rate_hz", "encoding", "frame_count"))
+              and member["channels"] == list(range(info.channels))
+              and size == member["size_bytes"],
+              f"Different prepared {side} source {label}")
+    if "parent" in link:
+        parent = link["parent"]
+        source = recording(parent["source"], link["variant_id"])
+        view = source.select(*parent["frames"], parent["channels"]).summary()
+        view["source"] = source_identity(view["source"])
+        bound(encode(view) == encode(parent["input"]), "Different preparation parent or crop")

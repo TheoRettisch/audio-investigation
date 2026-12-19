@@ -2006,9 +2006,10 @@ ranges. For a recorded control include `parent` with its earlier
 `source`, `frames` and `channels`. Spans are absolute half-open pairs.
 
 These links survive inspection and export. A saved `validated` flag
-cannot validate a manifest now. New assessments or conclusions depending
-on a preparation are unavailable. Independent measurements of the file
-itself remain usable. A preparation reserves its control and variant
+cannot validate a manifest now. [Supply the manifest and contributing
+files](#prepared-relationships-and-later-use) for a dependent update.
+Independent measurements of the file itself remain usable.
+A preparation reserves its control and variant
 labels even if the corresponding measurements arrive later.
 A historical trial `verification` can retain a
 `report_fingerprint`, original `trial_id`, `row_id` and `outcome`.
@@ -2323,6 +2324,267 @@ for name, count, late in [("control", 96000, 72000), ("variant-001", 96480, 7248
 
 Find the provenance and intervention key in `copies-cli/manifest.json`.
 
+## Verify predictions
+
+Use `verify_predictions(request, *, plan=None, record=None, results=None,
+sources=None, manifests=None, previous=None)`. Keep each document separate.
+A version 1 request has `schema_version: 1`, a nonempty `trials` list
+and an `evidence` list for observed trials. Choose one route.
+
+- With an `ExperimentPlan`, use the declared checks, controls and limits.
+  A linked plan alone retains historical predictions. Supplying a record
+  checks the exact prefix originally imported, including its fingerprint,
+  and identifies subsequent corrections without replacing the prediction.
+- With an `InvestigationRecord` alone, include `direct` with `imports`
+  (each names `hypothesis` and `prediction`), `conditions`, `roles`, `checks`,
+  `criteria` and `controls` in the [same format](#version-1-checks-and-outcomes).
+  The prediction comes from the record. A separately supplied limit for an
+  observation already recorded is retrospective. Preserve the actual
+  prior knowledge for prediction, method and criterion separately.
+  Unknown order stays unknown. No limit is parsed from prose.
+- To add a numerical reading of a qualitative plan criterion, supply
+  `interpretations`, a list of objects with `of` (original criterion ID),
+  a new numerical `check` and a new `criterion` with `attribution`. Retain
+  the condition, prediction and controls. The original question remains.
+
+Optional `select` lists prediction check IDs. Omit it for the complete
+set. Select equivalent checks together, even across role aliases. Supply
+the trial's optional `roles` map from role IDs to source labels to resolve
+otherwise ambiguous aliases on excluded checks. Exclusions have no rows.
+A wholly unavailable trial uses `{"id":"reserved","gap":"file missing"}`
+and retains all expected rows. Otherwise give each trial an `id` and
+`observations` mapping every selected check and prerequisite check to
+an evidence ID. A single ID can serve competing predictions. Every role
+must resolve to the same label and file across that trial. Use separate
+roles for independent baselines. A common origin requires comparison
+starts at equal elapsed times.
+
+Each evidence item is a [measurement request](#keep-an-investigation-record)
+with its own ID, an explicit gap with `id`, `kind: "gap"`, `missing`, `reason`
+and `conditions`, or `{"id":"lead","entry":"recorded-lead"}` referring
+to a recorded observation. Pass named result objects or full summaries
+in `results` and every contributing local file in `sources`. Raw inputs
+take `(path, RawPCM(...))`. The first declared channel on each side
+selects the quantity, and the complete ordered list must match the
+measurement. A wider aggregate cannot be cropped after measurement.
+A shorter one leaves the missing extent open. Supply a fuller preview
+or declare a gap when a selected event is absent from the examples.
+
+### Read a verification result
+
+`report.to_dict()` retains the subject, expected membership, ordered
+rows, evidence and per-trial `values`, `assignments` and `controls`.
+Each row has a stable ID. A plan limit has origin `plan`, a separate
+interpretation has origin `separate`. Ratios are [numerator, denominator].
+Use the [declared metrics and units](#version-1-checks-and-outcomes).
+For comparison selectors use `timing` for estimated lag (grid frames at
+the target start), `event` for displacement and the metric name for
+residual levels. Positive delay means B is late. Sample residuals use
+A minus B. A supplied lag cannot measure delay.
+
+Matched event displacement is signed elapsed A time. Multiply by A Hz
+for `a_native` frames or by B Hz and the applied B/A rate ratio for
+`b_native`. Declare the domain for drift even at equal nominal rates.
+The event search radius sets no limit or uncertainty. Exact digital
+quantities and bin centers use point support. Estimated lag or displacement
+on estimated timing needs justified uncertainty. Give trial `uncertainties`
+by check ID with nonnegative `minus`, `plus` and a `reason`. Use the check's
+unit except for displacement, where both errors describe the offset in
+nominal B seconds. Add positive `rate_ppm` for drift. Timing estimates
+need positive bounds on both sides. The interval includes at least half
+a search step and the observed worst timing residual where available.
+These are resolution and scatter limits, without a confidence level.
+The verifier propagates slope uncertainty at the marker before converting.
+
+A valid numerical result is `met` for full inclusion, `contradicted` for
+disjoint intervals and `inconclusive` for partial overlap or missing
+support. A failed prerequisite makes the trial `invalid` for that row.
+An uncertain or missing one leaves it `unresolved` unless another failed.
+Both block directional use. A qualitative control takes a trial
+`judgments` entry by control ID with `observer`, `reason` and `outcome`
+(`passed`, `failed` or `unresolved`) and an attributed record observation.
+Qualitative targets remain for review. Explain contrary evidence, scope
+and confidence separately. No vote or causal conclusion follows.
+
+
+### Check a saved plan, a direct prediction and a revision
+
+In a fresh private directory, specify a digital mute before measuring.
+This example writes small fixtures and exchange documents explicitly.
+
+```python
+import json
+from pathlib import Path
+import numpy as np
+import soundfile as sf
+from audio_investigation import (ExperimentPlan, InvestigationRecord,
+    VerificationReport, analyze, open_audio, verify_predictions)
+
+def save(name, value):
+    with Path(name).open("x") as stream:
+        json.dump(value, stream, allow_nan=False)
+
+before = "before_check"
+hypothesis = dict(kind="hypothesis", id="mute", explanation="Digital mute",
+                  conditions="no dither")
+prediction = dict(kind="prediction", id="silent", hypothesis="mute",
+                  conditions="no dither", outcome="zero throughout",
+                  against="nonzero peak", prior_knowledge=before)
+record = InvestigationRecord.create(dict(record_id="drop", question="Muted?",
+    decision="inspect transition", entries=[hypothesis, prediction]))
+record.save("record.json")
+check = dict(id="peak", target="first block", method="analyze", metric="peak_fs",
+    basis="native", unit="linear FS", settings={}, condition="digital",
+    inputs=[dict(role="copy", frames=[0, 480], channels=[0])],
+    rationale="One nonzero sample excludes complete silence",
+    control_material="native digital words", varied="copy", fixed="clock",
+    assumptions="no dither", procedure="Measure peak", support="all 480 frames",
+    invalid_if="wrong crop", stop_when="peak known", prerequisites=[],
+    prior_knowledge=before)
+declarations = dict(imports=[dict(hypothesis="mute", prediction="silent")],
+    conditions=[dict(id="digital", description="Lossless copy")],
+    roles=[dict(id="copy", origin="start", rate_hz=48000)],
+    checks=[check], controls=[], criteria=[dict(id="zero", check="peak",
+        prediction="silent", outcome=dict(exact=0), controls=[],
+        no_controls="direct sample property", prior_knowledge=before)])
+plan = ExperimentPlan.create(dict(schema_version=1, question="Muted?",
+    decision="inspect transition", alternatives=[dict(id="mute", explanation="mute")],
+    **declarations), investigation=record)
+plan.save("plan.json")
+
+def measure(name, samples):
+    sf.write(name, samples, 48000, subtype="PCM_16")
+    with open_audio(name) as source:
+        return analyze(source.select()).summary()
+
+result = measure("first.wav", np.zeros(480))
+save("level.json", result)
+entry = dict(kind="measurement", id="level", source="B", result="level",
+             operation="analyze", conditions="no dither",
+             select=dict(metric="peak_fs", source_index=0))
+request = dict(schema_version=1, evidence=[entry],
+               trials=[dict(id="first", observations=dict(peak="level"))])
+save("check.json", request)
+inputs = dict(results={"level": result}, sources={"B": "first.wav"})
+report = verify_predictions(request, plan=plan, record=record, **inputs)
+assert report.to_dict()["rows"][0]["outcome"] == "met"
+report.save("report.json")
+direct = dict(request, direct=declarations)
+save("direct.json", direct)
+other = verify_predictions(direct, record=record, **inputs)
+assert other.to_dict()["rows"][0]["origin"] == "separate"
+assert ExperimentPlan.load("plan.json") == plan
+assert InvestigationRecord.load("record.json").to_dict() == record.to_dict()
+```
+
+Cite the full report in a separate analyst update. Bind each report
+evidence ID in the trial's target group and all its prerequisite chains
+to the corresponding observation or gap entry ID. Omit `trial` on this
+link. The update writes the whole group of trial entries and just the
+requested assessment. For subsequent links use the saved trial entry ID.
+
+```python
+data = report.to_dict()
+row = data["rows"][0]
+citation = dict(report="checked", report_fingerprint=data["report_fingerprint"],
+                row_id=row["id"], bindings={"level": "level"})
+note = dict(kind="assessment", id="reading", hypothesis="mute",
+    reading="Consistent with a mute", uncertainty="Original may be silent",
+    links=[dict(prediction="silent", observation="level", direction="supports",
+                reason="Exact zero", verification=citation)])
+update = dict(record.parent(), entries=[entry, note])
+save("update.json", update)
+assessed = record.extend(update, results=dict(level=result, checked=report),
+                         sources=inputs["sources"])
+assert assessed.summary()["assessments"][0]["id"] == "reading"
+assert row["observation"] == data["trials"][0]["observations"]["peak"]
+```
+
+Preserve the previous version and fix a revised method before opening
+reserved material. Here the new check counts digital zeros directly.
+
+```python
+revised = dict(declarations, checks=[dict(check, id="count", metric="zero_count",
+    unit="frames", procedure="Count zero samples")],
+    criteria=[dict(declarations["criteria"][0], check="count", outcome=dict(exact=480))])
+followup = dict(schema_version=1, direct=revised,
+    evidence=[dict(entry, select=dict(metric="zero_count", source_index=0))],
+    revision=dict(reason="Quantify incomplete silence", changes="Count instead of peak",
+                  correspondence={"count": "peak"}, development=[]),
+    trials=[dict(id="reserved", observations=dict(count="level"),
+        material=dict(parents=[], sessions=["second"], reservation="second fixture withheld",
+                      fixed="before second measurement", independent="separate sample array",
+                      reason="same format and length"))])
+save("followup.json", followup)
+second = measure("second.wav", np.full(480, 0.125))
+save("second.json", second)
+new = verify_predictions(followup, record=record, previous=report,
+    results={"level": second}, sources={"B": "second.wav"})
+assert new.to_dict()["history"][0]["rows"][0]["outcome"] == "met"
+assert new.to_dict()["rows"][0]["outcome"] == "contradicted"
+new.save("revision.json")
+assert VerificationReport.load("revision.json") == new
+```
+
+`correspondence` maps each new prediction check to the earlier check.
+`development` lists additional source SHA-256 digests used to choose the
+revision. Prior trial material carries forward automatically. Identify
+known parent digests and sessions in each trial's `material`. Declare
+`parents: []` only for known originals. For `declared_fresh` give all
+four explanations shown above. A shared file, parent, session, control
+or recipe identifies reuse. Missing provenance leaves independence
+unknown. Freshness describes declared exposure, without certifying it.
+
+### Prepared relationships and later use
+
+In a trial's `preparations` map name each affected check, including
+controls. Use a binding like
+`{"manifest":"batch","variant_id":"long","control":"clean","variant":"B"}`.
+For a recording recipe also supply `parent` naming its original source.
+Supply `manifests={"batch": "copies/manifest.json"}` and all corresponding
+files in `sources`. Use the same binding as `preparation` on a manually
+declared record trial or control. Each citation or later use through
+an assessment or conclusion needs the named manifest and files again.
+For legacy links lacking a name use the manifest fingerprint as the key.
+Historical inspection needs only the document. Ordinary observations
+of the file alone remain available independently.
+
+A citation retains every original selector and report row ID, including
+unassessed competing predictions. A larger event preview can change
+a comparison ID. The record checks both selectors against their own
+results and recovers the trial by measurement identity. Keep the same
+required controls, preparation and role order on a direct retry. A
+changed limit requires a separate revised check. A fingerprint alone
+cannot import evidence or establish validity.
+
+### Verify from the command line
+
+Run after the examples, using the installed CLI from the same private
+directory. Each output name must be new.
+
+```bash
+audio-investigation verify check check.json --plan plan.json --record record.json \
+  --result level level.json --source B first.wav --output planned.json
+audio-investigation verify check direct.json --record record.json \
+  --result level level.json --source B first.wav --full
+audio-investigation investigation extend record.json update.json \
+  --result level level.json --result checked planned.json --source B first.wav
+audio-investigation verify check followup.json --record record.json --previous planned.json \
+  --result level second.json --source B second.wav --output revised.json
+audio-investigation verify show revised.json --full
+```
+
+Repeat `--manifest NAME FILE`, `--result NAME JSON`, `--source ID PATH`
+or `--raw ID RATE CHANNELS FORMAT LAYOUT` as needed on check and extend.
+Use distinct names per option. Omit `--full` for a compact summary.
+`show` reads only the report. Contradictions and inconclusive checks
+complete with exit 0. An operational failure exits 1 with an error on
+stderr. Usage errors exit 2. Neither publishes a report or success JSON.
+For `invalid_verification` check versions, declarations, membership and
+history. For `invalid_selection` check original files, role order, basis,
+settings, event keys and all manifest members before repeating the check.
+
+
 ## Plan listening work offline
 
 The [provisional policy](../docs/research/native-listening.md#plan-a-conversation-budget)
@@ -2589,6 +2851,7 @@ later export. Use its `code` for program logic and `message` for details.
 | `invalid_selection` | Check for a nonempty frame interval within the recording and at least one distinct, in-range channel. Use integer indices. For record entries check the result, selector, source labels, recording descriptions and trial dependencies. |
 | `invalid_investigation` | Check strict UTF-8 JSON, schema version, IDs, earlier references and the parent revision and fingerprint. Read the intended snapshot before proposing a correction. |
 | `invalid_experiment` | Check the plan, recipe or manifest version, IDs, units, controls, coverage, edit effect and destination. Use a new directory for preparation. |
+| `invalid_verification` | Check the [verification request](#verify-predictions), selection, trial membership, declared criteria, revision history and report fingerprint. |
 | `invalid_analysis` | Check the settings and choose a new output path. Existing files and links, including source aliases, are refused. For statistics, check the finite `quiet_dbfs` threshold and source-indexed loudness weights. Use 0, 1 or 1.41, without duplicates, missing channels or role conflicts. Booleans and strings are invalid even on short inputs. |
 | `analysis_failed` | Check measurement ranges, strict JSON values and image encoder output. Non-finite numbers cannot be exported. |
 | `resource_exhausted` | Free memory or reduce the requested work. Recoverable allocation failures stop the operation without publishing partial results. |

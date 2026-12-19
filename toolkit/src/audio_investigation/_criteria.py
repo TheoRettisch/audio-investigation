@@ -195,7 +195,7 @@ def _settings(check, roles):
     return {**settings, "band_hz": [low, high]}
 
 
-def _measurement(check, conditions, roles):
+def _measurement(check, conditions, roles, aliases=None):
     text = ("condition rationale control_material varied fixed procedure assumptions invalid_if "
             "stop_when target method support")
     fields(check, "id inputs settings prerequisites prior_knowledge " + text,
@@ -220,8 +220,9 @@ def _measurement(check, conditions, roles):
             require(marker[0] >= scope[0], "Marker outside native selection")
         # Different roles can already be known to use the very same prepared file.
         source = f"member:{role['member']}" if "member" in role else f"role:{key}"
-        scopes.append([source, scope, view["channels"], marker])
-    require(len({v[0] for v in scopes}) == len(scopes), "Repeated input role")
+        scopes.append([(aliases or {}).get(key, source), scope, view["channels"], marker])
+    if aliases is None:
+        require(len({v[0] for v in scopes}) == len(scopes), "Repeated input role")
     require(isinstance(check["settings"], dict), "Expected settings object")
     settings = _settings(check, roles)
     # Numerical targets are defined by their scopes and metric. Prose labels,
@@ -239,7 +240,7 @@ class Declarations:
         self.criteria = indexed(data["criteria"], "criteria")
         self.controls = indexed(data["controls"], "controls", empty=True)
         predictions = indexed(data["predictions"], "predictions")
-        conditions = indexed(data["conditions"], "conditions")
+        self.conditions = conditions = indexed(data["conditions"], "conditions")
         for condition in conditions.values():
             fields(condition, "id description")
             words(condition, "description")
@@ -294,6 +295,17 @@ class Declarations:
         require(all(self.keys[row["check"]] != self.keys[self.controls[k]["check"]] for k in deps),
                 f"{row['id']} would use its own measurement as a control")
         return deps
+
+    def bound_keys(self, assignments):
+        """Repeat grouping with actual clocks and path-independent input identities."""
+        roles = {key: role.copy() for key, role in self.roles.items()}
+        aliases = {}
+        for key, binding in assignments.items():
+            identity = binding["identity"]
+            roles[key]["rate_hz"] = identity["rate_hz"]
+            aliases[key] = identity
+        return {key: _measurement(check, self.conditions, roles, aliases)
+                for key, check in self.checks.items()}
 
     def resolve(self, selected):
         if selected is None:

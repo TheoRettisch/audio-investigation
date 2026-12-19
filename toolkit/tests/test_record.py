@@ -543,10 +543,14 @@ class ComparisonTests(unittest.TestCase):
         for row in uses:
             row.update(roles=["affected"], inputs=["affected"], validity="valid")
             row["controls"][0].update(inputs=["affected"], outcome="passed", reason="common lead")
-        uses[0]["preparation"] = link
-        uses[1]["controls"][0]["preparation"] = link
         recorded = extend(start(), *observations, *uses, results=results, sources=self.sources)
         history = recorded.to_dict()
+        # A legacy document could retain a link without checking a manifest.
+        history["revisions"][-1]["entries"][-2]["preparation"] = link
+        history["revisions"][-1]["entries"][-1]["controls"][0]["preparation"] = link
+        uses[0]["preparation"] = link
+        with self.assertRaisesRegex(AudioError, "Preparation validation"):
+            extend(start(), *observations, *uses, results=results, sources=self.sources)
         history["revisions"][-1]["entries"].append(
             assessment("delete", "marker", "supports", trial="use-delete-p"))
         path = self.root / "prior"

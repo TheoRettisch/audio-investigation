@@ -190,6 +190,17 @@ Only the listening checkpoint owns receipts and answers. A sighted
 citation cannot resume a run or confer listening coverage. Keep the
 record outside concealed handoffs, accounting and private memory.
 
+**Verification reports.** A [prediction check](../toolkit/README.md#verify-predictions)
+consumes a plan or direct record declarations, selected observations
+and explicit local inputs. The caller owns the resulting immutable
+report. Each trial retains its source assignments, measured support,
+control graph, separate outcomes and reasons. A revision carries its
+predecessors and material history. Reading a report follows no paths.
+Only a separate analyst update imports trial entries and judgments.
+Recheck contributing files and preparation manifests on dependent
+updates. Keep reports in memory unless a fresh local export is requested.
+They grant no listening credit or authority to run an experiment.
+
 **Temporary listening state in WSL.** The toolkit keeps ledgers and
 checkpoints in separate private SQLite databases outside the repository
 and installation. Temporary storage can disappear.

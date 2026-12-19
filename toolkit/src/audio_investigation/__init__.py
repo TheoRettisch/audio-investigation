@@ -10,6 +10,7 @@ from ._formats import AudioError, RawPCM
 from ._input import open_audio
 from .investigation import InvestigationRecord
 from .experiment import ExperimentPlan
+from .verification import VerificationReport, verify_predictions
 from ._manifest import read_preparation
 from .stimuli import generate_stimuli
 from ._mapping import map_interval, map_position
@@ -23,4 +24,5 @@ __all__ = [
     "candidate_selection", "spectrum", "plot", "local_output", "render", "render_group",
     "render_output", "plot_comparison", "paired_output", "render_comparison",
     "map_interval", "map_position", "generate_stimuli", "read_preparation",
+    "VerificationReport", "verify_predictions",
 ]

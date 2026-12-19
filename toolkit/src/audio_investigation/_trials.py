@@ -2,7 +2,7 @@
 
 from ._findings import identity, inputs
 from ._preparation import check_preparation, check_prepared_sources
-from ._record_json import bound, digest, encode, fields, require, sequence, words
+from ._record_json import bound, digest, encode, fields, fingerprint, require, sequence, words
 from ._selection import source_identity
 
 _COMBINATION = "check condition prediction criterion"
@@ -120,7 +120,8 @@ class Trials:
         require((revision, key, row["prediction"]) not in self.assessed,
                 "Declare all trial uses before assessment")
         group = (row["trial"], key)
-        declaration = (revision, row["target"], expected)
+        # Equivalent previews can have different entry IDs in the same group.
+        declaration = (revision, expected)
         saved, seen = self.groups.setdefault(group, (declaration, set()))
         require(saved == declaration and member not in seen, "Conflicting trial membership")
         seen.add(member)
@@ -135,7 +136,12 @@ class Trials:
                 self.prepared.add(row["id"])
         if "verification" in row:
             citation = row["verification"]
-            fields(citation, "report_fingerprint trial_id row_id outcome")
+            fields(citation, "report_fingerprint trial_id row_id outcome" +
+                   (" row criterion check condition controls evidence value binding" if "row" in citation else ""))
+            if "row" in citation:
+                details = {k: v for k, v in citation.items() if k != "binding"}
+                bound(citation["binding"] == fingerprint(dict(row, verification=details)),
+                      "Inconsistent verification trial or membership")
             digest(citation["report_fingerprint"], "verification fingerprint")
             words(citation, "trial_id row_id outcome")
             require(citation["outcome"] in ("supports", "contradicts", "inconclusive"),
@@ -169,7 +175,7 @@ class Trials:
 
     def complete(self):
         check_prepared_sources(self.members, self.sources)
-        for (trial, _), ((_, _, expected), seen) in self.groups.items():
+        for (trial, _), ((_, expected), seen) in self.groups.items():
             require(expected == seen, f"Missing declared membership for trial {trial}")
 
     def check_link(self, link, observation, revision=None):

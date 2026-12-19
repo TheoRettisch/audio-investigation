@@ -374,19 +374,22 @@ def _verify(entry, selections):
                   "Inconsistent spectrum settings or support")
 
 
-def check_sources(entries, sources):
+def check_sources(entries, sources, *, preparations=(), identities=None):
     """Reconstruct selections without reading samples or following any stored path."""
     opened = {}
     with _selection_errors(), ExitStack() as stack:
+        def recording(label, key):
+            if label not in opened:
+                opened[label] = stack.enter_context(_open(label, key, sources))
+            return opened[label]
+
         for entry in entries:
             key = entry["id"]
             selections = []
             for label, saved in inputs(entry):
-                if label not in opened:
-                    opened[label] = stack.enter_context(_open(label, key, sources))
                 scope = saved["selection"]
                 try:
-                    view = opened[label].select(scope["start_frame"], scope["stop_frame"], scope["channels"])
+                    view = recording(label, key).select(scope["start_frame"], scope["stop_frame"], scope["channels"])
                     bound(encode(_without_path(view.summary())) == encode(_without_path(saved)),
                           "Recording, interpretation or selection differs")
                 except AudioError as exc:
@@ -397,4 +400,12 @@ def check_sources(entries, sources):
                     _verify(entry, selections)
             except AudioError as exc:
                 raise AudioError(exc.code, f"Sources {labels(entry)}, entry {key}: {exc}") from exc
+        for link in preparations:
+            from ._preparation import check_files
+
+            check_files(link, recording)
+        if identities is not None:
+            for label in identities:
+                source = recording(label, "trial role")
+                identities[label] = source_identity(source.select().summary()["source"])
     return list(opened)

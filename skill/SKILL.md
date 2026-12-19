@@ -63,6 +63,9 @@ feasible. Disclose prior clues and label prompted passes.
 - For an offline test plan, stimulus or controlled variant, use
   [experiments](references/experiments.md). Planning alone stops before
   generation or testing. A direct signal request needs no investigation.
+- To check a prediction, revisit contrary evidence or assess a proposed
+  fix, use [verification](references/verification.md). Keep the original
+  conditions, validity controls and cost of the intervention visible.
 - For clicks, gaps, ringing or possible repeats, use
   [event candidates](references/artifacts.md). Check the original samples.
 - For a whine, harmonics, background density or possible aliasing, use

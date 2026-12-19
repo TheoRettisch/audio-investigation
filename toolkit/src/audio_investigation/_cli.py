@@ -15,6 +15,7 @@ from ._recipe import read_document
 from ._record_json import read_json, require
 from ._render import staged_group
 from ._results import memory_guard, strict_json
+from .verification import VerificationReport, verification_errors, verify_predictions
 
 
 def _channels(value):
@@ -190,10 +191,15 @@ def _record_options(commands):
             cmd.add_argument("--output", metavar="NEW.json")
         cmd.add_argument("--full", action="store_true", help="Print the full snapshot")
         if action == "extend":
-            cmd.add_argument("--result", nargs=2, action="append", metavar=("NAME", "JSON"))
-            cmd.add_argument("--source", nargs=2, action="append", metavar=("ID", "PATH"))
-            cmd.add_argument("--raw", nargs=5, action="append",
-                             metavar=("ID", "RATE", "CHANNELS", "FORMAT", "LAYOUT"))
+            _evidence_options(cmd)
+
+
+def _evidence_options(cmd):
+    cmd.add_argument("--result", nargs=2, action="append", metavar=("NAME", "JSON"))
+    cmd.add_argument("--source", nargs=2, action="append", metavar=("ID", "PATH"))
+    cmd.add_argument("--raw", nargs=5, action="append",
+                     metavar=("ID", "RATE", "CHANNELS", "FORMAT", "LAYOUT"))
+    cmd.add_argument("--manifest", nargs=2, action="append", metavar=("NAME", "FILE"))
 
 
 def _named(items, option):
@@ -204,25 +210,61 @@ def _named(items, option):
     return values
 
 
+def _evidence(args):
+    sources = _named(args.source, "--source")
+    for label, (rate, count, encoding, layout) in _named(args.raw, "--raw").items():
+        require(label in sources, f"Missing --source for --raw {label}")
+        try:
+            raw = RawPCM(int(rate), int(count), encoding, layout)
+        except ValueError as exc:
+            raise AudioError("invalid_raw", f"{label}: raw rate and channel count must be integers") from exc
+        sources[label] = (sources[label], raw)
+    results = {name: read_json(path) for name, path in _named(args.result, "--result").items()}
+    return dict(results=results, sources=sources, manifests=_named(args.manifest, "--manifest"))
+
+
 def _record(args):
     if args.action == "create":
         record = InvestigationRecord.create(read_json(args.request))
     else:
         record = InvestigationRecord.load(args.record)
     if args.action == "extend":
-        sources = _named(args.source, "--source")
-        for label, (rate, count, encoding, layout) in _named(args.raw, "--raw").items():
-            require(label in sources, f"Missing --source for --raw {label}")
-            try:
-                raw = RawPCM(int(rate), int(count), encoding, layout)
-            except ValueError as exc:
-                raise AudioError("invalid_raw", f"{label}: raw rate and channel count must be integers") from exc
-            sources[label] = (sources[label], raw)
-        results = {name: read_json(path) for name, path in _named(args.result, "--result").items()}
-        record = record.extend(read_json(args.request), results=results, sources=sources)
+        record = record.extend(read_json(args.request), **_evidence(args))
     payload = strict_json(record.to_dict() if args.full else record.summary())
     if args.action != "show" and args.output is not None:
         record.save(args.output)
+    return payload
+
+
+def _verify_options(commands):
+    group = commands.add_parser("verify", help="Check predictions or inspect a report", allow_abbrev=False)
+    actions = group.add_subparsers(dest="action", required=True)
+    for action in ("check", "show"):
+        cmd = actions.add_parser(action, allow_abbrev=False)
+        cmd.add_argument("document", metavar="REQUEST.json" if action == "check" else "REPORT.json")
+        cmd.add_argument("--full", action="store_true")
+        if action == "check":
+            cmd.add_argument("--record", metavar="RECORD.json")
+            cmd.add_argument("--plan", metavar="PLAN.json")
+            cmd.add_argument("--previous", metavar="REPORT.json")
+            cmd.add_argument("--output", metavar="NEW.json")
+            _evidence_options(cmd)
+
+
+def _verify(args):
+    if args.action == "show":
+        report = VerificationReport.load(args.document)
+    else:
+        plan = ExperimentPlan.load(args.plan) if args.plan is not None else None
+        record = InvestigationRecord.load(args.record) if args.record is not None else None
+        previous = VerificationReport.load(args.previous) if args.previous is not None else None
+        with verification_errors():
+            request = read_json(args.document)
+            options = _evidence(args)
+        report = verify_predictions(request, plan=plan, record=record, previous=previous, **options)
+    payload = strict_json(report.to_dict() if args.full else report.summary())
+    if args.action == "check" and args.output is not None:
+        report.save(args.output)
     return payload
 
 
@@ -331,6 +373,7 @@ def main(argv=None):
     )
     _comparison_options(comparison)
     _record_options(commands)
+    _verify_options(commands)
     _experiment_options(commands)
     # argparse treats a separate -inf as an option. Keep non-finite values
     # on the same validation path as other numeric arguments.
@@ -354,6 +397,8 @@ def main(argv=None):
         with memory_guard("recording access"):
             if args.command == "investigation":
                 payload = _record(args)
+            elif args.command == "verify":
+                payload = _verify(args)
             elif args.command == "experiment":
                 payload = _experiment(args)
             else:

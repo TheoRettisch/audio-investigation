@@ -6,6 +6,7 @@ import json
 from ._details import publish_snapshot
 from ._findings import capture, check_sources, register
 from ._formats import AudioError
+from ._preparation import prepare_link, recheck_link
 from ._record_json import bound, encode, fields, fingerprint, read_json, require, sequence, words
 from ._results import memory_guard
 from ._trials import Trials, is_gap
@@ -154,7 +155,7 @@ class _History:
                 todo.extend(k for k in self.dependencies[key] if corrections or k != old)
         return found
 
-    def review(self):
+    def review(self, validated=()):
         cited = set()
         pending = []
         contrary = []
@@ -199,7 +200,7 @@ class _History:
         unused = [k for k, v in self.entries.items() if v["kind"] == "trial" and k not in assessed]
         return {"assessments": readings, "limitations": limits, "unassessed_trials": unused,
                 "unassessed": unassessed, "pending_review": pending, "contrary": contrary,
-                "unvalidated_preparations": sorted(self.trials.prepared),
+                "unvalidated_preparations": sorted(self.trials.prepared.difference(validated)),
                 "since_conclusion": after if self.latest else []}
 
     def replay(self, data, *, extending=False):
@@ -233,23 +234,36 @@ class InvestigationRecord:
 
     _payload: bytes
     _checked: tuple
+    _validated: tuple
 
     @classmethod
-    def _snapshot(cls, data, *, sources=None):
+    def _snapshot(cls, data, *, sources=None, manifests=None):
         history = _History().replay(data, extending=sources is not None)
         checked = []
+        validated = []
         if sources is not None:
             fresh = data["revisions"][-1]["entries"]
-            claims = [e["id"] for e in fresh if e["kind"] in ("assessment", "conclusion")]
-            blocked = history.related(claims) & history.trials.prepared
-            bound(not blocked, f"Preparation validation unavailable for trial entries {sorted(blocked)}")
             keys = history.related([item["id"] for item in fresh
                                     if item["kind"] in ("measurement", "trial", "assessment", "conclusion")])
+            links = []
+            validated = sorted(keys & history.trials.prepared)
+            for key in validated:
+                trial = history.entries[key]
+                for use in [trial, *trial["controls"]]:
+                    if "preparation" in use:
+                        current = recheck_link(use["preparation"], manifests)
+                        if "parent" in current:
+                            parent = current["parent"]
+                            saved = history.sources.get(parent["source"])
+                            bound(saved is None or saved == parent["input"]["source"],
+                                  "Changed recorded preparation parent")
+                        links.append(current)
             checked = check_sources((v for k, v in history.entries.items()
-                                     if k in keys and v["kind"] == "measurement"), sources)
+                                     if k in keys and v["kind"] == "measurement"), sources, preparations=links)
         record = object.__new__(cls)
         object.__setattr__(record, "_payload", encode(data))
         object.__setattr__(record, "_checked", tuple(checked))
+        object.__setattr__(record, "_validated", tuple(validated))
         return record
 
     @classmethod
@@ -260,6 +274,7 @@ class InvestigationRecord:
         for entry in sequence(request.get("entries", []), "entries", empty=True):
             require(isinstance(entry, dict) and entry.get("kind") != "measurement",
                     "Use extend with results and sources to import measurements")
+            require("verification" not in entry, "Use extend to cite a verification report")
         return cls._snapshot({
             "schema_version": 1, "requested_depth": "mechanism_identification",
             **{k: v for k, v in request.items() if k != "entries"},
@@ -291,7 +306,7 @@ class InvestigationRecord:
                       revision=len(data["revisions"]), fingerprint=fingerprint(data),
                       conclusion=history.entries.get(key), conclusion_revision=history.revisions.get(key),
                       entry_count=len(history.entries), omitted={})
-        for name, items in history.review().items():
+        for name, items in history.review(self._validated).items():
             result[name] = items[-10:]
             result["omitted"][name] = max(0, len(items) - 10)
         result["source_checks"] = {"checked": list(self._checked),
@@ -305,11 +320,13 @@ class InvestigationRecord:
                 "parent_fingerprint": fingerprint(data)}
 
     @memory_guard("investigation update")
-    def extend(self, update, *, results=None, sources=None):
+    def extend(self, update, *, results=None, sources=None, manifests=None):
         update = json.loads(encode(update))
         results = {} if results is None else results
         sources = {} if sources is None else sources
-        require(isinstance(results, dict) and isinstance(sources, dict), "Supply named results and sources")
+        manifests = {} if manifests is None else manifests
+        require(all(isinstance(x, dict) for x in (results, sources, manifests)),
+                "Supply named results, sources and manifests")
         fields(update, "record_id parent_revision parent_fingerprint entries")
         parent = self.parent()
         require(type(update["parent_revision"]) is int
@@ -318,14 +335,23 @@ class InvestigationRecord:
         entries = sequence(update["entries"], "entries")
         for index, entry in enumerate(entries):
             require(isinstance(entry, dict), "Expected entry object")
+            if entry.get("kind") == "trial":
+                for use in [entry, *sequence(entry.get("controls"), "controls", empty=True)]:
+                    require(isinstance(use, dict), "Expected trial or control")
+                    if "preparation" in use:
+                        require(isinstance(use["preparation"], dict), "Expected preparation binding")
+                        if "manifest_fingerprint" not in use["preparation"]:
+                            use["preparation"] = prepare_link(use["preparation"], manifests)
             if entry.get("kind") == "measurement":
                 try:
                     entries[index] = capture(entry, results)
                 except AudioError as exc:
                     message = f"Entry {entry.get('id')}, source {entry.get('source')}: {exc}"
                     raise AudioError(exc.code, message) from exc
+        from ._citations import expand_citations
+
         data = self.to_dict()
         data["revisions"].append({"number": parent["parent_revision"] + 1,
                                   "parent_fingerprint": parent["parent_fingerprint"],
-                                  "entries": update["entries"]})
-        return self._snapshot(data, sources=sources)
+                                  "entries": expand_citations(self, entries, results)})
+        return self._snapshot(data, sources=sources, manifests=manifests)
