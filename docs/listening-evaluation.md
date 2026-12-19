@@ -990,14 +990,16 @@ pass for readiness. Versioning and publication are separate.
 
 ## Investigator review on 19 December 2026
 
-**Installed access remains outstanding.** Tested the working tree based on `1b4b45a`
-with `integrate-investigator-workflow` applied. The skill, toolkit
+**All four gates passed for the offline investigator.** The working
+tree tested on top of `1b4b45a` was committed as `a1cd1aa`. The skill, toolkit
 source, tests and package configuration have combined SHA-256 prefix
 `bfcfa9f1723eae56` (hash the output of `sha256sum` on those files in
 C-locale path order). The initial Codex GPT-6 session was sighted.
 Four user-initiated `gpt-6.3-astra` chats then exercised explicit
 invocation, first impressions and isolated continuation. All four
 started in the checkout with inputs in separate temporary directories.
+A fifth fresh chat using the same model opened directly in the
+fixture directory outside the checkout for the installed access check.
 The installed helper delivered audio via `functions.exec` and `audio()`.
 
 WSL2 Linux 6.18.58.1, Ubuntu 26.04.1 LTS, Python 3.14.4, editable
@@ -1008,7 +1010,7 @@ the checkout. No equipment or reserved study material was used.
 
 | Gate | Decision and evidence |
 | --- | --- |
-| Installed access | **Outstanding.** Editable target, version, dependency check, isolated Python import, console, personal link and relative references passed outside the checkout. No refresh needed. Explicit invocation worked in the checkout. Confirm skill discovery in a chat opened in an unrelated directory. |
+| Installed access | **Passed.** The editable target, version, dependency check, isolated Python import, console, personal link and relative references all matched the intended installation. No refresh was needed. In the fresh outside-checkout chat, explicit `$audio-investigation` selection ran the installed `inspect clip.wav` command. The reported 48 kHz and three channels matched the WAV header. No listening ledger was created. |
 | Offline integration | **Passed.** All 292 toolkit and 21 installed caller tests passed without skips. Strict validation passed for 21 specifications and the change. Both documented walkthroughs ran from empty directories. The two ordered comparisons produced identical Python and CLI snapshots with reversed detail argument order. |
 | Presentation and continuity | **Passed.** The original 13 matched deliveries across eight runs remained charged at 739360 estimated bytes. The three fresh listening chats recorded five more matched deliveries, charging 576000, 28800 and 38400 bytes respectively. No reservations remained. Concealed handoffs and induced failures were checked separately with simulated delivery. |
 | Usability and reporting | **Passed.** Reviewed the short routes, live first impressions, recovery and both sets of answers. The listener kept uncertain impressions separate from sample timing. The standalone cleanup limitation below matters for later review. |

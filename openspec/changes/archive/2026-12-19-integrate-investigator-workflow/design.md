@@ -2,8 +2,8 @@
 
 ## Context
 
-The [personal skill](../../../skill/SKILL.md) already routes short
-listening and file requests, and the [installed review](../../../docs/listening-evaluation.md#decide-release-readiness)
+The [personal skill](../../../../skill/SKILL.md) already routes short
+listening and file requests, and the [installed review](../../../../docs/listening-evaluation.md#decide-release-readiness)
 covers eight baseline requests. The [four preceding changes](proposal.md#impact)
 are proposals. They define the individual operations. Their initial
 record and verification selectors cover timing, residuals and events
@@ -12,12 +12,12 @@ contracts in place before its installed checks can pass.
 
 During planning the personal link and Python import resolved to this
 checkout. From outside the checkout the editable distribution reported
-0.1.0 while [package metadata](../../../toolkit/pyproject.toml) declares
+0.1.0 while [package metadata](../../../../toolkit/pyproject.toml) declares
 0.1.1. A correct import alone cannot qualify the installation.
 
 ## Goals / Non-Goals
 
-- Keep [one small dispatcher](../../../docs/architecture.md#components-and-execution).
+- Keep [one small dispatcher](../../../../docs/architecture.md#components-and-execution).
   Let an analyst start at any useful step and reproduce the numerical
   work with the public interfaces. Keep procedure, evidence and
   interpretation distinguishable.
@@ -41,12 +41,12 @@ a file into a multi-step investigation.
 
 | Request or condition | Route and stopping point |
 | --- | --- |
-| Concealed role, pending handle or interrupted run | Resolve the role and [recovery](../../../skill/references/recovery.md) first. Use only permitted neutral inputs in a listener context. |
+| Concealed role, pending handle or interrupted run | Resolve the role and [recovery](../../../../skill/references/recovery.md) first. Use only permitted neutral inputs in a listener context. |
 | First impression followed by analysis | Present the requested view and save the matched answer before reading predictions, keys or measurements where feasible. Disclose unavoidable clues. Then switch to sighted work. |
 | Fact, comparison, plot, copy, recorded history or stimulus | Go directly to the requested operation. Clarify material choices such as repeat insertion versus overwrite. Inspection opens only the supplied document. |
 | Plan only | Specify the decision, distinguishing predictions, controls, method, invalid trials and stop condition. Stop before generation and trial measurements. |
 | Check a prediction | Use the supplied plan or check the recorded prediction directly. Resolve required sources and controls. Report outcomes and gaps without requiring a new plan. |
-| Investigate a cause | Default to [mechanism identification](../../../docs/vision.md#investigate-a-cause). Start with available evidence. Choose the smallest further check likely to change the decision. |
+| Investigate a cause | Default to [mechanism identification](../../../../docs/vision.md#investigate-a-cause). Start with available evidence. Choose the smallest further check likely to change the decision. |
 
 For a causal request, distinguish plausible measurement artifacts,
 document what was already known and state what would count against each
@@ -84,7 +84,7 @@ Use the following installed walkthrough to expose errors at each handoff.
    the same ordered roles `reference` and `affected` with common origins.
    Bind both exact marker criteria (0 and −480 frames) to the same
    zero-shift lead control using the
-   [shared declarations](../archive/2026-12-19-add-offline-experiment-design/design.md#share-criteria-and-controls-with-verification).
+   [shared declarations](../2026-12-19-add-offline-experiment-design/design.md#share-criteria-and-controls-with-verification).
    Use `experiment generate --plan` in a new private directory.
    Retain the recipe, control, variant IDs, manifest and maps.
    The intervention key describes the edit. Measure the lead and late
@@ -103,7 +103,7 @@ Use the following installed walkthrough to expose errors at each handoff.
 4. Inspect the exported report in Python. Repeat a selected check directly
    from the record with the same criteria and controls. Compare outcomes
    and distinguish newly supplied limits from plan-defined ones.
-5. Cite [only the mute row](../archive/2026-12-19-add-hypothesis-verification/design.md#cite-a-verified-trial-in-a-record)
+5. Cite [only the mute row](../2026-12-19-add-hypothesis-verification/design.md#cite-a-verified-trial-in-a-record)
    using `investigation extend --result NAME JSON` or the Python equivalent.
    Supply bindings for both predictions and all required controls.
    Reopen without the report. Both entries must survive with only mute
@@ -121,7 +121,7 @@ Use separate 48 kHz fixtures without a generator or manifest. Give
 A/B1 a +2-frame lead shift and a −480-frame late marker. Use another
 affected recording B2 with zero lead shift and the same marker shift.
 Prepare a Python plan linked to the recorded predictions. Split the
-marker into [equivalent checks](../archive/2026-12-19-add-offline-experiment-design/design.md#select-equivalent-checks-together),
+marker into [equivalent checks](../2026-12-19-add-offline-experiment-design/design.md#select-equivalent-checks-together),
 `late_mute` and `late_delete`, sharing the lead. Include an independent
 zero count. Measure both pairs on the original grid with the same
 11 ms search and limit 10.
@@ -134,17 +134,17 @@ zero count. Measure both pairs on the original grid with the same
 2. Assess only mute as inconclusive. Reopen in Python without the report
    and confirm both entries retain the A/B1 roles and failed lead.
    Repeat the A/B1 comparison at limit 20. Require distinct revision 6
-   IDs and the same [marker evidence](../archive/2026-12-19-add-advanced-recording-comparison/design.md#recognize-a-measurement-across-previews).
+   IDs and the same [marker evidence](../2026-12-19-add-advanced-recording-comparison/design.md#recognize-a-measurement-across-previews).
    Reject marker-only support for deletion and a direct retry omitting
    the lead. With the actual lead the retry remains invalid.
 
 #### Recheck evidence in both walkthroughs
 
-Follow the [record reuse rules](../add-scientific-investigation/design.md#3-separate-reading-history-from-reusing-evidence)
+Follow the [record reuse rules](../2026-12-19-add-scientific-investigation/design.md#3-separate-reading-history-from-reusing-evidence)
 for every contributing source, including controls and indirect citations.
 Validate identity, decoder and raw interpretation, absolute half-open
 bounds, channel order, settings, views and support. For a [prepared
-relationship](../archive/2026-12-19-add-hypothesis-verification/design.md#bind-prepared-material)
+relationship](../2026-12-19-add-hypothesis-verification/design.md#bind-prepared-material)
 pass named `manifests` or repeat `--manifest NAME FILE` on verification,
 record citation and later dependent updates. Check the retained recipe,
 applicable plan, control, variant, intervention and mapped spans against
@@ -155,13 +155,13 @@ does not reproduce an imported measurement.
 
 ### 3. Carry selected comparison bins into both workflows
 
-Extend the shared [typed selection](../add-scientific-investigation/design.md#2-capture-selected-results-and-attributed-observations)
+Extend the shared [typed selection](../2026-12-19-add-scientific-investigation/design.md#2-capture-selected-results-and-attributed-observations)
 used by record extension and verification. Use metrics `phase` (degrees)
 and `coherence` (unitless magnitude-squared). Require the comparison
 ID, ordered original channel pair, unscaled basis, integer FFT bin and
 matching grid. Derive the exact frequency as bin × grid rate / FFT
 length. Match a requested frequency exactly. Never round to a nearby
-bin. Retain the [comparison method](../archive/2026-12-19-add-advanced-recording-comparison/design.md#6-measure-phase-and-coherence-on-a-named-grid),
+bin. Retain the [comparison method](../2026-12-19-add-advanced-recording-comparison/design.md#6-measure-phase-and-coherence-on-a-named-grid),
 window support, original selections, maps, reference, transforms,
 counts, exclusions, contribution shares, timing assumptions and
 uncertainty. Carry the largest local circular departure and its paired
@@ -177,7 +177,7 @@ and `verify check`. Only explicitly supplied paths authorize reads.
 A summary locator can move or disappear. Reading the whole file into
 each record would make its size depend on recording duration.
 
-Stream the [local detail envelope](../../../toolkit/src/audio_investigation/_details.py)
+Stream the [local detail envelope](../../../../toolkit/src/audio_investigation/_details.py)
 once per supplied input, retaining only requested matches and bounded
 validation state. Check its embedded summary against the named result
 apart from locators, including method, settings and comparison ID.
@@ -194,7 +194,7 @@ summary authenticates externally supplied numbers.
 
 ### 4. Compare the supported arc before rounding
 
-Keep [ordinary interval checks](../archive/2026-12-19-add-hypothesis-verification/design.md#3-check-controls-and-criteria-with-the-same-numerical-rules)
+Keep [ordinary interval checks](../2026-12-19-add-hypothesis-verification/design.md#3-check-controls-and-criteria-with-the-same-numerical-rules)
 for coherence. Use the same typed criteria for controls and predictions
 in plans and direct checks. Validate coherence limits within [0, 1].
 For phase require a finite target and absolute tolerance t in [0°, 180°].
@@ -222,7 +222,7 @@ counting the same bound twice. A measurement on a specified digital
 grid alone cannot establish physical relative timing.
 
 Apply the comparison's availability decisions first. Require eight
-distinct jointly excited pairs and the [contribution checks](../archive/2026-12-19-add-advanced-recording-comparison/design.md#check-how-much-the-excited-windows-contribute)
+distinct jointly excited pairs and the [contribution checks](../2026-12-19-add-advanced-recording-comparison/design.md#check-how-much-the-excited-windows-contribute)
 for either measurement. A failed share check supplies a reasoned gap
 on both paths, even when diagnostic coherence exceeds the control's
 threshold. Preserve supported low coherence and require at least 0.80
@@ -241,7 +241,7 @@ Inspecting a saved record remains possible after those files disappear.
 Preserve unresolved run dependencies and requested outputs during
 cleanup. Never retrieve earlier sessions automatically.
 
-Use the existing [sighted preparation](../../../skill/references/comparison.md#prepare-a-sighted-listening-follow-up)
+Use the existing [sighted preparation](../../../../skill/references/comparison.md#prepare-a-sighted-listening-follow-up)
 and renderer for requested listening, including generated material.
 Keep corrected timing and fitted numerical gain out of matched WAVs
 and listening. Reject unsupported preparation before either member is
@@ -259,7 +259,7 @@ answer in private review. Keep keys, ledgers and handles out of exports.
 
 ### 6. Qualify the integrated paths with known outcomes
 
-Extend the [evaluator procedure](../../../docs/listening-evaluation.md#requests-to-send).
+Extend the [evaluator procedure](../../../../docs/listening-evaluation.md#requests-to-send).
 Keep prompts separate from generators, keys and expected answers.
 Use private independent fixtures outside the project. Fix the criteria
 before inspecting results. Compare with known samples and maps before
@@ -268,20 +268,20 @@ below for the named fixtures only.
 
 | Roadmap request | Required observation from the installed workflow |
 | --- | --- |
-| Did the edit move? | Use the [12 s drift case](../archive/2026-12-19-add-advanced-recording-comparison/design.md#8-verify-with-independent-controls) with a separate pilot at 48 kHz. Recover +0.5 frame and +50 ppm within 0.05 frame and 0.5 ppm. At 1, 5 and 10 s require ≤0.1 frame map error. At 10 s expect +24.5 frames total. Request correction. Require unaffected interior residual RMS ≤0.05 × A RMS. A frame 470000 predicts B 470024. Trace B 470048 as +24 B frames within 0.1 frame. Check native A and B displacements against the actual map with its uncertainty. Reserve exact equality for the separate conversion check. With the 8-frame pilot jump or the conflicting periodic passage require no correction or dependent PNG. |
+| Did the edit move? | Use the [12 s drift case](../2026-12-19-add-advanced-recording-comparison/design.md#8-verify-with-independent-controls) with a separate pilot at 48 kHz. Recover +0.5 frame and +50 ppm within 0.05 frame and 0.5 ppm. At 1, 5 and 10 s require ≤0.1 frame map error. At 10 s expect +24.5 frames total. Request correction. Require unaffected interior residual RMS ≤0.05 × A RMS. A frame 470000 predicts B 470024. Trace B 470048 as +24 B frames within 0.1 frame. Check native A and B displacements against the actual map with its uncertainty. Reserve exact equality for the separate conversion check. With the 8-frame pilot jump or the conflicting periodic passage require no correction or dependent PNG. |
 | Do these channels stay in phase? | With 64 distinct 100 ms windows at 48 kHz and B = −0.5 A, require coherence within 1e−10 of unity and phase within 0.1° of a half turn in independently qualified bins. Check a selected bin from detail through both verification routes. For a 12-frame delay at 1 kHz require −90° ± 0.1° and the opposite on reversal. With independent seeds 37 and 91 require median coherence below 0.05 over supported bins in 1–8 kHz, withholding phase below the gate. With one window withhold both. In the separate 64-window reversal case, verify the near-zero average, coherence about 0.93848 and half-turn departure in window 41 survive selection and reporting. Withhold a stability claim. |
-| Were 10 ms muted or removed? | On a fresh [48 kHz pair](../archive/2026-12-19-add-hypothesis-verification/design.md#6-verify-with-known-outcomes) record both predictions first. With an unchanged marker at 12000 and intervention on [48000, 48480), require the later marker at 72000 or 71520 exactly. Distinguish the 11 ms association search from zero prediction tolerance. Run the [failed-lead walkthrough](#exercise-the-failed-lead-across-interfaces) with split checks, the wrong pair and a larger preview. A two-frame lead shift invalidates both dependent uses. An absent reference leaves validity unresolved. In each case reopen after assessing only mute and verify neither prediction permits a directional conclusion. |
-| Can I reproduce the experiment? | Use the cross-interface walkthrough and [independent stimulus checks](../archive/2026-12-19-add-offline-experiment-design/design.md#6-check-against-independent-expectations). Verify levels, seed replay, channel markers, bounds and untouched samples. On distinct material repeat the same 480 frames by insertion and overwrite. Expect the later marker at 72480 and 72000 respectively. Retain a contradiction and reject a replaced input at the same path. |
-| Did a longer mute fix the click? | Use the [240 and 480 frame mutes](../archive/2026-12-19-add-hypothesis-verification/design.md#6-verify-with-known-outcomes) on fresh material with an unchanged lead and active control. The peak over [48240, 48288) drops from 0.75 FS to 0 FS against a 0.125 FS ceiling. Zeros in [48288, 48480) rise from 0 to 192 against a requirement of zero. Report 4 ms of programme loss. Repeat with presentation disabled. Leave hearing and the original cause open where unsupported. |
+| Were 10 ms muted or removed? | On a fresh [48 kHz pair](../2026-12-19-add-hypothesis-verification/design.md#6-verify-with-known-outcomes) record both predictions first. With an unchanged marker at 12000 and intervention on [48000, 48480), require the later marker at 72000 or 71520 exactly. Distinguish the 11 ms association search from zero prediction tolerance. Run the [failed-lead walkthrough](#exercise-the-failed-lead-across-interfaces) with split checks, the wrong pair and a larger preview. A two-frame lead shift invalidates both dependent uses. An absent reference leaves validity unresolved. In each case reopen after assessing only mute and verify neither prediction permits a directional conclusion. |
+| Can I reproduce the experiment? | Use the cross-interface walkthrough and [independent stimulus checks](../2026-12-19-add-offline-experiment-design/design.md#6-check-against-independent-expectations). Verify levels, seed replay, channel markers, bounds and untouched samples. On distinct material repeat the same 480 frames by insertion and overwrite. Expect the later marker at 72480 and 72000 respectively. Retain a contradiction and reject a replaced input at the same path. |
+| Did a longer mute fix the click? | Use the [240 and 480 frame mutes](../2026-12-19-add-hypothesis-verification/design.md#6-verify-with-known-outcomes) on fresh material with an unchanged lead and active control. The peak over [48240, 48288) drops from 0.75 FS to 0 FS against a 0.125 FS ceiling. Zeros in [48288, 48480) rise from 0 to 192 against a requirement of zero. Report 4 ms of programme loss. Repeat with presentation disabled. Leave hearing and the original cause open where unsupported. |
 
-Also carry the [nine-window case](../archive/2026-12-19-add-advanced-recording-comparison/design.md#8-verify-with-independent-controls)
+Also carry the [nine-window case](../2026-12-19-add-advanced-recording-comparison/design.md#8-verify-with-independent-controls)
 through a record and a planned coherence control. Expect the concentration
 reason and unresolved validity despite diagnostic coherence above 0.99.
 For preparation reuse, substitute a different control and manifest that
 yield identical muted bytes. Require rejection on the later update,
 preserving the earlier account and independent level check.
 
-Use the [four release gates](../../../docs/listening-evaluation.md#decide-release-readiness)
+Use the [four release gates](../../../../docs/listening-evaluation.md#decide-release-readiness)
 on the candidate revision. Retain the eight baseline requests and their
 follow-ups. Reuse an observation only where its scope covers both checks.
 
@@ -327,7 +327,7 @@ typed selectors and optional detail inputs to their shared readers.
 Preserve existing documents, fingerprints and commands. Readers must
 report unsupported metrics without substituting a legacy field.
 Update installed guidance and examples together. Follow the
-[editable installation checks](../../../toolkit/README.md#install-in-wsl)
+[editable installation checks](../../../../toolkit/README.md#install-in-wsl)
 before refreshing stale metadata for the intended target. Preserve
 mismatched installations. Recheck from a clean working directory.
 

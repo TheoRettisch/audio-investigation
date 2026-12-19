@@ -3,7 +3,7 @@
 ## Why
 
 “Did the edit move, did the recordings drift apart, or did both happen?”
-The four proposed [0.2 increments](../../../docs/roadmap.md#release-02--offline-investigator)
+The four proposed [0.2 increments](../../../../docs/roadmap.md#release-02--offline-investigator)
 need to work together in an installed session, from the first observation
 through a reproducible prediction check and a conclusion with clear limits.
 
@@ -28,8 +28,8 @@ through a reproducible prediction check and a conclusion with clear limits.
   comparison's support limits and distinguish omitted from unavailable
   evidence. Check how much each window contributes and report local
   departures before describing phase stability.
-- Extend the [installed release review](../../../docs/listening-evaluation.md#decide-release-readiness)
-  with the five [investigator requests](../../../docs/roadmap.md#proposed-release-checks-for-02).
+- Extend the [installed release review](../../../../docs/listening-evaluation.md#decide-release-readiness)
+  with the five [investigator requests](../../../../docs/roadmap.md#proposed-release-checks-for-02).
   Check real listening, unavailable presentation and recovery separately.
   Preserve the short workflows and listening protections of 0.1.
 
@@ -50,13 +50,13 @@ None.
 
 ## Impact
 
-Build on [advanced comparison](../archive/2026-12-19-add-advanced-recording-comparison/proposal.md),
-[scientific investigation](../add-scientific-investigation/proposal.md),
-[offline experiment design](../archive/2026-12-19-add-offline-experiment-design/proposal.md)
-and [hypothesis verification](../archive/2026-12-19-add-hypothesis-verification/proposal.md).
+Build on [advanced comparison](../2026-12-19-add-advanced-recording-comparison/proposal.md),
+[scientific investigation](../2026-12-19-add-scientific-investigation/proposal.md),
+[offline experiment design](../2026-12-19-add-offline-experiment-design/proposal.md)
+and [hypothesis verification](../2026-12-19-add-hypothesis-verification/proposal.md).
 Implementation depends on their public contracts. Update the
-[skill](../../../skill/SKILL.md), its specialist guidance, the
-[toolkit](../../../toolkit/) selectors and verifier, installed examples,
+[skill](../../../../skill/SKILL.md), its specialist guidance, the
+[toolkit](../../../../toolkit/) selectors and verifier, installed examples,
 focused integration checks and release review.
 
 Keep one skill and the existing Python and CLI operations. No new
