@@ -1,5 +1,8 @@
 # Check the installed audio investigation skill
 
+For 0.3.0 also apply the [five-gate supplement](#additional-qualification-for-030).
+Live work stays on hold until independent isolation and authorization are established.
+
 Repeat after a change of model, interface or installation. [Install the
 skill](../README.md#install-the-personal-skill-in-wsl) and use a temporary
 directory outside the checkout. Keep private recordings, checkpoints, keys
@@ -1265,3 +1268,111 @@ before generalizing. Repeat at 16 kHz with `prepare --rate 16000` where
 the band permits. Test artificial trailing padding separately when
 real context is unavailable. Record unanswered questions in
 [open questions](open-questions.md#native-listening).
+
+## Additional qualification for 0.3.0
+
+**Evaluator only.** Keep this guide, scores, identities, keys and prior
+judgments out of listening contexts. The [four investigator gates](#decide-release-readiness),
+requests 1–13, separate turns and private controls still apply in full.
+Require a fifth pass for file analysis and DSP. Publication is a separate
+decision. The [original review](#investigator-review-on-19-december-2026)
+and its packaging results supply no credit for a changed installation.
+
+### Freeze and install
+
+Record the WSL, Python, package, dependency, decoder, Node and OpenSpec
+versions, model and interface when known. Hash actual candidate files
+including additions, the wheel, the matching skill tree and generated
+inputs. Keep evidence, stores and workspaces outside Git and the
+installation. Rebuild and recheck affected outputs after a correction.
+
+- Follow the [wheel setup and tagged upgrade](../toolkit/README.md#install-a-matching-wheel-and-skill).
+  Use the same wheel for clean base and DSP installs. Check the version,
+  imports, command, package contents, dependencies, explicit invocation
+  policy, skill link and both installed helper paths from each private
+  shell outside Git. Verify ordinary metadata, asymmetric crops, portable
+  inputs, raw errors, requested outputs and hashes. Separately require
+  fresh explicit desktop selection for gate 1.
+- Run the [toolkit suite](../toolkit/README.md#run-the-tests),
+  [installed caller](#check-the-caller-offline), `python -B -m unittest
+  evaluation.test_calibration` from the repository root, and
+  `openspec validate --all --strict`. Resolve required skips. Run both
+  [marker](../toolkit/README.md#trace-a-marker-across-interfaces) and
+  [phase](../toolkit/README.md#check-a-phase-prediction-across-interfaces)
+  walkthroughs and all independent offline checks. Preserve provisional
+  alignment limits and both [detector decisions](research/artifact-calibration.md#release-decisions-on-13-december-2026).
+  Keep general detection quality open and the reserved material closed.
+- For gate 3 require the [original live checks](#exercise-live-presentation)
+  with current, identifiable delivery and independent verification of
+  recipient isolation before fresh capacity or a neutral continuation.
+  A new thread, private HOME, different ID, restricted directory or
+  configuration alone supplies no such proof. If unverified, leave live
+  work on hold before preparation. Do not initialize a fresh ledger by
+  inference. Keep disabled presentation and induced failures separate.
+- For gate 4 review the initial answers, follow-ups and recovery for
+  both request sets, plus the new routes. Check provenance, requested
+  scope, prior cues, counterevidence, uncertainty and unresolved work.
+  Keep a sighted offline review distinct from actual selection and the
+  dependent live review.
+
+### Gate 5 checks
+
+Run the [new examples](../toolkit/README.md#check-incomplete-recordings)
+in an empty directory. Use independent calculations on the original
+words before comparing summaries. Exercise Python, the installed CLI
+and, separately, the explicitly selected skill. Record each result as
+passed, failed or outstanding. A missing observation cannot pass.
+
+1. **Packaging and routing.** Inventory the released investigator plus
+   `recording`, `acoustics` and `dsp` only. Check help, valid calls and
+   refusals for all 39 added subcommands and reject every excluded group.
+   Confirm that ordinary inspection creates no new state. Without PyYAML
+   verify ordinary, coverage, acoustic and JSON routes and a structured
+   refusal for YAML. Check argument order and fresh destinations. Require
+   zero listening credit and no unrequested changes.
+2. **Coverage.** Check actual samples and source maps for recorded zeros,
+   a simultaneous single-channel loss and an intentional deletion.
+   Exercise a reset and rate change, aliases, conflicting raw descriptions,
+   stale revisions, replacement and omission. Try a pilot, gain or filter
+   interval crossing the gap. Verify separate exports and withheld pieces.
+   A missing span must never become silence, an event or a joined window.
+3. **Acoustics.** Check wrapped complex values, incompatible units,
+   profile correction, changed calibration, known gain, impulse, delay,
+   stronger echo, nonlinear products, clock drift and repeat dispersion.
+   Require limitations for weak excitation, one-window coherence, lost
+   phase, competing peaks and gates too short for the requested band.
+   Reserve independent positions before fitting a regional claim.
+4. **DSP.** Compare original bytes and changed routing, unsupported
+   stages, wrong-rate and incomplete kernels, simultaneous headroom and
+   protection before and after a trim. Check physical latency across
+   rates, cancellation and missing overlap, the unchanged option, shared
+   compensation limits, stale evidence and opposed prediction errors.
+   Recheck control withdrawals and held-out independence. No failed or
+   missing prerequisite may improve eligibility. No decision permits
+   dispatch.
+5. **File engine.** Require the [pinned evaluator](../evaluation/engine_check.py)
+   against the installed package and command outside Git. Set `checkout`
+   to the reviewed checkout and `CAMILLADSP_BIN` to the explicitly selected
+   executable. Verify the digest before execution. Use file endpoints only.
+
+```bash
+set -eu
+export CAMILLADSP_BIN
+pin=f9c7136b596af608e9b2abfcc1eadfd1118269571a4f6f8ec4de4d3d61393cb6
+printf '%s  %s\n' "$pin" "$CAMILLADSP_BIN" | sha256sum -c -
+command -v audio-investigation
+audio-investigation --version
+python -IB "$checkout/evaluation/engine_check.py" engine-results
+```
+
+Require zero-state, unshifted agreement through the complete tail on
+both input impulses, silence, opposing and concurrent inputs, transient,
+sweep, sustained signal and saved recording at each rate. Check numerical
+results and actual file outputs, 256-frame blocks, maximum absolute
+error ≤1e−10 FS, peak ≤0.75 FS and zero timing tolerance. Expect onsets
+of 221, 240, 480 and 960 frames at 44.1, 48, 96 and 192 kHz respectively.
+Inspect the wrong-reference shift, rejected configuration, incomplete
+probe and rate sets and retained contradiction. Check device endpoint
+and unknown executable refusals separately. Preserve traces, declarations
+and hashes. An unavailable engine leaves evidence outstanding. A measured
+violation fails the affected check. No applied-system claim follows.

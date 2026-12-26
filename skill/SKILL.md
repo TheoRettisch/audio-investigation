@@ -5,8 +5,9 @@ description: >-
   artifacts or spectra, compare takes, plot a passage or save a transformed
   copy. Review supplied records or plans, check predictions directly and
   investigate causes offline. Plan a test or generate a stimulus even without
-  a recording. Also use for concealed listening and continuation of listening
-  runs. Exclude software, hardware setup and log review.
+  a recording. Check incomplete recordings, saved acoustic measurements and
+  proposed DSP changes offline. Also use for concealed listening and continuation
+  of listening runs. Exclude software development, hardware setup and log review.
 ---
 
 # Audio investigation
@@ -42,6 +43,15 @@ user wants both an impression and analysis, save the impression before
 opening predictions, intervention keys, examples or measurement results where
 feasible. Disclose prior clues and label prompted passes.
 
+- For a partial source or coverage descriptor, check [recording
+  coverage](references/projects.md) **before** any whole-file route.
+  Keep missing intervals separate from recorded silence. Never send
+  the descriptor or a packed payload to the ordinary listener.
+- For saved responses, calibration, excitation, arrival times, reflections
+  or a microphone layout, use [acoustics](references/acoustics.md).
+- For a proposed filter, crossover, target, CamillaDSP graph or a check
+  against saved measurements, use [offline DSP](references/processing.md).
+  Eligibility is advisory. Never play, apply or deploy a proposal.
 - For “What do you hear?”, follow [presentation](references/presentation.md)
   alone, including for a specified passage or solo. Use normal speed and
   the whole source unless limited. Answer briefly, disclose any mix or

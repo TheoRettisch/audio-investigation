@@ -4,9 +4,9 @@ build-backend = "hatchling.build"
 
 [project]
 name = "audio-investigation"
-version = "0.2.0"
+version = "0.3.0"
 requires-python = ">=3.11"
-description = "Python toolkit for offline investigation of audio recordings"
+description = "Offline audio investigation, saved acoustic measurements and DSP design"
 readme = "README.md"
 dependencies = [
     "matplotlib",
@@ -18,3 +18,7 @@ dependencies = [
 
 [project.scripts]
 audio-investigation = "audio_investigation._cli:main"
+
+[project.optional-dependencies]
+acoustics = []
+dsp = ["PyYAML>=6,<7"]

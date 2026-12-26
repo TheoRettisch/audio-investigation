@@ -51,10 +51,12 @@ def _check_file(path, file, identity):
 
 
 class AudioSource:
-    def __init__(self, metadata, decoder, check):
+    def __init__(self, metadata, decoder, check, file_key):
         self._metadata = metadata
         self._decoder = decoder
         self._check = check
+        # Local to these open handles. Never serialize host file identities.
+        self._file_key = file_key
 
     @property
     def metadata(self):
@@ -287,7 +289,7 @@ def _open_source(stack, path, raw):
             decoder_version=mp3_version,
         )
     check()
-    return AudioSource(metadata, decoder, check)
+    return AudioSource(metadata, decoder, check, (status.st_dev, status.st_ino))
 
 
 @contextmanager

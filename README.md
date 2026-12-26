@@ -4,7 +4,10 @@
 checking what you hear against the original samples. Start with “What do you
 hear?” and follow up with “Where exactly does that second tick start?”
 
-[**Version 0.2.0**](docs/releases/v0.2.0.md) adds [offline investigation](#investigate-a-cause-or-check-a-prediction).
+The [**0.3.0 candidate**](docs/releases/v0.3.0.md) adds [incomplete
+recordings, saved acoustic measurements and offline DSP](#check-saved-measurements-and-processing).
+Release approval is outstanding. The [0.2.0 investigator](docs/releases/v0.2.0.md)
+continues to support [offline investigation](#investigate-a-cause-or-check-a-prediction).
 Separate clock drift from a moved edit, check phase across channels or
 test a prediction against a controlled copy. Save the evidence you need
 to revisit a conclusion.
@@ -20,9 +23,15 @@ remains open.
 
 ## Install the personal skill in WSL
 
-Use one trusted checkout for the skill and the editable toolkit. From
-the repository root, check where the personal skill points before setup
-or refresh.
+For a candidate review, use the [isolated wheel setup](toolkit/README.md#install-a-matching-wheel-and-skill).
+Keep the existing personal installation intact. A post-tag editable build
+may also report 0.2.0 but include additional commands that this candidate
+does not ship. [Check the upgrade path](toolkit/README.md#upgrade-from-the-released-020)
+before switching.
+
+For a personal editable installation use one trusted checkout for the
+skill and toolkit. From the repository root, check where the personal
+skill points before setup or refresh.
 
 ```bash
 skill=~/.codex/skills/audio-investigation
@@ -65,6 +74,31 @@ and [excerpt placement study](docs/listening-evaluation.md#compare-event-positio
 include generated examples with known events and clean controls. Try
 the [mixed listening and measurement check](docs/listening-evaluation.md#check-a-short-interruption)
 to see how to distinguish an impression from a measured gap.
+
+## Check saved measurements and processing
+
+Select `$audio-investigation` explicitly. Supply local files and describe
+the evidence you have. For example, with the [generated file examples](toolkit/README.md#check-incomplete-recordings)
+
+```text
+$audio-investigation Check coverage.json against left.wav and right.wav. Was channel 0 silent at 50 ms, or are samples missing?
+$audio-investigation What does left.txt support about magnitude and phase? Can I align two drivers with it?
+$audio-investigation Compare current.yml and proposed.yml offline. Check the delay at 48 and 96 kHz and explain what remains unverified.
+```
+
+[Recording coverage](skill/references/projects.md) follows each source
+channel on its own clock. Packed files can hide lost intervals. Supply the
+owner's map before using those samples. [Acoustics](skill/references/acoustics.md)
+uses saved files to check calibration, excitation, timing, reflections,
+repeatability and position. [DSP](skill/references/processing.md) compares
+supported CamillaDSP paths and proposed filters, crossovers or targets
+against explicit limits and a baseline. Use the DSP extra for YAML.
+
+A numerical simulation, a file-engine comparison and a fresh physical
+measurement answer different questions. Eligibility is advisory. These
+routes never start playback, capture or deployment, retrieve preferences
+or credit listening. Preserve the files, controls and full supported
+intervals needed to reproduce a result.
 
 ## Investigate a cause or check a prediction
 

@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import contextmanager, ExitStack, nullcontext
+from importlib import import_module
 import json
 import sys
 
@@ -310,8 +311,57 @@ def _experiment(args):
     return payload
 
 
+# Only the selected file group loads its parser and numerical dependencies.
+_FILE_GROUPS = {
+    "coverage": ("recording", "Verify and examine incomplete recordings"),
+    "acoustics": ("acoustics.cli", "Exchange and assess saved acoustic measurements"),
+    "dsp": ("dsp.cli", "Inspect, design and verify offline processing graphs"),
+}
+
+
+def _file_command(command, argv):
+    module, _ = _FILE_GROUPS[command]
+    try:
+        handler = import_module(f".{module}", __package__)
+        return strict_json(handler.run(argv))
+    except ModuleNotFoundError as exc:
+        raise AudioError("unavailable_capability", f"{command} requires {exc.name}") from exc
+    except OSError as exc:
+        raise AudioError("io_error", str(exc)) from exc
+    except ValueError as exc:
+        # The YAML reader adds the exact installation hint to the import failure.
+        code = "unavailable_capability" if isinstance(exc.__cause__, ImportError) else "invalid_request"
+        raise AudioError(code, str(exc)) from exc
+
+
+class _InstalledVersion(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        from importlib.metadata import version
+
+        print(f"{parser.prog} {version('audio-investigation')}")
+        parser.exit()
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="audio-investigation")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    try:
+        if argv and argv[0] in _FILE_GROUPS:
+            with memory_guard(argv[0]):
+                payload = _file_command(argv[0], argv[1:])
+        else:
+            with memory_guard("recording access"):
+                payload = _ordinary(argv)
+    except AudioError as exc:
+        print(json.dumps({"code": exc.code, "message": exc.message}), file=sys.stderr)
+        return 1
+
+    print(payload)
+    return 0
+
+
+def _ordinary(argv):
+    parser = argparse.ArgumentParser(prog="audio-investigation", allow_abbrev=False)
+    parser.add_argument("--version", action=_InstalledVersion, nargs=0, help="Show the installed version")
     commands = parser.add_subparsers(dest="command", required=True)
     inspect = commands.add_parser(
         "inspect", help="Print a recording summary as JSON", allow_abbrev=False
@@ -377,9 +427,10 @@ def main(argv=None):
     _record_options(commands)
     _verify_options(commands)
     _experiment_options(commands)
+    for name, (_, description) in _FILE_GROUPS.items():
+        commands.add_parser(name, help=description, add_help=False)
     # argparse treats a separate -inf as an option. Keep non-finite values
     # on the same validation path as other numeric arguments.
-    argv = list(sys.argv[1:] if argv is None else argv)
     nonfinite = ("-inf", "-infinity", "-nan")
     numeric = ("--quiet-dbfs", "--fundamental-hz", "--test-alias-hz", "--transient-db", "--drop-db")
     if argv and argv[0] == "compare":
@@ -395,22 +446,13 @@ def main(argv=None):
                     argv[j] = argv[j][1:]
     args = parser.parse_args(argv)
 
-    try:
-        with memory_guard("recording access"):
-            if args.command == "investigation":
-                payload = _record(args)
-            elif args.command == "verify":
-                payload = _verify(args)
-            elif args.command == "experiment":
-                payload = _experiment(args)
-            else:
-                payload = _comparison(args) if args.command == "compare" else _single(args)
-    except AudioError as exc:
-        print(json.dumps({"code": exc.code, "message": exc.message}), file=sys.stderr)
-        return 1
-
-    print(payload)
-    return 0
+    if args.command == "investigation":
+        return _record(args)
+    if args.command == "verify":
+        return _verify(args)
+    if args.command == "experiment":
+        return _experiment(args)
+    return _comparison(args) if args.command == "compare" else _single(args)
 
 
 def _single(args):

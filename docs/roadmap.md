@@ -221,6 +221,34 @@ release review](listening-evaluation.md#decide-release-readiness) for
 Python and CLI agreement, skill behavior and separate checks of successful
 and unavailable presentation.
 
+## Release 0.3 — saved measurements and offline DSP
+
+**Sequencing decision, 26 December 2026.** Build 0.3.0 on the released
+0.2.0 investigator. Bring forward the file work proposed for 0.4 because
+it can be checked on supplied evidence without a project or live session.
+Defer the former 0.3 memory, retrieval and delegation milestone with its
+requirements and findings intact. Later numbers remain tentative. Keep
+the separate detector study and the 1.0 criteria on their own tracks.
+
+The starting point is `24b6b461bf4d83452c3a192c62035363d9a2ab3d`.
+The selected file operations come from `bd7c45149fbfbad6883bd81a28c4af6687e99736`.
+The [investigator review](listening-evaluation.md#investigator-review-on-19-december-2026)
+and subsequent packaging checks apply to their original revisions.
+
+1. [Recording coverage](../openspec/changes/support-partial-recordings/proposal.md)
+   (F09) verifies per-channel runs before analysis. Keep edits, missing
+   intervals and measured zeros distinct.
+2. [Saved acoustics](../openspec/changes/analyze-saved-acoustics/proposal.md)
+   (A01–A07) qualifies calibration, timing and spatial support by purpose.
+3. [Offline DSP](../openspec/changes/evaluate-offline-dsp/proposal.md)
+   checks emitted graphs, simulation and limits (G01–G03), file engine
+   agreement and advisory eligibility (G08–G09), then filter, crossover,
+   target and prediction choices (G04–G07). No deployment is implied.
+4. [Installed routing](../openspec/changes/integrate-offline-file-workflows/proposal.md)
+   keeps one skill, command and package. Repeat all four investigator
+   gates with requests 1–13 and require a fifth for the new file routes.
+   No historical result or simulation establishes current live receipt.
+
 ## Later milestones
 
 The capabilities are part of the project direction. Refine the grouping and
@@ -229,8 +257,7 @@ integration can proceed independently once their dependencies permit.
 
 | Tentative release | Outcome |
 | --- | --- |
-| 0.3 | Private memory, cross-session retrieval and delegated listening workloads. |
-| 0.4 | [Offline acoustic analysis, filter design and simulation](acoustics.md). Report alignment confidence, compare crossover and EQ trade-offs across positions and validate complete CamillaDSP candidates at each intended rate. Check predictions against saved measurements. |
+| Deferred | Private memory, cross-session retrieval and delegated listening workloads. |
 | 0.5 | Portable human listening application, starting on the development computer. Support [diagnostic listening and controlled comparisons](vision.md#choose-a-human-listening-method) with supervised preference learning. |
 | 0.6 | Project and system integrations, authorized hardware sessions and dedicated measurement. [Verify the applied graph](architecture.md#dsp-capabilities-and-applied-state), compare fresh measurements with predictions and verify restoration. |
 | 0.7 | Adaptive tuning with measurements, listener feedback and constrained optimization. [Verify improvements independently](acoustics.md#check-predictions-against-fresh-evidence) using held-out positions for regional claims and fresh listening trials for preferences. |

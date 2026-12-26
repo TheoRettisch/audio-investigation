@@ -2,9 +2,16 @@
 
 ## Install in WSL
 
-Use the existing WSL environment with Python 3.11 or newer. Version 0.2.0
-was tested with Python 3.14.4. From the repository root, check the
-target before installing or refreshing. If you also use the
+The 0.3.0 candidate requires Python 3.11 or newer. WSL checks use
+Python 3.14.4. For a clean candidate check, [install the wheel and
+matching skill](#install-a-matching-wheel-and-skill) outside the checkout.
+The [new examples](#check-incomplete-recordings) cover file gaps, acoustic
+measurements and offline DSP.
+
+### Editable development setup
+
+Use the existing WSL environment for a development checkout. From the
+repository root, check the target before installing or refreshing. If you also use the
 [personal skill](../README.md#install-the-personal-skill-in-wsl), check
 its link first. Python and the CLI work without Codex.
 
@@ -31,7 +38,10 @@ python -m pip install -e ./toolkit
 New Python processes pick up source edits directly. Repeat the editable
 install for changed dependencies, package metadata or CLI entry points.
 The [package](pyproject.toml) requires NumPy, SciPy, SoundFile, Zstandard
-and Matplotlib. Only [standalone MP3](#open-compressed-recordings) also
+and Matplotlib. The optional `acoustics` extra adds no dependencies.
+For non-JSON CamillaDSP YAML use `python -m pip install -e './toolkit[dsp]'`
+instead. This adds only PyYAML ≥6 and <7. The external engine is separate.
+Only [standalone MP3](#open-compressed-recordings) also
 requires host `ffprobe` and `ffmpeg` on `PATH`. Check those separately
 with `ffprobe -version` and `ffmpeg -version`.
 
@@ -47,6 +57,7 @@ directly.
   python -m pip check
   python -IB -c 'import audio_investigation as audio; print(audio.__file__)'
   command -v audio-investigation
+  audio-investigation --version
   audio-investigation --help
 )
 ```
@@ -61,6 +72,91 @@ with both interfaces. These checks cover offline access only.
 Only plotting loads Matplotlib during toolkit use. It renders PNGs with
 the headless Agg canvas. The WSL environment uses a private temporary
 Matplotlib cache. No display server or viewer is needed.
+
+### Install a matching wheel and skill
+
+Use the wheel and complete `skill/` tree from the same trusted build.
+Check both digests against the build record. In a separate Bash shell
+from the repository root, set `wheel` to the absolute path of
+`audio_investigation-0.3.0-py3-none-any.whl`. Use a fresh private
+directory outside Git. The following example changes only that shell
+and its disposable files. Keep the environment at its original path.
+
+```bash
+set -eu
+umask 077
+: "${wheel:?Set wheel to the absolute candidate wheel path}"
+seed=~/.venvs/audio-investigation/bin/python
+review=$(mktemp -d)
+export HOME="$review/home"
+unset PYTHONPATH
+mkdir -p "$HOME/.venvs" "$HOME/.codex/skills" "$review/project"
+"$seed" -IB -m venv "$HOME/.venvs/audio-investigation"
+cp -R skill "$review/skill"
+ln -sT "$review/skill" "$HOME/.codex/skills/audio-investigation"
+source "$HOME/.venvs/audio-investigation/bin/activate"
+cd "$review/project"
+python -m pip install "$wheel"
+python -m pip check
+python -IB -c 'import audio_investigation as ai; print(ai.__file__)'
+command -v audio-investigation
+audio-investigation --version
+realpath -e ~/.codex/skills/audio-investigation
+test -r ~/.codex/skills/audio-investigation/scripts/listen.py
+test -r ~/.codex/skills/audio-investigation/scripts/present.js
+```
+
+For a clean DSP install use `python -m pip install "${wheel}[dsp]"`
+in place of the base install line in another fresh shell. For offline
+installation, set `PIP_NO_INDEX=1` and `PIP_FIND_LINKS` to a verified
+wheel directory with compatible dependencies before running pip.
+Expect 0.3.0, the private environment's console and site-packages,
+and the matching skill copy. The link and both helper paths check
+shell resolution only. They cannot establish desktop selection, a
+fresh listening allowance or receipt. Changing HOME does not move
+the temporary per-user ledgers or checkpoints. Do not initialize a
+listening run for these checks.
+
+### Upgrade from the released 0.2.0
+
+Check the installed location and metadata with
+`python -m pip show audio-investigation`. Confirm the actual 0.2.0 tag
+(`24b6b461bf4d83452c3a192c62035363d9a2ab3d`) for the starting pair.
+A later editable checkout with the same version can contain additional
+listening or memory commands. Switching to this candidate loses those
+additions. Keep that installation separate.
+
+Rehearse the upgrade only on a disposable tagged install. Retain the
+old wheel, matching skill and any unfinished work with its dependencies.
+From the candidate checkout with the disposable environment active,
+use a new path for the skill. In this example the old link is the
+one created inside the private review home above. Use `"$wheel"`
+without `[dsp]` for a base upgrade.
+
+```bash
+set -eu
+test "$HOME" = "$review/home"
+test "$VIRTUAL_ENV" = "$HOME/.venvs/audio-investigation"
+test "$(realpath -e ~/.codex/skills/audio-investigation)" = "$review/skill"
+test ! -e "$review/skill-0.3.0"
+cp -R skill "$review/skill-0.3.0"
+python -m pip install --upgrade "${wheel}[dsp]"
+ln -sT "$review/skill-0.3.0" "$review/next-skill"
+mv -T "$review/next-skill" ~/.codex/skills/audio-investigation
+cd "$review/project"
+python -m pip check
+audio-investigation --version
+python -IB -c 'import audio_investigation as ai; print(ai.__file__)'
+command -v audio-investigation
+realpath -e ~/.codex/skills/audio-investigation
+```
+
+Expect the private 0.3.0 pair. Reopen an earlier investigation by file
+and check source bindings before reuse. Keep original method versions.
+For rollback use the retained pair in its own environment. Do not mix
+skill and toolkit revisions or migrate listening state by copying a
+directory. See the [earlier API change](../docs/releases/v0.2.0.md#upgrading-from-011)
+for callers coming from 0.1.1.
 
 ## Inspect a recording from the command line
 
@@ -2906,6 +3002,306 @@ for filename, origin in [("cli.json", "plan"), ("cli-direct.json", "separate")]:
 Inspect the window maps, excluded windows and tail even when the average
 passes. A single excited reversal can coexist with a near-zero average.
 
+## Check incomplete recordings
+
+Run this and the next two sections in order in one empty directory
+outside Git, using the installed command and Python. These generated
+examples require no device, presentation or listening state. Use fresh
+output names. The examples create files in the current directory.
+
+A recorder packed the two surviving runs of channel 0 into `left.wav`.
+Channel 1 retained the whole interval in `right.wav`. Only the owner
+can supply that history. Use `coverage payload FILE` for a local file
+identity, or `recording.payload(path, raw=RawPCM(...))` in Python for
+described raw PCM. Store paths separately from the owner's descriptor.
+
+```bash
+python -IB - <<'PY'
+import json
+from pathlib import Path
+import numpy as np
+import soundfile as sf
+from audio_investigation import recording
+
+x = np.random.default_rng(42).integers(-8000, 8000, 4800, dtype=np.int16)
+sf.write("left.wav", np.r_[x[:2400], x[2880:]], 48000, subtype="PCM_16")
+x[2400:2880] = 0
+sf.write("right.wav", x, 48000, subtype="PCM_16")
+
+def run(channel, frames, key, stored):
+    return dict(channel=channel, frames=frames, payload=key, payload_revision=1,
+                file_channel=0, stored_frames=stored)
+
+files = {"left": "left.wav", "right": "right.wav"}
+runs = [run(0, [0, 2400], "left", [0, 2400]),
+        dict(channel=0, frames=[2400, 2880], reason="writer loss"),
+        run(0, [2880, 4800], "left", [2400, 4320]),
+        run(1, [0, 4800], "right", [0, 4800])]
+doc = dict(version=1, owner="example", capture_id="take", capture_revision=1,
+           clock="native", revision=1, channels=[0, 1],
+           payloads={k: recording.payload(v) for k, v in files.items()},
+           epochs=[dict(epoch="c1", rate_hz=48000, frames=[0, 4800], runs=runs)])
+Path("coverage.json").write_text(json.dumps(doc))
+assert not recording.verify(doc, files)["complete"]
+with recording.window(doc, files, "c1", [0, 1], [2881, 2891], context=(1, 0)) as (mapping, views):
+    np.testing.assert_array_equal(views[0].native, views[1].native)
+    assert mapping["maps"][0]["stored_frames"] == [2401, 2411]
+PY
+bindings=(--file left left.wav --file right right.wav)
+audio-investigation coverage verify coverage.json "${bindings[@]}"
+audio-investigation coverage analyze coverage.json "${bindings[@]}" --epoch c1 --channels 1
+audio-investigation coverage events coverage.json "${bindings[@]}" --epoch c1 --channels 0
+audio-investigation coverage compare coverage.json "${bindings[@]}" --epoch c1 --channels 0 1
+audio-investigation coverage prepare coverage.json "${bindings[@]}" --epoch c1 \
+  --channels 0 --frames 2390 2890 --output parts
+```
+
+At 50–60 ms channel 0 is missing and channel 1 contains 480 recorded
+zeros. The comparison has two supported pieces with no residual.
+`parts/coverage.json` maps the two ten-frame solos to [2390, 2400) and
+[2880, 2890). Read the recorded gain and PCM16 conversion. There is no
+joined excerpt or listening credit. A request at 2880 needing one frame
+of history must fail or be withheld. An intentional edit instead changes
+the timeline. Never infer the distinction from a packed file alone.
+
+Use `recording.validate` or `declared` for structural review, `verify`
+for current bindings, `window` for one continuous window and `examine`
+for separate operations. Each channel must partition the epoch exactly.
+A new rate or clock reset needs a new epoch. Preserve the descriptor
+revision, payload revisions, decoder, exclusions and integer source
+offsets. Supply `--context BEFORE AFTER` in native frames for required
+support. A context check does not carry filter state between pieces.
+Recheck every pilot, gain interval, processing window and tail. Withhold
+downstream work that cannot preserve those maps. Never pass a descriptor
+or packed recording to a whole-file listener.
+
+## Analyze saved acoustic measurements
+
+This example uses a response table with wrapped phase and a separate
+two-channel file on a known shared clock. Channel 0 is half of channel 1.
+The marker pairs describe a second, independent example with a 10-frame
+offset and 50 ppm drift.
+
+```bash
+python -IB - <<'PY'
+from pathlib import Path
+import numpy as np
+import soundfile as sf
+
+Path("left.txt").write_text("hz,magnitude_db,phase_deg\n100,0,0\n200,6.020599913279624,270\n")
+ref = np.random.default_rng(13).uniform(-.2, .2, 4800)
+sf.write("take.wav", np.column_stack((ref / 2, ref)), 48000, subtype="DOUBLE")
+Path("markers.json").write_text("[[0,10],[20000,20011],[40000,40012]]")
+PY
+audio-investigation acoustics exchange response left.txt --layout tsv --output left.tsv
+audio-investigation acoustics level take.wav --channel 0 --weighting Z --band-hz 40 400
+audio-investigation acoustics estimate take.wav --channel 0 --reference-channel 1 \
+  --time-reference common --output result
+audio-investigation acoustics clock markers.json --rate-hz 48000 --clock adc --reference-clock source
+python -IB - <<'PY'
+import numpy as np
+from audio_investigation.acoustics.exchange import read_table
+
+table = read_table("left.tsv")
+np.testing.assert_allclose(table.complex_values(), [1, -2j], atol=1e-14, rtol=0)
+assert not table.summary()["support"]["coherent_sum"]["available"]
+transfer = read_table("result/transfer.csv")
+np.testing.assert_allclose(transfer.amplitude, .5, atol=1e-10, rtol=0)
+PY
+```
+
+The table lacks common timing. The recording supports a gain of 0.5
+(−6.0206 dB) on excited bins. Read `result/measurement.json` and the
+per-bin mask in `result/support.csv`. Blank entries mean unavailable.
+One window supplies neither independent scatter nor coherence. Without
+established synchronization omit `--time-reference` and use magnitude
+only. A calibrated SPL claim needs separate evidence.
+
+### Interchange and evidence limits
+
+Use `audio_investigation.acoustics` submodules directly. Run
+`audio-investigation acoustics COMMAND --help` for named file arguments.
+
+| Commands | Python entry points and supported inputs |
+| --- | --- |
+| `exchange` | `exchange.read_audio` and `write_audio` select one channel and export float64 `samples.wav` with bound `metadata.json`. Supply it explicitly via `--metadata` when reopening. `read_table` and `write_table` exchange UTF-8 CSV, TSV, space-separated and compatible REW text. |
+| `calibrate`, `correct`, `level` | `calibration.calibrate` checks pre/post references, chain, level steps, noise and accepted range. `correct` binds a profile by hash, microphone, orientation, direction, sign and history. `level` reports A, C or Z RMS with the band, relative dBFS and any supported estimate or calibrated SPL. |
+| `generate`, `products` | `excitation.generate` takes a version 1 recipe. `products.characterize` checks harmonics, intermodulation, burst tails and level dependence against a clean reference. Require integer tone cycles, distinguish folds, unsupported products and floors. No stimulus is played. |
+| `estimate`, `moving` | `measurements.estimate` uses a generated log sweep, MLS or suitable reference pair (including noise or programme). Select the recipe or measured reference explicitly. `moving_average` combines power over complete windows and supports tonal trends only. |
+| `clock`, `timing` | `timing.clock_fit` uses increasing [reference, capture] frames. `timing.compare` retains first, strongest and correlation arrivals, polarity and repeat spread. Report common, relative and modeled delays separately. Withhold alignment on ambiguous peaks or a clock jump. |
+| `reflections` | `reflections.analyze`, `investigate` and `save` compare direct, gated, frequency-dependent and steady views, energy-time, decay, waterfall, group delay and excess phase. Keep the anchor, resolution and pre-ringing visible. `--plot` requires `--output`. |
+| `quality`, `layout` | `quality.assess`, `verify` and `compare` check observations against a frozen per-band policy. `spatial.Layout` plans one confirmed microphone move at a time. Preserve repeat dispersion, return checks, fit roles, placement accuracy and independent held-out points. |
+
+Declare table units in the header or via `--columns`. Require strictly
+increasing `hz` and finite values. Responses accept `amplitude`,
+`magnitude_db`, `magnitude_dbfs` or `spl_db` with optional `phase_deg`
+or `phase_rad`, or `hz,real,imag`. Use `target_db` or `target_spl_db`
+for targets and `correction_db` or `response_db` for calibration.
+Coefficients need `rate_hz` metadata and consecutive zero-based `index`
+with `tap` or `b0,b1,b2,a1,a2`. The REW subset uses `Freq(Hz) SPL(dB)`
+and optional `Phase(degrees)`. An all-zero phase column can be a
+placeholder. Retain the original and the exported metadata header.
+
+For sidecar JSON, `time_origin_s` locates the start of the supplied file
+on the named `time_reference`. A crop advances the origin by its start
+frame divided by the native rate. Where known, include a `timing` object
+with `kind` (`electrical`, `acoustic` or `markers`), `tap`, `endpoint`,
+`clock`, `epoch` and `stable`. Preserve marker pairs or acoustic reference
+geometry as applicable. A shared label cannot repair an unstable clock.
+See the [arrival examples](tests/test_acoustics_timing.py) and the
+[calibration request](tests/test_acoustics_calibration.py) for complete
+synthetic inputs.
+
+For `quality`, supply a JSON object with `policy` and `observations`.
+Freeze the requested bands, method, control, conditions, minimum change
+and maximum repeat range before assessing the observations. A band's
+`window_range_db` holds the minimum and maximum levels as a pair. Use
+`null` when the required repeated windows are unverified. The
+[quality examples](tests/test_acoustics_quality.py) show how insufficient
+support limits each use.
+
+For a file-only two-tone check, run the following in the same directory.
+
+```bash
+cat > tones.json <<'JSON'
+{"version":1,"family":"two_tone","rate_hz":48000,"frames":4800,"peak_fs":0.2,"frequencies_hz":[1000,3700]}
+JSON
+audio-investigation acoustics generate tones.json --output dry
+audio-investigation acoustics products dry/samples.wav --recipe tones.json
+```
+
+This is a clean control. A spectral line alone cannot identify its
+physical cause. Other families are `log_sweep`, `noise`, `mls`, `stepped`,
+`multitone`, `level_sweep` and `burst`. Keep the recipe, seed for noise
+or MLS, achieved level, pre-roll and tail. For repeat measurements,
+`--independent` is an assertion by the analyst. Supply comparable
+`--repeat-conditions` per window for scatter. Coherence needs at least
+eight distinct, independent synchronized contributions at the frequency
+without a majority of either power in one window.
+
+## Check proposed DSP offline
+
+Use the same directory. This example creates two inert file graphs and
+a digital-only fixture profile. It delays output 0 by 5 ms while keeping
+output 1 unchanged. JSON is a supported YAML subset, so the example
+also runs on the base install.
+
+```bash
+python -IB - <<'PY'
+import json
+from pathlib import Path
+from audio_investigation.dsp import file_design, virtual_profile
+
+config = file_design(48000, 2)["config"]
+Path("current.yml").write_text(json.dumps(config))
+config["filters"]["align"] = {"type": "Delay", "parameters": {"unit": "ms", "delay": 5}}
+config["pipeline"] = [{"type": "Filter", "channels": [0], "names": ["align"]}]
+Path("proposed.yml").write_text(json.dumps(config))
+Path("limits.json").write_text(json.dumps(virtual_profile(2)))
+PY
+audio-investigation dsp diff current.yml proposed.yml
+audio-investigation dsp import proposed.yml proposal.json
+audio-investigation dsp emit proposal.json emitted --rates 48000 96000
+audio-investigation dsp inspect emitted --rate 48000 --hz 80 100 120
+audio-investigation dsp verify emitted --rates 48000 96000
+audio-investigation dsp render emitted take.wav simulation --rate 48000 --tail-frames 240
+audio-investigation dsp budget emitted limits.json --rate 48000
+audio-investigation dsp decide emitted optimization --profile limits.json --rates 48000 96000
+python -IB - <<'PY'
+import numpy as np
+import soundfile as sf
+from audio_investigation.dsp import load_variant, summation
+
+for rate, frames in [(48000, 240), (96000, 480)]:
+    assert load_variant("emitted", rate).graph.stages[0].delay == frames
+source, rate = sf.read("take.wav")
+actual, rendered_rate = sf.read("simulation/simulated.wav")
+assert rate == rendered_rate == 48000
+np.testing.assert_array_equal(actual[:, 0], np.pad(source[:, 0], (240, 0)))
+np.testing.assert_array_equal(actual[:, 1], np.pad(source[:, 1], (0, 240)))
+row, = summation([100], [1], [np.exp(2j * np.pi / 3)])["rows"]
+assert abs(row["loss_db"] + 6.0206) < .0001
+PY
+```
+
+The render has 5040 frames from zero state, including the requested
+tail. The separate 120° example sums two equal contributions to the
+amplitude of one, 6.0206 dB below perfect in-phase addition. Two silent
+paths, cancellation, missing overlap and a sum below the floor have
+distinct statuses. None establishes acoustic alignment in a room.
+
+### Supported processing and decisions
+
+Use `audio_investigation.dsp` in Python or
+`audio-investigation dsp COMMAND --help`. Read returned statuses,
+limitations and per-rate reasons even on a successful command.
+A completed inspection or report can describe a failed check.
+
+| Commands | Python entry points and conditions |
+| --- | --- |
+| `import`, `inspect`, `diff`, `emit` | `import_config`, `parse_graph`, `inspect_graph`, `compare_graphs`, `emit` and `load_variant` preserve original text, order, routes and rate-specific dependencies. Keep `design.json`, `manifest.json`, graph files and kernels together. |
+| `verify`, `render` | `verify` checks emitted paths with numerical probes. `render_recording` simulates a saved file from rest. Request the required tail explicitly and supply a full-length `--reference` for unshifted error. Compare Hz and seconds across rates. |
+| `budget`, `rebalance` | `gain_budget` checks simultaneous bounds at intermediate and final nodes. Bind protection with `protect_output`. `rebalance` proposes common attenuation in a new directory and rechecks it. A `virtual_profile` models digital constraints only. |
+| `engine` | `compare_engine` requires explicit verified CamillaDSP file execution for engine evidence. Check each intended rate, initial state, limits, unshifted timing and tails. A missing backend remains outstanding. |
+| `decide`, `options` | `decide` and `screen` recompute current, operation-specific eligibility. Keep an ineligible baseline as evidence. Missing mandatory limits, stale kernels, unsupported processing and failed checks block dependent claims. |
+| `design` | `correction` and `design_filters` compare unchanged, IIR, minimum-, linear- and mixed-phase FIR and hybrid options under explicit band, gain, latency and resource limits. A persistent peak and a moving null warrant different treatment. |
+| `crossover-emit`, `crossover` | `crossover_design` and `evaluate_crossovers` use supplied routes, groups, settings and points. Compare conventional or exploratory choices on the same supported band. Require fixed common phase, timing and level evidence before coherent acoustic ranking. |
+| `targets` | `targets` compares explicit neutral, baseline, reference and custom curves. Check context, grid, confirmation, level and environment before combining adjustments once within the same reserve. No preference lookup occurs. |
+
+Supported stages include mixing, signed gains, whole-sample delays,
+supported biquads, convolution and simple hard limiting. Inspect
+`unsupported` before simulation. Preserve opaque branches for review.
+This is a subset of CamillaDSP. During import supply each external
+`--kernel NAME RATE FILE` explicitly. Use complete supported RIFF/WAVE
+PCM or float files, or declared raw `F64_LE`, `F32_LE` or text taps.
+Do not infer rates or follow embedded paths. Free coefficients and
+kernels at another rate need explicit `rate_filters` revisions. Emitted
+files remain for inspection. No command plays audio or applies a graph.
+
+Only the pinned CamillaDSP 4.1.3 build (`05e9cfc`, SHA-256
+`f9c7136b596af608e9b2abfcc1eadfd1118269571a4f6f8ec4de4d3d61393cb6`)
+is eligible for the optional `engine` check. Use `--executable PATH`
+and plain `RawFile` input and `File` output in `F64_LE` with no device
+overrides. The runner replaces endpoint filenames in private copies.
+Use `--recording RATE AUDIO REFERENCE` for each saved check. The
+reference must cover whole blocks through the observation tail.
+Retain input, simulated, expected and actual output files with the
+report. Engine evidence cannot show what happened on equipment.
+
+### Freeze a comparison
+
+Use an explicit local plan, named sources and current quality evidence.
+The `dsp` commands below take a prediction directory. Keep that
+directory private and retain dependencies for review.
+
+1. `prediction-reserve` (`reserve_prediction`) binds the claim, input
+   roles, fit and held-out locations, conditions, control IDs, grid,
+   required bands and tolerances before fitting.
+2. `prediction-freeze` (`freeze_prediction`) fixes the candidate and
+   baseline. Count filters and delay already in the measured path once.
+   Process before applying the common time gate.
+3. `prediction-verify` (`verify_prediction`) checks independent saved
+   solos, grouped outputs and full results. Bind each take explicitly
+   with `--source TAKE FILE` and, where required, `--quality TAKE FILE`.
+   Use actual controls and disclose missing coverage.
+4. `prediction-review` (`review_prediction`) reopens the same graph and
+   evidence. `prediction-withdraw` (`revoke_control`) records the affected
+   control, reason and source. Preserve the original finding when a
+   later check withdraws support.
+
+Use `discrepancy` for absolute comparisons. Equal +2 and −2 dB errors
+have zero mean bias but 2 dB RMS. Level matching is secondary. Report
+violations even if the average looks favorable. A fit, a verification
+result and an independently supported benefit are separate claims.
+Decision names such as `optimization`, `playback` and `apply` describe
+what is being assessed. No result authorizes or dispatches that action.
+
+For worked inputs see the synthetic [filter fits](tests/test_dsp_design.py),
+[crossover groups](tests/test_dsp_crossover.py), [target and level
+settings](tests/test_dsp_targets.py) and [prediction plans and saved
+controls](tests/test_dsp_prediction.py). Replace all example assumptions
+with documented conditions for the actual files.
+
 ## Plan listening work offline
 
 The [provisional policy](../docs/research/native-listening.md#plan-a-conversation-budget)
@@ -3167,6 +3563,10 @@ later export. Use its `code` for program logic and `message` for details.
 | `io_error` | Check that the input is a readable regular file that stays unchanged during use. Check temporary space and that the output directory supports writing and hard links. |
 | `decoder_unavailable` | For MP3, check that `ffprobe` and `ffmpeg` are installed and executable on `PATH`. |
 | `unsupported_format` | Check the container and sample encoding. Supply a description for headerless PCM. |
+| `invalid_coverage` | Check the epoch, native runs, payload revisions, bindings and required context. Missing evidence can also appear in a successful verification report. |
+| `invalid_acoustics` | Check units, clocks, calibration, excitation, repetition and method support. |
+| `invalid_request` | Check the supplied document, graph, dependency, operation and destination. |
+| `unavailable_capability` | Check the installed environment. Non-JSON YAML requires the DSP extra. |
 | `invalid_raw` | Check each raw field and omit `raw` for a recognized container. |
 | `invalid_data` | Check for empty or truncated audio, inconsistent headers, decoding failures or non-finite samples. |
 | `invalid_selection` | Check for a nonempty frame interval within the recording and at least one distinct, in-range channel. Use integer indices. For record entries check the result, selector, source labels, recording descriptions and trial dependencies. |
