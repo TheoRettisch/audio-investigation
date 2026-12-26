@@ -14,7 +14,8 @@ from ..stimuli import _destination, _publish
 from ._common import band, integer, label, number, require, sample_digest, snapshot, vector
 from .calibration import _CAPTURE_FACTS
 from .exchange import (
-    AcousticData, _reference_differences, _reference_tap, _segments, _spectral_limit, write_audio, write_table,
+    AcousticData, _metadata, _reference_differences, _reference_tap, _segments, _spectral_limit,
+    write_audio, write_table,
 )
 from .excitation import TRANSFER, replay
 
@@ -173,8 +174,9 @@ def _ranges(mask, hz, segments=None):
     return [[float(hz[i]), float(hz[j])] for i, j in zip(starts, ends, strict=True)]
 
 
-def _joint(hz, *observations):
-    return _segments(hz, *(source.get("metadata", {}).get("supported_hz") for source in observations))
+def _joint(hz, *observations, conditions=None):
+    support = (source.get("metadata", {}).get("supported_hz") for source in observations)
+    return _segments(hz, *support, (conditions or {}).get("supported_hz"))
 
 
 def _wrapped(radians):
@@ -238,6 +240,9 @@ def estimate(reference, measured, rate_hz, *, family=None, window_frames=None, b
     if conditions is not None:
         require(isinstance(conditions, list) and len(conditions) == len(spans) and
                 all(isinstance(c, dict) and c for c in conditions), "Supply conditions for every repeat")
+        for condition in conditions:
+            require(condition.get("rate_hz", rate) == rate, "Repeat rate differs from recording")
+            _metadata({"rate_hz": rate, **condition})
     comparable = bool(conditions) and all(encode(c) == encode(conditions[0]) for c in conditions)
     # Changed windows are excluded below. Preserve the actual retained
     # position and timing even when the caller supplied plain sample arrays.
@@ -273,7 +278,7 @@ def estimate(reference, measured, rate_hz, *, family=None, window_frames=None, b
         hz[-1] = rate / 2
     chosen = (hz >= selected[0]) & (hz <= selected[1])
     require(chosen.any(), "No frequency bins in requested band")
-    segments = _joint(hz, ref, mic)
+    segments = _joint(hz, ref, mic, conditions=facts)
     excited = chosen & (segments >= 0)
     if family == "log_sweep":
         if generated:

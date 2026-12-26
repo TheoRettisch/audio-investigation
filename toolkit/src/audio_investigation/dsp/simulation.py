@@ -205,11 +205,16 @@ def read_recording(path, rate, channels):
     return data, info
 
 
-def render_recording(directory, rate, recording, output, *, tail_frames=0,
+def render_recording(directory, rate, recording, output, *, tail_frames=None,
                      reference=None, limits=Limits()):
     """Write a fresh checked WAV and an absolute comparison against optional reference samples."""
     variant = load_variant(directory, rate)
     graph = variant.graph
+    required = tail_length(graph)
+    if tail_frames is None:
+        tail_frames = required
+    require(integer(tail_frames, "tail_frames", 0, MAX_VALUES) >= required,
+            f"Tail length mismatch: need at least {required} zero-input frames")
     samples, source = read_recording(recording, rate, graph.inputs)
     peaks = {}
 

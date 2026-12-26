@@ -130,10 +130,12 @@ def _path(impulse, settings):
     indices, threshold = arrivals(impulse.samples, floor_fs=settings["floor_fs"],
                                   fraction=settings["arrival_fraction"])
     first = int(indices[0]) if len(indices) else None
+    start = source_origin(impulse)
+    native = start + first if first is not None else None
     known = timing.get("known_arrival_frame")
     if known is not None:
-        integer(known, "known arrival frame", 0, len(impulse.samples) - 1)
-        if first is None or abs(first - known) > settings["tolerance_frames"]:
+        integer(known, "known arrival frame", start, start + len(impulse.samples) - 1)
+        if native is None or abs(native - known) > settings["tolerance_frames"]:
             reasons.append("Observed arrival disagrees with known anchor")
     if first is None:
         reasons.append("No credible direct arrival")
@@ -149,15 +151,16 @@ def _path(impulse, settings):
         reasons.append("Missing marker pairs")
     if first is not None and not reasons:
         if model:
-            if not model["markers"][0][1] <= first <= model["markers"][-1][1]:
+            if not model["markers"][0][1] <= native <= model["markers"][-1][1]:
                 reasons.append("Arrival lies outside observed clock map")
             else:
-                mapped = (first - model["offset_frames"]) / model["slope"]
-                observed = meta["time_origin_s"] + mapped / model["reference_rate_hz"]
+                # Markers belong to the original capture. Undo the nominal
+                # crop offset before applying the fitted clock to the full span.
+                mapped = (native - model["offset_frames"]) / model["slope"]
+                observed = meta["time_origin_s"] - start / rate + mapped / model["reference_rate_hz"]
         else:
             observed = meta["time_origin_s"] + first / rate
     original = impulse.summary()
-    start = source_origin(impulse)
     electrical = timing.get("electrical")
     if electrical is not None:
         fields(electrical, "start stop seconds source")
@@ -167,7 +170,7 @@ def _path(impulse, settings):
     return dict(source=original, samples_sha256=sample_digest(impulse.samples), rate_hz=rate,
                 reference=timing, position=meta.get("position"), route=meta.get("route"),
                 time_reference=meta.get("time_reference"), time_origin_s=meta.get("time_origin_s"),
-                first_frame=first, source_frame=start + first if first is not None else None,
+                first_frame=first, source_frame=native,
                 arrival_candidates=[int(i) for i in indices[:16]], omitted_arrivals=max(0, len(indices)-16),
                 threshold_fs=threshold,
                 polarity=int(np.sign(impulse.samples[first])) if first is not None and not phase_limit else None,

@@ -102,6 +102,8 @@ def verify_variant(variant, *, hz=(), limits=Limits()):
            "limits": vars(limits), "problems": problems, "probes": [],
            "unsupported_hz": [f for f in hz if f not in supported],
            "difference": compare_graphs(variant.expected, graph)}
+    if len(hz) and not supported:
+        problems.append("No requested frequency inside the supported band")
     if not graph.unsupported and graph.inputs == variant.expected.inputs:
         try:
             for name, samples in probes(graph):
@@ -140,7 +142,7 @@ def physical_comparison(left, right, hz, *, transfer_limit=None):
             "rounding_tolerance_s": tolerance, "outputs": checked,
             "shared_hz": shared, "unsupported_hz": [f for f in hz if f not in shared],
             "worst_complex_difference": errors, "transfer_limit": transfer_limit,
-            "passed": same_shape and all(d["within_rounding"] for d in delays)
+            "passed": same_shape and bool(shared) and all(d["within_rounding"] for d in delays)
             and (transfer_limit is None or (errors is not None and len(checked) == left.outputs
                  and len(shared) == len(hz) and max(errors) <= transfer_limit))}
 

@@ -114,7 +114,8 @@ def _options(args):
     from .eligibility import screen
     candidates = dict(args.candidate)
     require(len(candidates) == len(args.candidate), "Duplicate candidate")
-    return screen(candidates, args.baseline, rates=args.rates, profile=document(args.profile))
+    return screen(candidates, args.baseline, rates=args.rates, profile=document(args.profile),
+                  evidence=document(args.evidence) if args.evidence else None)
 
 
 def _fit_request(args):
@@ -238,7 +239,7 @@ def run(argv: list[str]):
             cmd.add_argument("output")
             cmd.add_argument("--rate", type=int, required=True)
             cmd.add_argument("--reference")
-            cmd.add_argument("--tail-frames", type=int, default=0)
+            cmd.add_argument("--tail-frames", type=int, help="Zero-input suffix (default: full observation tail)")
         cmd.set_defaults(handle=handler)
     cmd = commands.add_parser("engine", help="Run pinned CamillaDSP on isolated file endpoints")
     cmd.add_argument("directory")
@@ -278,6 +279,7 @@ def run(argv: list[str]):
     cmd.set_defaults(handle=_decide)
     cmd = commands.add_parser("options", help="Keep baseline and exclude ineligible candidates")
     cmd.add_argument("profile")
+    cmd.add_argument("--evidence", help="JSON evidence by candidate ID, including any engine requirements")
     cmd.add_argument("--baseline", required=True)
     cmd.add_argument("--rates", nargs="+", type=int, required=True)
     cmd.add_argument("--candidate", nargs=2, action="append", required=True, metavar=("ID", "DIRECTORY"))

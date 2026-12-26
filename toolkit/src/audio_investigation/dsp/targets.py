@@ -198,6 +198,9 @@ def targets(hz, observations, *, context, directory=None, profile=None, rates=No
         for name, curve in (named or {}).items():
             require(name, "Name each supplied reference or custom target")
             curves[f"{namespace}:{name}"] = _curve(curve, count, name)
+    confirmations, refinements = tuple(confirmations), tuple(refinements)
+    require({item["id"] for item in confirmations}.isdisjoint(item["id"] for item in refinements),
+            "Do not reuse a target confirmation as a refinement")
     accepted, rejected = _confirmed(confirmations, context, hz)
     listening, skipped = _confirmed(refinements, context, hz, refinement=True)
     rejected.extend(skipped)

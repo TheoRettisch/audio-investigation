@@ -17,7 +17,7 @@ from .._record_json import fingerprint
 from ._io import distinct_rates, integer, number, require
 from .artifacts import load_variant
 from .design import _grid
-from .eligibility import decide
+from .eligibility import screen
 from .verification import READ_ERRORS
 
 
@@ -281,10 +281,10 @@ def evaluate_crossovers(candidates, baseline, rates, profile, hz, routes, groups
     source = np.asarray(stimulus, dtype=float)
     require(source.ndim == 1 and np.isfinite(source).all() and np.any(source),
             "Declare the coherent input weights")
+    admission = screen(candidates, baseline, rates=rates, profile=profile, evidence=evidence)
     rows = {}
     for name, directory in candidates.items():
-        decision = decide(directory, "optimization", rates=rates, profile=profile,
-                          evidence=(evidence or {}).get(name))
+        decision = admission["decisions"][name]
         reasons, variants, losses, metrics = list(decision["reasons"]), {}, [], {}
         for rate in rates:
             try:

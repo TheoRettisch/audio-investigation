@@ -169,9 +169,12 @@ def _sources(doc, bindings, *, selected=None):
     _check(isinstance(bindings, dict) and bindings.keys() <= doc["payloads"].keys(),
            "Unexpected file binding")
     sources, losses = {}, {}
+    # A sibling key can alias a selected file even outside this channel or
+    # interval. Equal digests identify possible aliases, never prove one.
+    digests = None if selected is None else {doc["payloads"][k]["sha256"] for k in selected}
     with ExitStack() as stack:
         for key, identity in doc["payloads"].items():
-            if selected is not None and key not in selected:
+            if digests is not None and identity["sha256"] not in digests:
                 continue
             if key not in bindings:
                 losses[key] = "unbound_payload"

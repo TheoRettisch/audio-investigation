@@ -328,6 +328,8 @@ def _file_command(command, argv):
         raise AudioError("unavailable_capability", f"{command} requires {exc.name}") from exc
     except OSError as exc:
         raise AudioError("io_error", str(exc)) from exc
+    except (TypeError, KeyError, AttributeError, IndexError, ArithmeticError, RecursionError) as exc:
+        raise AudioError("invalid_request", f"Invalid {command} data: {exc}") from exc
     except ValueError as exc:
         # The YAML reader adds the exact installation hint to the import failure.
         code = "unavailable_capability" if isinstance(exc.__cause__, ImportError) else "invalid_request"

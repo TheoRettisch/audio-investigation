@@ -26,7 +26,7 @@ def freeze(policy):
     words(p, "method control")
     require(isinstance(p["conditions"], dict) and p["conditions"], "Declare measurement conditions")
     _metadata({k: p["conditions"][k] for k in ("rate_hz", "supported_hz", "phase_measured", "moving",
-                                              "peak_centered", "reference_tap") if k in p["conditions"]})
+                                              "peak_centered", "reference_tap", "timing") if k in p["conditions"]})
     require(isinstance(p["bands_hz"], list) and p["bands_hz"], "Declare requested bands")
     last = -1
     for boundaries in p["bands_hz"]:
@@ -463,6 +463,8 @@ def observe_transfer(transfer, bands_hz, *, source, role, conditions, chain_ok, 
         require(key not in actual or encode(actual[key]) == encode(value),
                 f"Declared and measured {key} differ")
         actual[key] = value
+    require(actual.get("rate_hz", rate) == rate, "Declared rate differs from measured transfer")
+    _metadata({"rate_hz": rate, **actual})
     timing = actual.get("timing", {})
     taps = [m["reference_tap"] for m in (actual, ref.get("metadata", {}), mic.get("metadata", {}))
             if m.get("reference_tap") is not None]
@@ -482,13 +484,18 @@ def observe_transfer(transfer, bands_hz, *, source, role, conditions, chain_ok, 
     if timing_limits:
         timing_ok = False
     valid = ~np.ma.getmaskarray(transfer.gain)
-    segments = _joint(transfer.hz, ref, mic)
+    segments = _joint(transfer.hz, ref, mic, conditions=info["conditions"])
     require(_ranges(valid, transfer.hz, segments) == info["supported_hz"], "Changed transfer support")
     # Narrowing the diagnostic view cannot lower the original numerical floor.
     peak = abs(transfer.gain.data[valid]).max(initial=0.)
     if transfer.window_gains is not None:
         peak = max(peak, transfer.window_gains[1][valid].max(initial=0.))
     floor = phase_floor(peak)
+    # A later take declaration can narrow the observed band. Check the
+    # original transfer and its numerical floor before applying that limit.
+    if "supported_hz" in actual and "supported_hz" not in info["conditions"]:
+        segments = _joint(transfer.hz, ref, mic, conditions=actual)
+        valid &= segments >= 0
     provenance = dict(method=info["method"], reference=control, input=mic.get("id") or mic.get("sha256"),
                       transfer_id=fingerprint(info), window=info["window"], phase_floor=floor,
                       timing_limits=list(dict.fromkeys(timing_limits)))
@@ -532,7 +539,7 @@ def observe_transfer(transfer, bands_hz, *, source, role, conditions, chain_ok, 
         coverage = count / (last - first + 1) if last >= first else 0
         # Counting excited DFT points alone misses declared gaps narrower
         # than a bin, and cannot witness a band edge outside the stimulus.
-        left, right = _joint(np.array([lo, hi]), ref, mic)
+        left, right = _joint(np.array([lo, hi]), ref, mic, conditions=actual)
         continuous = left >= 0 and left == right and info["band_hz"][0] <= lo <= hi <= info["band_hz"][1]
         if info["family"] == "log_sweep" and excitation:
             start, end = sorted(excitation["recipe"]["frequencies_hz"])

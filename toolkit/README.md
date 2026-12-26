@@ -3147,7 +3147,9 @@ on the named `time_reference`. A crop advances the origin by its start
 frame divided by the native rate. Where known, include a `timing` object
 with `kind` (`electrical`, `acoustic` or `markers`), `tap`, `endpoint`,
 `clock`, `epoch` and `stable`. Preserve marker pairs or acoustic reference
-geometry as applicable. A shared label cannot repair an unstable clock.
+geometry as applicable. Marker capture frames and `known_arrival_frame`
+stay on the original capture timeline across crops. The fitted clock
+maps the original arrival once. A shared label cannot repair an unstable clock.
 See the [arrival examples](tests/test_acoustics_timing.py) and the
 [calibration request](tests/test_acoustics_calibration.py) for complete
 synthetic inputs.
@@ -3175,7 +3177,10 @@ physical cause. Other families are `log_sweep`, `noise`, `mls`, `stepped`,
 `multitone`, `level_sweep` and `burst`. Keep the recipe, seed for noise
 or MLS, achieved level, pre-roll and tail. For repeat measurements,
 `--independent` is an assertion by the analyst. Supply comparable
-`--repeat-conditions` per window for scatter. Coherence needs at least
+`--repeat-conditions` per window for scatter. A `supported_hz` declaration
+in these conditions or a subsequent quality observation limits the joint
+support, even when a gap falls between adjacent bins. Any declared sample
+rate must match the measured rate. Coherence needs at least
 eight distinct, independent synchronized contributions at the frequency
 without a majority of either power in one window.
 
@@ -3240,7 +3245,7 @@ A completed inspection or report can describe a failed check.
 | Commands | Python entry points and conditions |
 | --- | --- |
 | `import`, `inspect`, `diff`, `emit` | `import_config`, `parse_graph`, `inspect_graph`, `compare_graphs`, `emit` and `load_variant` preserve original text, order, routes and rate-specific dependencies. Keep `design.json`, `manifest.json`, graph files and kernels together. |
-| `verify`, `render` | `verify` checks emitted paths with numerical probes. `render_recording` simulates a saved file from rest. Request the required tail explicitly and supply a full-length `--reference` for unshifted error. Compare Hz and seconds across rates. |
+| `verify`, `render` | `verify` checks emitted paths with numerical probes. At least one requested frequency must be supported. `render_recording` simulates a saved file from rest and appends the conservative observation tail by default. A shorter `--tail-frames` is refused. Supply a full-length `--reference` for unshifted error. |
 | `budget`, `rebalance` | `gain_budget` checks simultaneous bounds at intermediate and final nodes. Bind protection with `protect_output`. `rebalance` proposes common attenuation in a new directory and rechecks it. A `virtual_profile` models digital constraints only. |
 | `engine` | `compare_engine` requires explicit verified CamillaDSP file execution for engine evidence. Check each intended rate, initial state, limits, unshifted timing and tails. A missing backend remains outstanding. |
 | `decide`, `options` | `decide` and `screen` recompute current, operation-specific eligibility. Keep an ineligible baseline as evidence. Missing mandatory limits, stale kernels, unsupported processing and failed checks block dependent claims. |
@@ -3267,6 +3272,15 @@ Use `--recording RATE AUDIO REFERENCE` for each saved check. The
 reference must cover whole blocks through the observation tail.
 Retain input, simulated, expected and actual output files with the
 report. Engine evidence cannot show what happened on equipment.
+
+Pass one evidence object to `decide --evidence FILE`. For `options
+--evidence FILE` and the `crossover` request's `evidence` field, key the
+objects by candidate ID. Include every applicable report, including
+failures, and set `require_engine` on each option that needs a successful
+engine run. A missing backend leaves engine execution outstanding.
+Numerical violations still block selection. For `targets`, use separate
+confirmation IDs for target overrides and listening refinements so each
+adjustment is counted once.
 
 ### Freeze a comparison
 

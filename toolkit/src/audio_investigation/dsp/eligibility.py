@@ -93,13 +93,13 @@ def _complete_engine(row, variant, plan):
             _comparison(probe[key], frames, graph.outputs, limits)
 
 
-def _engine(report, variant, rate):
+def _engine(report, variant, rate, failures):
     """Preserve every supplied applicable contradiction even alongside a later success."""
     if report is None:
         return "missing"
     if isinstance(report, list):
         require(report and all(isinstance(item, dict) for item in report), "Invalid engine history")
-        states = {_engine(item, variant, rate) for item in report}
+        states = {_engine(item, variant, rate, failures) for item in report}
         return next(key for key in ("failed", "passed", "outstanding", "missing") if key in states)
     require(_bound(report) and report["evidence"] == "offline_file_engine" and report["version"] == 1,
             "Invalid engine evidence binding")
@@ -107,6 +107,11 @@ def _engine(report, variant, rate):
     if row is None:
         return "missing"
     require(row.get("variant") == variant.binding and row["rate_hz"] == rate, "Stale engine comparison")
+    # A missing backend leaves the engine check open. It cannot erase an
+    # observed numerical violation under that report's declared limits.
+    if row["status"] == "outstanding" and row.get("numerical"):
+        if any(p["passed"] is False for p in row["numerical"]["probes"]):
+            failures.append("Applicable numerical probe failed before engine comparison")
     if row["status"] in ("failed", "outstanding"):
         return row["status"]
     backend, plan = report["backend"], report["plan"]
@@ -222,7 +227,7 @@ def _evaluate(directory, rate, operation, profile, evidence, outputs, content, p
     integer(evidence["revision"], "evidence revision")
     integer(evidence["policy_revision"], "policy revision")
     require(type(evidence.get("require_engine", False)) is bool, "Invalid engine requirement")
-    engine = _engine(evidence.get("engine"), variant, rate)
+    engine = _engine(evidence.get("engine"), variant, rate, failures)
     row["engine"] = engine
     if engine == "failed":
         failures.append("Applicable engine comparison failed")
@@ -266,7 +271,7 @@ def _evaluate(directory, rate, operation, profile, evidence, outputs, content, p
         missing.append("Missing equipment profile")
         return row
     # Missing verification cannot mask a supplied contradiction on an intact graph.
-    if failures or (missing and "measured" not in evidence):
+    if failures:
         return row
 
     if "measured" in evidence:
@@ -410,7 +415,9 @@ def screen(candidates, baseline, *, rates, profile, evidence=None):
     require(isinstance(candidates, dict) and baseline in candidates, "Provide the baseline and its directory")
     rates = distinct_rates(rates)
     evidence = {} if evidence is None else evidence
-    require(not evidence.keys() - candidates.keys(), "Unknown candidate evidence")
+    require(isinstance(evidence, dict) and not evidence.keys() - candidates.keys()
+            and all(isinstance(value, dict) for value in evidence.values()),
+            "Unknown candidate evidence or invalid evidence object")
     rows = {name: decide(directory, "optimization", rates=rates, profile=profile,
                          evidence=evidence.get(name)) for name, directory in candidates.items()}
     return {"baseline": baseline, "decisions": rows,
