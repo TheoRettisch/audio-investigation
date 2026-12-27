@@ -4,10 +4,11 @@
 checking what you hear against the original samples. Start with “What do you
 hear?” and follow up with “Where exactly does that second tick start?”
 
-The [**0.3.0 candidate**](docs/releases/v0.3.0.md) adds [incomplete
-recordings, saved acoustic measurements and offline DSP](#check-saved-measurements-and-processing).
-Release approval is outstanding. The [0.2.0 investigator](docs/releases/v0.2.0.md)
-continues to support [offline investigation](#investigate-a-cause-or-check-a-prediction).
+With [**0.3.0**](docs/releases/v0.3.0.md), you can [check incomplete
+recordings, analyze saved acoustic measurements and evaluate DSP changes
+offline](#check-saved-measurements-and-processing). The same skill retains
+the [offline investigation](#investigate-a-cause-or-check-a-prediction)
+tools from [0.2.0](docs/releases/v0.2.0.md).
 Separate clock drift from a moved edit, check phase across channels or
 test a prediction against a controlled copy. Save the evidence you need
 to revisit a conclusion.
@@ -23,11 +24,11 @@ remains open.
 
 ## Install the personal skill in WSL
 
-For a candidate review, use the [isolated wheel setup](toolkit/README.md#install-a-matching-wheel-and-skill).
-Keep the existing personal installation intact. A post-tag editable build
-may also report 0.2.0 but include additional commands that this candidate
-does not ship. [Check the upgrade path](toolkit/README.md#upgrade-from-the-released-020)
-before switching.
+Check the [0.3.0 wheel and skill hashes](docs/releases/v0.3.0.md#qualification)
+and try the [isolated wheel setup](toolkit/README.md#install-a-matching-wheel-and-skill)
+before switching. A development checkout made after the 0.2.0 tag can
+still report 0.2.0 and include additional commands absent from 0.3.0.
+Keep that installation intact and [check the upgrade path](toolkit/README.md#upgrade-from-the-released-020).
 
 For a personal editable installation use one trusted checkout for the
 skill and toolkit. From the repository root, check where the personal

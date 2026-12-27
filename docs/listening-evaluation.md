@@ -1376,3 +1376,54 @@ probe and rate sets and retained contradiction. Check device endpoint
 and unknown executable refusals separately. Preserve traces, declarations
 and hashes. An unavailable engine leaves evidence outstanding. A measured
 violation fails the affected check. No applied-system claim follows.
+
+## 0.3.0 qualification on 27 December 2026
+
+**All five gates passed on one WSL host.** The [release notes](releases/v0.3.0.md#qualification)
+give the gate decisions and both artifact hashes for
+`6e2f7f4378ae0b463322ca62caa52560996068c3`. The 26–27 December review
+used Audio Investigation 0.3.0 on WSL2 Linux 6.18.58.1 with Python
+3.14.4, NumPy 2.5.5, SciPy 1.18.1, SoundFile 0.14.0, libsndfile 1.2.2,
+Zstandard 0.26.0, Matplotlib 3.11.2, PyYAML 6.0.5 for DSP, FFmpeg and
+ffprobe 8.0.1, Node 24.18.0 and OpenSpec 2.2.0. All 441 offline tests
+passed without skips.
+
+The desktop review used `gpt-6.3-astra` and explicit skill selection
+outside Git. After the file checks, the owner started and verified
+seven separate conversations for 16 sequential requests. Twelve requests
+allowed listening and four were file-only. The installed caller used
+`functions.exec` and `audio()`. Each recipient confirmed receipt and
+saved its judgment before the next presentation. Separate review matched
+22 deliveries across 11 runs to their attempts, answers and charges.
+The seven ledgers accounted for 2,823,840 estimated bytes in total.
+No reservation or unanswered item remained.
+
+| Request | Result and evidence |
+| --- | --- |
+| 1 · First impression | **Passed.** The unprimed answer located both bursts before diagnostics. A prompted quarter-speed pass mapped back to the first burst. |
+| 2 · Click | **Passed.** The event at frame 54611 ranked 29th of 148, outside the default ten. Two recording references failed validation before dispatch. The corrected reference bound the requested solo to the original scan. |
+| 3 · Interruption | **Passed.** After a channel-numbering clarification, the listener saved an uncertain impression before analysis. The channel contained 480 recorded zeros. The cause remains open. |
+| 4 · Translation | **Passed.** Both the 120-frame plot hop and a separate 240-frame reference showed 17 kHz. Translation before half speed produced the predicted 1 kHz component. The control lacked that component. Both copies received judgments. |
+| 5 · Timing | **Passed.** The skill withheld alignment and the requested plot when the recordings correlated poorly. In a separate comparison the lead-in left a 24-frame residual. The sighted listener could not reliably distinguish it. |
+| 6 · Continuation | **Passed.** The independently verified destination received only the pending item. The original and new charges were 36,000 and 28,800 bytes. Both copies included the 3,600-frame overlap. Two further resumes offered no work and added no charge. |
+| 7 · Mix and solo | **Passed.** With presentation disabled the mix stayed unheard and uncharged. In a separate sighted run the narrower solo measurement left the mix judgment intact and added no numerical coverage to it. |
+| 8 · Sharp attack | **Passed.** Both files contained the four attacks. The answer retained intentional percussion as a possible explanation and asked for a narrower cue. |
+| 9 · Drift | **Passed.** Pilot and control supported about 50 ppm of drift and a remaining displacement of about 24 frames, conditional on shared timing. The full report retained edge exclusions and the unexamined tail omitted from the short answer. |
+| 10 · Phase | **Passed.** A mean of zero degrees concealed a 180° reversal in one of 64 windows. Two of 701 bins had sufficient joint excitation. |
+| 11 · Edit | **Passed.** The later marker stayed in place for the mute and moved 480 frames earlier for the deletion. The independent lead established the timing reference. |
+| 12 · Reproduction | **Passed.** Independent reconstruction matched all five WAVs. The record retained all 16 comparisons, including ten contradictions. |
+| 13 · Longer mute | **Passed.** The longer mute removed the spike and 192 additional active frames. The listener reported a tick on all three versions. The separate disabled check used explicit file-only wording. Perceptual improvement remains unresolved. |
+
+Both concealed controls gave the expected answers. The listener judged
+an edited pair the same with high confidence. This miss limits claims
+about detection. The published chime was a sighted demonstration.
+Simulated corruption, loss, retry, incomplete preparation, exhausted
+attempts and usage holds were separate recovery checks.
+
+For gate 5, 147 directed CLI calls through the selected skill included
+help, valid use and invalid usage for all 39 added subcommands. These
+checks establish execution under explicit direction. They cannot establish
+unaided route choice. The review rechecked the inputs, output inventory
+and 36 CamillaDSP file probes. No equipment was used. The [calibration
+decisions and remaining limits](releases/v0.3.0.md#remaining-limits)
+still apply.

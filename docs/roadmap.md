@@ -1,5 +1,10 @@
 # Roadmap
 
+The [0.3 offline file tools](#release-03--saved-measurements-and-offline-dsp)
+passed [all five gates](listening-evaluation.md#030-qualification-on-27-december-2026)
+on one WSL host. The [0.3.0 release notes](releases/v0.3.0.md) identify
+the approved wheel and skill and explain how to check an upgrade.
+
 The [0.2 offline investigator](#release-02--offline-investigator) passed
 all four [readiness gates](listening-evaluation.md#investigator-review-on-19-december-2026)
 at `a1cd1aa`. See the [0.2.0 release notes](releases/v0.2.0.md) for
