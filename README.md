@@ -1,218 +1,37 @@
 # ![Audio Investigation](docs/header.png)
 
-**Audio Investigation** is a Codex skill for listening to recordings and
-checking what you hear against the original samples. Start with “What do you
-hear?” and follow up with “Where exactly does that second tick start?”
+**Audio Investigation** is a [Codex skill](skill/SKILL.md) for offline
+audio analysis. It measures signal levels and spectra, locates artifacts,
+compares recordings and tests predictions in [controlled experiments](#investigate-a-cause-or-check-a-prediction).
 
-[**Version 0.2.0**](docs/releases/v0.2.0.md) adds [offline investigation](#investigate-a-cause-or-check-a-prediction).
-Separate clock drift from a moved edit, check phase across channels or
-test a prediction against a controlled copy. Save the evidence you need
-to revisit a conclusion.
+The [Python API and CLI](toolkit/README.md) run without Codex or audio
+hardware. Listening tests require a Codex interface that delivers audio
+to the model.
 
-The skill also supports file inspection,
-[signal measurements](#measure-a-passage), [event detection](skill/references/artifacts.md),
-[spectra and plots](skill/references/spectra.md), [recording comparison](#compare-two-recordings),
-listening copies, native presentation, concealed trials and temporary
-recovery. The [Python API and
-CLI](toolkit/README.md) work offline without Codex, audio hardware, project
-setup or a running service. [Detector shortlist quality](docs/open-questions.md#artifact-analysis)
-remains open.
+<a id="try-it-with-a-three-second-chime"></a>
 
-## Install the personal skill in WSL
+## Stereo click cancellation
 
-Use one trusted checkout for the skill and the editable toolkit. From
-the repository root, check where the personal skill points before setup
-or refresh.
-
-```bash
-skill=~/.codex/skills/audio-investigation
-realpath -e skill
-if [[ -e "$skill" || -L "$skill" ]]; then
-  ls -ld "$skill"
-  realpath -e "$skill"
-fi
-```
-
-Reuse a link if both paths match. For a broken link, a different target
-or an existing file or directory, leave it in place and identify the
-intended checkout before changing either installation.
-
-[Check or install the editable toolkit](toolkit/README.md#install-in-wsl)
-in `~/.venvs/audio-investigation`. If the skill path was unused, create
-the link from the repository root. This command refuses to overwrite it.
-
-```bash
-mkdir -p ~/.codex/skills
-ln -sT "$(realpath -e skill)" ~/.codex/skills/audio-investigation
-```
-
-The link follows edits to [SKILL.md](skill/SKILL.md), its relative
-[references](skill/references/) and both [helpers](skill/scripts/).
-Keep the directory together. After setup or refresh, repeat the target
-and toolkit checks, then open a **new Codex session** in an unrelated
-directory. Select `$audio-investigation` explicitly and ask “What rate and
-channel count does /absolute/path/clip.wav have?” Use a readable WAV.
-If the skill is missing, check the link and readability of `SKILL.md`,
-`agents/openai.yaml`, `references/`, `scripts/listen.py` and
-`scripts/present.js` through the installed path. A working CLI alone
-cannot confirm skill discovery.
-
-For “What do you hear?”, native listening also requires audio to reach
-the model. See the [installed skill checks](docs/listening-evaluation.md) for repeatable
-measurement and listening examples, including a concealed trial.
-The [detector calibration protocol](docs/research/artifact-calibration.md)
-and [excerpt placement study](docs/listening-evaluation.md#compare-event-positions)
-include generated examples with known events and clean controls. Try
-the [mixed listening and measurement check](docs/listening-evaluation.md#check-a-short-interruption)
-to see how to distinguish an impression from a measured gap.
-
-## Investigate a cause or check a prediction
-
-Ask for a single step or follow the evidence through a full investigation.
-The [installed review](docs/listening-evaluation.md#investigator-review-on-19-december-2026)
-records the results and limits of the checks.
+In the [48 kHz stereo recording](docs/chime.wav), the chime is identical
+in both channels. Each click has the same amplitude in both channels
+but opposite polarity. The mono average `(L + R) / 2` cancels the clicks.
+The side signal `(L − R) / 2` isolates them.
 
 ```text
-$audio-investigation Plan only. How could I test whether a longer mute would lose wanted music?
-$audio-investigation Generate three channel markers at 48 kHz in a new markers directory. Use one 0.25 FS sample on each successive channel at frames 1200, 2400 and 3600 in a 4800-frame WAV.
-$audio-investigation Review case.json only. Which conclusions still depend on a missing reference?
-$audio-investigation Check the marker prediction in case.json against pair.json and the original a.wav and b.wav. Use the recorded lead control.
-$audio-investigation Did the cut move, did the recordings drift, or both? Estimate using the pilot on channel 0. Save just the record to findings.json.
+$audio-investigation Listen to docs/chime.wav, then compare each channel
+with the mono average. Report click onsets in source frames and seconds.
 ```
 
-Planning and synthetic generation need no recording. A direct check
-needs no new plan. For an investigation the skill starts with available
-evidence and can test a method on temporary clean and changed copies.
-Expect an explanation of what each possibility predicts, what the
-measurements support, what remains open and why the investigation stopped.
-Request timing correction explicitly. Corrected measurements and plots
-stay separate from listening copies.
+![Left and right waveforms show opposite spikes at 1.250 s and 1.290 s. Both cancel in mono.](docs/chime.svg)
 
-Working files are private and temporary. Request exports by name at
-unused destinations. [Inspect a record](toolkit/README.md#keep-an-investigation-record)
-without the audio or supply it explicitly for a later review. The skill
-doesn't search earlier sessions. Saving just a record preserves the
-account. Rechecking an intervention also needs the original files and
-raw descriptions, prepared control, variant and matching manifest.
-Ask to keep those too if needed. A replacement at the same path can
-block reuse while independent analysis remains possible. Preserve
-unfinished work and [listening checkpoints](#resume-a-listening-run)
-separately. For reproducible examples see the [marker walkthrough](toolkit/README.md#trace-a-marker-across-interfaces)
-and [phase check](toolkit/README.md#check-a-phase-prediction-across-interfaces).
-
-## Measure a passage
-
-Ask about the original samples even when Codex cannot receive audio.
-Try this with the [three-channel example](docs/listening-evaluation.md#measure-a-known-selection)
-or your own recording. Channel indices start at zero.
-
-```text
-$audio-investigation What is the RMS of zero-based channel 2 in clip.wav
-from 1.00001 s to 1.59999 s?
-```
-
-At 48 kHz the covering interval is **[48000, 76800)**. The example
-measures **−9.0309 dBFS RMS**, including DC, relative to 1 FS. To check
-the same selection with the [installed toolkit](toolkit/README.md#measure-a-selection-from-the-command-line-or-python),
-run
-
-```bash
-~/.venvs/audio-investigation/bin/audio-investigation analyze clip.wav \
-  --channels 2 --start-frame 48000 --stop-frame 76800
-```
-
-You can also ask for sample peaks, DC offset, clipping indicators, digital
-silence, quiet windows, dynamics, channel correlation or integrated loudness
-in LUFS. For a multichannel capture, identify the programme tracks and
-speaker positions. Per-channel levels remain available with unknown roles.
-By default analysis writes no report. Ask for [local JSON detail](toolkit/README.md#save-local-detail)
-at a new path to keep individual windows and loudness blocks.
-
-For a [combined request](docs/listening-evaluation.md#check-listening-and-measurement-together),
-try “Listen to the mono mix over that interval, then measure the RMS
-of original channel 2 from 1.2 to 1.3 s.” The skill saves the mix
-impression first when possible. On a text-only interface the same
-example would give a partial answer.
-
-> Audio delivery was unavailable, so I couldn't hear the 1–1.6 s mix.
-> From 1.2 to 1.3 s, channel 2 alone measured −9.0309 dBFS RMS relative
-> to 1 FS.
-
-## Request a view or save a copy
-
-Try either request with a 48 kHz stereo `clip.wav` at least 1.6 seconds
-long. Choose a new filename in your working directory. Both requests
-work on a text-only interface without starting a listening run.
-
-```text
-$audio-investigation Show a spectrogram of zero-based channel 1 in clip.wav
-from 1 to 1.6 s, covering 16–18 kHz. Use 10 ms Hann windows with a 5 ms
-hop and save it as band.png.
-```
-
-The [spectrogram](toolkit/README.md#plot-waveforms-and-spectrograms)
-covers original frames [48000, 76800) in 119 windows with 100 Hz bin
-spacing. Each window spans 10 ms even though the centers are 5 ms apart.
-
-```text
-$audio-investigation Save zero-based channel 1 of clip.wav from 1 to 1.6 s
-at half speed as slow.wav, mono PCM16 at 24 kHz.
-```
-
-The [saved copy](toolkit/README.md#render-a-listening-copy) uses the same
-source frames. It lasts 1.2 seconds with pitch lowered one octave.
-Each request writes only the named file and leaves the original intact.
-
-## Compare two recordings
-
-Give the order, zero-based channels and time origins. Try these prompts
-with the [generated examples](docs/listening-evaluation.md#compare-two-recordings).
-
-- “Compare the original RMS of a.wav channel 2 and b.wav channel 0 over
-  one second starting at 1 s in A and 2 s in B. Give A minus B in dB.”
-- “Did the cut move between those crops? Use the shared lead-in on
-  channel 1 to check alignment. Show the difference before and after.”
-- “These may be unrelated takes. Can you establish a delay between
-  a.wav and other.wav on channel 0? What can you still measure?”
-
-The [comparison workflow](skill/references/comparison.md) keeps the
-originals alongside any conversion, fixed shift or gain fit. A positive
-delay means B is later relative to the chosen starts. The alignment checks
-are provisional. A repeated pattern or weak similarity can leave timing
-open. [Python and CLI examples](toolkit/README.md#compare-two-recordings-from-the-command-line)
-also show how to request a plot or matched copies. Measurements alone
-cannot establish what anyone heard.
-
-## Try it with a three-second chime
-
-With the skill installed, open this repository in Codex and try this prompt
-on the [included stereo recording](docs/chime.wav). This is a **sighted
-demonstration**. The answers are published here.
-
-```text
-$audio-investigation Listen to docs/chime.wav before looking at the waveform.
-What do you hear as the notes fade? Then check the left and right channels
-separately and compare them with a mono mix. Where do any clicks start?
-```
-
-There are **two clicks, 40 ms apart**. The chime is identical in both
-channels, but the clicks have opposite polarity. Averaging the channels
-to mono cancels both clicks and leaves the chime intact.
-
-![The two spikes at 1.250 and 1.290 seconds have opposite polarity in the left and right channels. Both disappear in the mono waveform.](docs/chime.svg)
-
-At 48 kHz the clicks start at frames **60,000** and **61,920**, counting from
-zero. Slowing the clip to quarter speed stretches the gap to 160 ms. The
-original times of **1.250 s** and **1.290 s** come from the source frames.
-Use the independent check below for exact timing.
+The channels differ for 80 frames per click. The clicks start at frames
+**60,000** (1.250 s) and **61,920** (1.290 s), 40 ms apart.
 
 <details>
-<summary>Verify the timing with Python’s standard library</summary>
+<summary>Verify the onsets with the Python standard library</summary>
 
-Run this from the repository root. It prints each frame where the channels
-first diverge after matching. This works for the synthetic chime
-because only the clicks differ between channels. Ordinary stereo music can
-differ throughout.
+This check relies on the channels being identical outside the two clicks
+in this synthetic recording. Run it from the repository root.
 
 ```python
 import struct
@@ -231,77 +50,154 @@ for frame, (left, right) in enumerate(struct.iter_unpack("<hh", samples)):
 
 </details>
 
-## Bring your own recordings
+## Install the personal skill in WSL
 
-Attach a file or give Codex a path it can read. A rough timestamp, a channel
-or a phrase like “just after the last chord” helps narrow the search.
+Use Python 3.11 or later. From the repository root, check whether the
+personal skill already points to this checkout.
 
-Use [WAV, FLAC or raw PCM](toolkit/README.md#open-a-lossless-recording),
-optionally in one Zstandard frame. [Standalone MP3](toolkit/README.md#open-compressed-recordings)
-also works, with timing relative to the decoded audio.
-For [raw PCM](toolkit/README.md#describe-raw-pcm), include the format
-and channel layout. A complete description
-might be “48 kHz, signed 24-bit little-endian, three bytes per sample,
-interleaved left then right, no header.”
+```bash
+skill=~/.codex/skills/audio-investigation
+realpath -e skill
+if [[ -e "$skill" || -L "$skill" ]]; then
+  ls -ld "$skill"
+  realpath -e "$skill"
+fi
+```
 
-| Ask | What you get |
-| --- | --- |
-| “What stands out in the last verse?” | A short listening impression of that passage. |
-| “Where is the click near 1.25 s?” | [Candidate locations](skill/references/artifacts.md#where-is-the-click) on the original channels, including checks beyond the shortlist. |
-| “Show me how that whine fades.” | A [spectrogram](skill/references/spectra.md#choose-a-view) of the requested passage with its time and frequency limits. |
-| “Listen to channel 1 from 1 to 1.6 seconds, then slow it down.” | A solo and a separate prompted pass mapped to the original frames. |
-| “Can you bring that high tone down where I can hear it?” | A listening copy with the selected band shifted down, linked to the original frequencies and times. |
-| “Can you compare these two passages without seeing the labels?” | [Shuffled pairs](skill/references/pairs.md) with controls, an unprimed listener and separate review when isolation is available. |
+Reuse a matching symlink. Resolve any broken link or conflicting path
+before proceeding. [Install or refresh the editable toolkit](toolkit/README.md#install-in-wsl)
+from the same checkout in `~/.venvs/audio-investigation`.
 
-## What the evidence supports
+Create the link only if the skill path is unused.
 
-For a quick impression, a sentence or two may be enough. A measurement
-can add detail even when a listener missed a cue. For example, a
-[check against a control](docs/listening-evaluation.md#check-a-short-interruption)
-could give this answer.
+```bash
+mkdir -p ~/.codex/skills
+ln -sT "$(realpath -e skill)" ~/.codex/skills/audio-investigation
+```
 
-> I didn't notice a break in the channel 1 solo from 2.1 to 2.3 s.
-> The original has 480 consecutive zeros from 2.20 to 2.21 s at 48 kHz,
-> with activity on both sides. The control has nonzero RMS in that
-> interval. Those 10 ms of recorded silence could be an intentional
-> mute. They don't establish missing frames or a playback fault.
-
-Codex can only listen if it receives audio. If a clip fails to arrive, the
-skill identifies the unheard passage and separates any measurements. It
-also flags sounds heard only after a speed change, channel selection or
-frequency shift. A model’s impression can’t establish what a particular
-listener will hear.
-
-The toolkit keeps the original files intact and maps listening excerpts
-back to their [source frames and channels](docs/architecture.md#source-coordinates-and-comparisons).
-You can check which transformations went into a listening copy and compare
-the unmodified recordings.
-
-## Resume a listening run
-
-Longer jobs run in [small batches](docs/research/native-listening.md#account-for-attempts-and-recover).
-To pause, ask Codex to save the current answer and give you the private
-run handle. Keep the originals in place and the temporary run directory
-intact. The handle alone cannot restore lost files.
-
-To continue on the same WSL installation, replace `RUN` with that handle.
-For a fresh listener, start a clean conversation yourself and send only
-the neutral request.
+Verify [skill discovery](docs/listening-evaluation.md) in a **new Codex
+session** outside the checkout. Supply the path to a readable WAV file.
 
 ```text
-$audio-investigation Resume RUN. Describe what you hear in each remaining clip.
+$audio-investigation Report the sample rate and channel count of /path/to/clip.wav.
+```
+
+<a id="bring-your-own-recordings"></a>
+
+## Input formats
+
+- The toolkit accepts [WAV, FLAC and raw PCM](toolkit/README.md#open-a-lossless-recording)
+  directly or in one Zstandard frame. For [raw PCM](toolkit/README.md#describe-raw-pcm),
+  specify the sample rate, channel count, sample format and interleaving.
+- [Standalone MP3](toolkit/README.md#open-compressed-recordings) requires
+  `ffmpeg` and `ffprobe` on `PATH`. Timing starts at the first decoded PCM frame.
+
+The toolkit preserves the originals and tracks [source frames and channels](docs/architecture.md#source-coordinates-and-comparisons)
+through each transformation. Indices start at zero. Frame ranges exclude
+the stop frame.
+
+## Measure a passage
+
+This command measures both channels over the 80 frames of the first click,
+including the underlying chime.
+
+```bash
+~/.venvs/audio-investigation/bin/audio-investigation analyze docs/chime.wav \
+  --channels 0,1 --start-frame 60000 --stop-frame 60080
+```
+
+| Channel | Sample peak | RMS including DC |
+| --- | ---: | ---: |
+| 0 (left) | −10.95 dBFS | −21.14 dBFS |
+| 1 (right) | −11.82 dBFS | −23.53 dBFS |
+
+[`analyze`](toolkit/README.md#measure-a-selection-from-the-command-line-or-python)
+also reports DC offset, clipping indicators, silence and channel correlation.
+[Integrated loudness](toolkit/README.md#integrated-programme-loudness) (LUFS)
+requires a supported channel layout and at least 400 ms of audio.
+
+The [event detector](skill/references/artifacts.md) ranks candidates
+across channels. The [default ten results](docs/open-questions.md#artifact-analysis)
+can omit a detected click. Add `--details scan.json` to `events` to save
+all candidates at a new path.
+
+<a id="request-a-view-or-save-a-copy"></a>
+
+## Spectrograms and listening copies
+
+Both requests select frames `[48000, 76800)` of a 48 kHz recording.
+Use a new path for each output.
+
+```text
+$audio-investigation Plot a 16–18 kHz spectrogram of zero-based channel 1
+in clip.wav from 1 to 1.6 s. Use 10 ms Hann windows with a 5 ms hop.
+Save as band.png.
+```
+
+The [spectrogram](toolkit/README.md#plot-waveforms-and-spectrograms)
+contains 119 windows with 100 Hz bin spacing.
+
+```text
+$audio-investigation Export zero-based channel 1 of clip.wav from 1 to
+1.6 s at half speed as slow.wav, mono PCM16 at 24 kHz.
+```
+
+The [listening copy](toolkit/README.md#render-a-listening-copy) lasts
+1.2 s with the pitch lowered by one octave.
+
+## Compare two recordings
+
+[Comparison options](toolkit/README.md#compare-two-recordings-from-the-command-line)
+include fractional delay, clock drift, [phase and coherence](toolkit/README.md#measure-phase-and-coherence).
+Level differences use A minus B. A positive delay means B is later than A
+relative to the selected start frames.
+
+```text
+$audio-investigation Compare a.wav and b.wav. Estimate clock drift from the
+pilot on channel 0. Use channel 1 as a control. Measure the marker shift
+on channel 2 before and after drift correction.
+```
+
+In the [test recordings](docs/listening-evaluation.md#compare-drift-and-a-moved-edit),
+the marker in B is 48 frames late. The pilot predicts 24 frames of delay,
+leaving a **24-frame residual**. Weak or periodic references can make the
+delay ambiguous. The toolkit applies [fractional delay and drift correction](toolkit/README.md#request-advanced-timing-or-phase)
+only to measurements and plots.
+
+## Investigate a cause or check a prediction
+
+The [marker experiment](toolkit/README.md#trace-a-marker-across-interfaces)
+tests two edits at 48 kHz. Both leave the reference at frame 12,000 intact.
+Muting 480 frames leaves the second marker at frame 72,000. Deleting
+those frames advances it to frame 71,520 (−10 ms).
+
+The toolkit can [generate test signals](toolkit/README.md#prepare-offline-stimuli)
+and verify predictions against controlled edits. Working files are
+temporary. A saved [investigation record](toolkit/README.md#keep-an-investigation-record)
+supports review without audio. To [repeat a check](toolkit/README.md#verify-predictions),
+keep the originals, any raw PCM descriptions, the control, the edited copy
+and the matching manifest.
+
+<a id="what-the-evidence-supports"></a>
+
+## Listening tests
+
+The skill reports [listening impressions and measurements](docs/listening-evaluation.md#check-listening-and-measurement-together)
+separately. A signal measurement alone cannot establish audibility.
+If audio delivery fails, the skill identifies the unheard passage.
+
+### Resume a listening run
+
+Request the private run handle before pausing. Keep the originals and
+temporary run directory on the same WSL installation. Replace `RUN`
+with the handle.
+
+```text
+$audio-investigation Resume RUN. Describe each remaining clip.
 Save each answer before continuing.
 ```
 
-For [concealed trials](skill/references/pairs.md), specify single clips
-or pairs and the neutral question. Leave out paths, earlier answers,
-measurements, keys and ledger details. The skill checks the destination
-balance and offers only eligible items. Unknown usage pauses listening.
-Earlier charges stay with the original conversation.
-
-An empty offer can mean retries ran out or part of the recording still
-needs preparation. Ask for [private review](skill/references/recovery.md#private-sighted-review)
-in the original sighted conversation. See the [two-clip example](docs/listening-evaluation.md#resume-two-overlapping-clips).
-Keep unresolved runs. After review, remove only unneeded files from the
-completed run under `/tmp/audio-investigation-runs-<uid>/<handle>/`.
-Preserve originals, requested exports and the shared conversation ledger.
+For [concealed trials](skill/references/pairs.md), start a clean session
+with only the handle, trial type and neutral question. Keep measurements,
+file names, previous answers and keys in the separate
+[review session](skill/references/recovery.md#private-sighted-review).
